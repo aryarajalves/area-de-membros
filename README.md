@@ -1,5 +1,5 @@
 # Área de Membros - Plataforma de Cursos e Treinamentos
-> **Versão Oficial: `v1.4.6`** | **Docker Hub: `backend-1.4.6` / `frontend-1.4.6`**
+> **Versão Oficial: `v1.4.7`** | **Docker Hub: `backend-1.4.7` / `frontend-1.4.7`**
 
 Plataforma de alta performance para **Área de Membros e Gestão de Cursos Online**, construída com arquitetura moderna, responsiva e escalável utilizando **FastAPI (Backend em Python)**, **React + Vite (Frontend)**, banco de dados relacional **PostgreSQL**, armazenamento em nuvem no **Backblaze B2 (compatível com S3)** e orquestração completa via **Docker**.
 
@@ -7,12 +7,12 @@ Plataforma de alta performance para **Área de Membros e Gestão de Cursos Onlin
 
 ## ✨ Principais Funcionalidades
 
-### 🚀 Novidades da Versão v1.4.6 (Cache Completo de Transcrição Multi-Partes, Paginação em Escala e Blindagem de Segurança)
+### 🚀 Novidades da Versão v1.4.7 (Cache Completo de Transcrição Multi-Partes, Paginação em Escala e Blindagem de Segurança)
 - **Validação Estrita de Cache Multi-Partes (`ai_multipart_transcription_service.py`):** O reutilizamento de cache de transcrição em aulas multi-partes agora exige simultaneamente texto salvo, capítulos gerados e `segments` do Whisper com minutagem real; quando qualquer um desses dados falta, o Whisper é reexecutado e todos os dados (`transcript_text`, `segments`, `chapters`, `audio_duration_seconds` e `duration`) são persistidos no banco, evitando capítulos extrapolados além da duração do vídeo.
 - **Paginação Real em Escala e 17 Índices Compostos (Ondas 1–3):** Paginação determinística no banco (`page`/`limit` com teto máximo e desempate por `id`) aplicada em usuários, convites, membros do chat, comentários, relatos, anotações, histórico de alunos, eventos, funis, insights/curtidas/seguidores do feed, stories, moderação e backups, com 17 índices compostos auto-migrados no startup (`startup_migrations.py`).
 - **Blindagem Completa de Segurança de Inputs (Ondas 1–3):** Proteção anti-Path Traversal centralizada (`path_security.py`), validação anti-SSRF em webhooks/funis/alertas/transcrição (`url_security.py`), leitura de uploads em chunks com validação de magic bytes e bloqueio de `.svg`/`.html` perigosos, blindagem do Tutor IA (verificação de matrícula/aula, rate limit por `user_id`, `max_tokens` e lock de concorrência), escape anti-XSS e validação de URLs/embeds no frontend (`urlSecurity.js`), limites `max_length` em schemas Pydantic e CSP `sandbox` no resumo HTML da IA.
 - **Feed & Chat:** Insights da publicação com data/horário de Brasília paginado (15 itens), pré-carregamento dos slides adjacentes do carrossel (`useCarouselImagePreload.js`) e alternância entre `Marcar tudo como lido` / `Marcar para não lidos` nos canais do chat.
-- **Publicação `1.4.6` no Docker Hub:** Imagens `aryalvesfernandes/area-de-membros:backend-1.4.6` e `aryalvesfernandes/area-de-membros:frontend-1.4.6` compiladas com todas as melhorias de cache multi-partes e streaming estável.
+- **Publicação `1.4.7` no Docker Hub:** Imagens `aryalvesfernandes/area-de-membros:backend-1.4.7` e `aryalvesfernandes/area-de-membros:frontend-1.4.7` compiladas com todas as melhorias de cache multi-partes, paginação em escala, segurança de inputs e streaming estável.
 
 ### 🚀 Novidades da Versão v1.4.5 (Streaming Proxy 4 MB, Cache /cdn-media/ e Estabilização do Player)
 - **🌐 Entrega de Mídias no Mesmo Domínio com Cache em Disco (`/cdn-media/`):**
