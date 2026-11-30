@@ -1,6 +1,7 @@
 import React from 'react';
 import { Download, FileText, Printer, X, Sparkles, BookOpen } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { escapeHtml } from '../../utils/urlSecurity';
 
 export function formatToBrasiliaDateTime(dateString) {
   if (!dateString) return new Date().toLocaleDateString('pt-BR');
@@ -104,6 +105,7 @@ export default function TutorExportChatModal({
         addToast('Permita a abertura de popups para imprimir em PDF.', 'warning');
         return;
       }
+      printWindow.opener = null;
 
       const dateStr = new Intl.DateTimeFormat('pt-BR', {
         timeZone: 'America/Sao_Paulo',
@@ -114,13 +116,17 @@ export default function TutorExportChatModal({
         minute: '2-digit'
       }).format(new Date());
 
+      const safeTutorName = escapeHtml(tutorName);
+      const safeLessonTitle = lessonTitle ? escapeHtml(lessonTitle) : '';
+
       const messagesHtml = messages
         .map((msg) => {
           const isUser = msg.role === 'user';
-          const author = isUser ? '👤 Sua Pergunta' : `🤖 ${tutorName}`;
+          const author = isUser ? '👤 Sua Pergunta' : `🤖 ${safeTutorName}`;
           const bubbleBg = isUser ? '#f1f5f9' : '#faf5ff';
           const borderColor = isUser ? '#cbd5e1' : '#d8b4fe';
-          const time = formatToBrasiliaDateTime(msg.created_at);
+          const time = escapeHtml(formatToBrasiliaDateTime(msg.created_at));
+          const safeContent = escapeHtml(msg.content || '');
 
           return `
             <div style="margin-bottom: 16px; padding: 14px 18px; border-radius: 8px; background: ${bubbleBg}; border: 1px solid ${borderColor}; page-break-inside: avoid;">
@@ -129,7 +135,7 @@ export default function TutorExportChatModal({
                 <span style="font-size: 11px; font-weight: normal; color: #64748b;">${time}</span>
               </div>
               <div style="font-size: 13.5px; line-height: 1.6; color: #1e293b; white-space: pre-wrap;">
-                ${msg.content}
+                ${safeContent}
               </div>
             </div>
           `;
@@ -141,7 +147,7 @@ export default function TutorExportChatModal({
         <html lang="pt-BR">
         <head>
           <meta charset="utf-8" />
-          <title>Caderno de Dúvidas - ${tutorName}</title>
+          <title>Caderno de Dúvidas - ${safeTutorName}</title>
           <style>
             @media print {
               body { margin: 15mm; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
@@ -165,8 +171,8 @@ export default function TutorExportChatModal({
         </head>
         <body>
           <div class="header">
-            <h1>Caderno de Estudos & Dúvidas • ${tutorName}</h1>
-            ${lessonTitle ? `<p><strong>Aula:</strong> ${lessonTitle}</p>` : ''}
+            <h1>Caderno de Estudos & Dúvidas • ${safeTutorName}</h1>
+            ${safeLessonTitle ? `<p><strong>Aula:</strong> ${safeLessonTitle}</p>` : ''}
             <p><strong>Exportado em:</strong> ${dateStr} (Horário de Brasília) • Total de mensagens: ${messages.length}</p>
           </div>
           <div>

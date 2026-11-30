@@ -86,17 +86,17 @@ class ChatMessageResponse(BaseModel):
 
 
 class ChatMessageCreate(BaseModel):
-    channel_type: str = Field(default="general", description="'general', 'course' ou 'dm'")
+    channel_type: str = Field(default="general", max_length=30, description="'general', 'course' ou 'dm'")
     course_id: Optional[int] = Field(default=None, description="ID do curso se channel_type for 'course'")
     parent_id: Optional[int] = Field(default=None, description="ID da mensagem pai caso seja resposta em thread")
     recipient_id: Optional[int] = Field(default=None, description="ID do usuário destinatário para mensagens diretas (DM)")
     dm_thread_admin_id: Optional[int] = Field(default=None, description="ID do administrador quando o superadmin responde em thread de atendimento")
     message: Optional[str] = Field(default="", max_length=3000, description="Conteúdo da mensagem")
-    media_url: Optional[str] = Field(default=None, description="URL da mídia anexada (imagem, áudio, doc)")
-    media_type: Optional[str] = Field(default=None, description="Tipo da mídia: image, document, audio, video")
+    media_url: Optional[str] = Field(default=None, max_length=2048, description="URL da mídia anexada (imagem, áudio, doc)")
+    media_type: Optional[str] = Field(default=None, max_length=30, description="Tipo da mídia: image, document, audio, video")
     button_text: Optional[str] = Field(default=None, max_length=100, description="Texto do botão CTA interativo")
     button_url: Optional[str] = Field(default=None, max_length=500, description="URL de destino ou rota interna")
-    button_action_type: Optional[str] = Field(default="url", description="'url' | 'course' | 'lesson'")
+    button_action_type: Optional[str] = Field(default="url", max_length=30, description="'url' | 'course' | 'lesson'")
 
 
 class ChatDmConversationItem(BaseModel):
@@ -188,6 +188,34 @@ class ChatChannelMembersResponse(BaseModel):
     superadmins: List[ChatMemberItem] = []
     admins: List[ChatMemberItem] = []
     students: List[ChatMemberItem] = []
+    students_total: int = 0
+    students_page: int = 1
+    students_limit: int = 20
+    students_total_pages: int = 1
+    students_has_next: bool = False
+    students_has_prev: bool = False
+
+
+class ChatMessageLikeUserItem(BaseModel):
+    id: int
+    name: str
+    role: str
+    avatar_url: Optional[str] = None
+    is_online: bool = False
+    liked_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ChatMessageLikesListResponse(BaseModel):
+    message_id: int
+    total_likes: int = 0
+    page: int = 1
+    limit: int = 10
+    total_pages: int = 1
+    has_next: bool = False
+    has_prev: bool = False
+    users: List[ChatMessageLikeUserItem] = []
 
 
 class ChatDmCandidateItem(BaseModel):

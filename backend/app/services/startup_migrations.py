@@ -189,6 +189,7 @@ def run_startup_auto_migrations(engine):
                         ALTER TABLE lesson_videos ADD COLUMN IF NOT EXISTS duration VARCHAR;
                         ALTER TABLE lesson_videos ADD COLUMN IF NOT EXISTS transcript_text TEXT;
                         ALTER TABLE lesson_videos ADD COLUMN IF NOT EXISTS transcribed_video_url VARCHAR;
+                        ALTER TABLE lesson_videos ADD COLUMN IF NOT EXISTS summary_data_json TEXT;
                         ALTER TABLE lesson_transcriptions ADD COLUMN IF NOT EXISTS translations_json TEXT;
                         ALTER TABLE users ADD COLUMN IF NOT EXISTS playback_rate FLOAT DEFAULT 1.0;
                         ALTER TABLE users ADD COLUMN IF NOT EXISTS autoplay_enabled BOOLEAN DEFAULT TRUE NOT NULL;
@@ -613,6 +614,23 @@ def run_startup_auto_migrations(engine):
                         ALTER TABLE lesson_progress ADD COLUMN IF NOT EXISTS completed_video_ids_json TEXT NULL;
                             CREATE TABLE IF NOT EXISTS freelance_jobs (id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, title VARCHAR(160) NOT NULL, description TEXT NOT NULL, category VARCHAR(60) NOT NULL, budget_type VARCHAR(20) NOT NULL DEFAULT 'negotiable', budget_value VARCHAR(60) NULL, deadline VARCHAR(100) NULL, contact_whatsapp VARCHAR(30) NULL, status VARCHAR(20) NOT NULL DEFAULT 'open', created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL, updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL);
                         CREATE INDEX IF NOT EXISTS ix_freelance_jobs_user_id ON freelance_jobs(user_id); CREATE INDEX IF NOT EXISTS ix_freelance_jobs_category ON freelance_jobs(category); CREATE INDEX IF NOT EXISTS ix_freelance_jobs_status ON freelance_jobs(status);
+                        CREATE INDEX IF NOT EXISTS ix_lesson_comments_lesson_parent_created ON lesson_comments(lesson_id, parent_id, created_at, id);
+                        CREATE INDEX IF NOT EXISTS ix_lesson_reports_status_created ON lesson_reports(status, created_at, id);
+                        CREATE INDEX IF NOT EXISTS ix_lesson_notes_lesson_user_created ON lesson_notes(lesson_id, user_id, created_at, id);
+                        CREATE INDEX IF NOT EXISTS ix_lesson_progress_user_completed ON lesson_progress(user_id, is_completed, completed_at, id);
+                        CREATE INDEX IF NOT EXISTS ix_funnel_executions_funnel_status_started ON funnel_executions(funnel_id, status, started_at, id);
+                        CREATE INDEX IF NOT EXISTS ix_community_posts_feed_order ON community_posts(is_scheduled, is_pinned, created_at, id);
+                        CREATE INDEX IF NOT EXISTS ix_community_post_likes_post_created ON community_post_likes(post_id, created_at, id);
+                        CREATE INDEX IF NOT EXISTS ix_community_post_comments_post_created ON community_post_comments(post_id, created_at, id);
+                        CREATE INDEX IF NOT EXISTS ix_community_post_views_post_created ON community_post_views(post_id, created_at, id);
+                        CREATE INDEX IF NOT EXISTS ix_community_post_reports_status_created ON community_post_reports(status, created_at, id);
+                        CREATE INDEX IF NOT EXISTS ix_community_follows_following_created ON community_follows(following_id, created_at, id);
+                        CREATE INDEX IF NOT EXISTS ix_community_follows_follower_created ON community_follows(follower_id, created_at, id);
+                        CREATE INDEX IF NOT EXISTS ix_community_story_views_story_viewed ON community_story_views(story_id, viewed_at, id);
+                        CREATE INDEX IF NOT EXISTS ix_community_strikes_appeal_created ON community_strikes(appeal_status, created_at, id);
+                        CREATE INDEX IF NOT EXISTS ix_community_notifications_user_read_created ON community_notifications(user_id, is_read, created_at, id);
+                        CREATE INDEX IF NOT EXISTS ix_support_topics_status_created ON support_topics(status, created_at, id);
+                        CREATE INDEX IF NOT EXISTS ix_chat_messages_channel_course_id ON chat_messages(channel_type, course_id, id);
                     """))
                 else:
                     for col_sql in [
@@ -695,6 +713,7 @@ def run_startup_auto_migrations(engine):
                         "ALTER TABLE funnels ADD COLUMN flow_data TEXT DEFAULT '{}'",
                         "ALTER TABLE funnels ADD COLUMN created_by_user_id INTEGER",
                             "ALTER TABLE lesson_progress ADD COLUMN completed_video_ids_json TEXT NULL",
+                            "ALTER TABLE lesson_videos ADD COLUMN summary_data_json TEXT NULL",
                     ]:
                         try:
                             conn.execute(text(col_sql))
@@ -787,8 +806,26 @@ def run_startup_auto_migrations(engine):
                             "ALTER TABLE support_topics ADD COLUMN image_urls_json TEXT", "ALTER TABLE support_topics ADD COLUMN module_id INTEGER", "ALTER TABLE support_topics ADD COLUMN lesson_id INTEGER", "ALTER TABLE support_topics ADD COLUMN module_title VARCHAR(255)", "ALTER TABLE support_topics ADD COLUMN lesson_title VARCHAR(255)",
                             "CREATE INDEX IF NOT EXISTS ix_support_topics_module_id ON support_topics(module_id)", "CREATE INDEX IF NOT EXISTS ix_support_topics_lesson_id ON support_topics(lesson_id)",
                             "ALTER TABLE lesson_progress ADD COLUMN completed_video_ids_json TEXT NULL",
+                            "ALTER TABLE lesson_videos ADD COLUMN summary_data_json TEXT NULL",
                             "CREATE TABLE IF NOT EXISTS freelance_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, title VARCHAR(160) NOT NULL, description TEXT NOT NULL, category VARCHAR(60) NOT NULL, budget_type VARCHAR(20) NOT NULL DEFAULT 'negotiable', budget_value VARCHAR(60) NULL, deadline VARCHAR(100) NULL, contact_whatsapp VARCHAR(30) NULL, status VARCHAR(20) NOT NULL DEFAULT 'open', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)",
                             "CREATE INDEX IF NOT EXISTS ix_freelance_jobs_user_id ON freelance_jobs(user_id)", "CREATE INDEX IF NOT EXISTS ix_freelance_jobs_category ON freelance_jobs(category)", "CREATE INDEX IF NOT EXISTS ix_freelance_jobs_status ON freelance_jobs(status)",
+                            "CREATE INDEX IF NOT EXISTS ix_lesson_comments_lesson_parent_created ON lesson_comments(lesson_id, parent_id, created_at, id)",
+                            "CREATE INDEX IF NOT EXISTS ix_lesson_reports_status_created ON lesson_reports(status, created_at, id)",
+                            "CREATE INDEX IF NOT EXISTS ix_lesson_notes_lesson_user_created ON lesson_notes(lesson_id, user_id, created_at, id)",
+                            "CREATE INDEX IF NOT EXISTS ix_lesson_progress_user_completed ON lesson_progress(user_id, is_completed, completed_at, id)",
+                            "CREATE INDEX IF NOT EXISTS ix_funnel_executions_funnel_status_started ON funnel_executions(funnel_id, status, started_at, id)",
+                            "CREATE INDEX IF NOT EXISTS ix_community_posts_feed_order ON community_posts(is_scheduled, is_pinned, created_at, id)",
+                            "CREATE INDEX IF NOT EXISTS ix_community_post_likes_post_created ON community_post_likes(post_id, created_at, id)",
+                            "CREATE INDEX IF NOT EXISTS ix_community_post_comments_post_created ON community_post_comments(post_id, created_at, id)",
+                            "CREATE INDEX IF NOT EXISTS ix_community_post_views_post_created ON community_post_views(post_id, created_at, id)",
+                            "CREATE INDEX IF NOT EXISTS ix_community_post_reports_status_created ON community_post_reports(status, created_at, id)",
+                            "CREATE INDEX IF NOT EXISTS ix_community_follows_following_created ON community_follows(following_id, created_at, id)",
+                            "CREATE INDEX IF NOT EXISTS ix_community_follows_follower_created ON community_follows(follower_id, created_at, id)",
+                            "CREATE INDEX IF NOT EXISTS ix_community_story_views_story_viewed ON community_story_views(story_id, viewed_at, id)",
+                            "CREATE INDEX IF NOT EXISTS ix_community_strikes_appeal_created ON community_strikes(appeal_status, created_at, id)",
+                            "CREATE INDEX IF NOT EXISTS ix_community_notifications_user_read_created ON community_notifications(user_id, is_read, created_at, id)",
+                            "CREATE INDEX IF NOT EXISTS ix_support_topics_status_created ON support_topics(status, created_at, id)",
+                            "CREATE INDEX IF NOT EXISTS ix_chat_messages_channel_course_id ON chat_messages(channel_type, course_id, id)",
                         ):
                             try: conn.execute(text(_sql))
                             except Exception: pass

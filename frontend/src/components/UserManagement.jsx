@@ -77,11 +77,13 @@ export default function UserManagement({ currentUser }) {
     usersPage,
     setUsersPage,
     totalUserPages,
+    totalUsersCount,
     filteredUsers,
     paginatedUsers,
     invitesPage,
     setInvitesPage,
     totalInvitePages,
+    totalInvitesCount,
     filteredInvites,
     paginatedInvites,
     PAGE_SIZE,
@@ -158,7 +160,7 @@ export default function UserManagement({ currentUser }) {
           data-testid="tab-users-btn"
         >
           <Users size={16} />
-          <span>Usuários Criados ({users.length})</span>
+          <span>Usuários Criados ({totalUsersCount})</span>
         </button>
         <button
           type="button"
@@ -170,7 +172,7 @@ export default function UserManagement({ currentUser }) {
           data-testid="tab-invites-btn"
         >
           <Mail size={16} />
-          <span>Convites Gerados ({invites.length})</span>
+          <span>Convites Gerados ({totalInvitesCount})</span>
         </button>
       </div>
 
@@ -208,6 +210,7 @@ export default function UserManagement({ currentUser }) {
           usersPage={usersPage}
           setUsersPage={setUsersPage}
           totalUserPages={totalUserPages}
+          totalUsersCount={totalUsersCount}
           pageSize={PAGE_SIZE}
         />
       )}
@@ -231,6 +234,7 @@ export default function UserManagement({ currentUser }) {
           invitesPage={invitesPage}
           setInvitesPage={setInvitesPage}
           totalInvitePages={totalInvitePages}
+          totalInvitesCount={totalInvitesCount}
           pageSize={PAGE_SIZE}
         />
       )}

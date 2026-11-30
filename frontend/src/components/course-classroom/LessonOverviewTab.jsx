@@ -8,6 +8,9 @@ export default function LessonOverviewTab({
   courseId,
   moduleId,
   currentDescription,
+  activeVideoId = null,
+  activePartNumber = 1,
+  isCurrentPartUntranscribed = false,
   isManager,
   textColor = '#f8fafc',
   subTextColor = '#94a3b8',
@@ -33,8 +36,9 @@ export default function LessonOverviewTab({
     const checkTranscription = async () => {
       if (!courseId || !moduleId || !lesson?.id) return;
       try {
+        const videoQuery = activeVideoId ? `?video_id=${encodeURIComponent(activeVideoId)}` : '';
         const res = await fetch(
-          `/api/v1/courses/${courseId}/modules/${moduleId}/lessons/${lesson.id}/transcription`,
+          `/api/v1/courses/${courseId}/modules/${moduleId}/lessons/${lesson.id}/transcription${videoQuery}`,
           { headers: getAuthHeaders() }
         );
         if (res.ok && isMounted) {
@@ -44,6 +48,11 @@ export default function LessonOverviewTab({
             ((json.full_transcript && json.full_transcript.length > 10) ||
               (json.summary_markdown && json.summary_markdown.length > 10));
           setHasTranscription(Boolean(hasReadyTranscript));
+          window.dispatchEvent(
+            new CustomEvent('video-chapters-loaded', {
+              detail: { chapters: Array.isArray(json?.chapters) ? json.chapters : [] }
+            })
+          );
         }
       } catch {
         // Silencioso se falhar
@@ -53,19 +62,25 @@ export default function LessonOverviewTab({
     return () => {
       isMounted = false;
     };
-  }, [courseId, moduleId, lesson?.id]);
+  }, [courseId, moduleId, lesson?.id, activeVideoId, isCurrentPartUntranscribed]);
 
   const handleGenerateMetadata = async () => {
     if (!isManager || generating) return;
     try {
       setGenerating(true);
-      addToast('Analisando transcrição e gerando novo título e descrição com IA...', 'info');
+      addToast(
+        activeVideoId && (lesson?.videos?.length || 0) > 1
+          ? `Analisando transcrição da Parte ${activePartNumber} e gerando título e descrição com IA...`
+          : 'Analisando transcrição e gerando novo título e descrição com IA...',
+        'info'
+      );
 
       const res = await fetch(
         `/api/v1/courses/${courseId}/modules/${moduleId}/lessons/${lesson.id}/generate-metadata`,
         {
           method: 'POST',
-          headers: getAuthHeaders()
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ video_id: activeVideoId || null })
         }
       );
 
@@ -75,10 +90,14 @@ export default function LessonOverviewTab({
       }
 
       const updated = await res.json();
-      addToast('Título e descrição da aula atualizados com sucesso pela IA!', 'success');
+      addToast('Título e descrição atualizados com sucesso pela IA!', 'success');
       setShowConfirmModal(false);
       if (onLessonUpdated) {
-        onLessonUpdated(updated);
+        onLessonUpdated({
+          ...lesson,
+          ...updated,
+          videos: Array.isArray(updated.videos) ? updated.videos : lesson.videos
+        });
       }
     } catch (err) {
       console.error('Erro ao gerar metadados da aula:', err);
@@ -109,7 +128,7 @@ export default function LessonOverviewTab({
           </span>
         </div>
 
-        {isManager && hasTranscription && (
+        {isManager && hasTranscription && !isCurrentPartUntranscribed && (
           <button
             type="button"
             onClick={() => setShowConfirmModal(true)}
@@ -164,9 +183,11 @@ export default function LessonOverviewTab({
           }}
         >
           <p style={{ fontSize: '13.5px', color: mutedColor, fontStyle: 'italic', margin: '0 0 8px 0' }}>
-            Esta aula não possui descrição textual adicional.
+            {isCurrentPartUntranscribed
+              ? 'Esta parte ainda não possui descrição nem transcrição própria.'
+              : 'Esta aula não possui descrição textual adicional.'}
           </p>
-          {isManager && hasTranscription && (
+          {isManager && hasTranscription && !isCurrentPartUntranscribed && (
             <p style={{ fontSize: '12.5px', color: '#a5b4fc', margin: 0, fontWeight: 500 }}>
               💡 A transcrição desta aula já foi gerada! Clique no botão acima para criar o título e a descrição automaticamente com IA.
             </p>

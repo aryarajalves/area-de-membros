@@ -1,3 +1,4 @@
+from math import ceil
 from sqlalchemy.orm import Session, joinedload
 from fastapi import HTTPException
 
@@ -33,9 +34,16 @@ def record_post_view(db: Session, post_id: int, user_id: int) -> dict:
     return {"recorded": False, "views_count": post.views_count or 0}
 
 
-def get_post_insights(db: Session, post_id: int, current_user: User) -> PostInsightsOut:
+def get_post_insights(
+    db: Session,
+    post_id: int,
+    current_user: User,
+    page: int = 1,
+    limit: int = 15,
+) -> PostInsightsOut:
     """
-    Retorna métricas de insights detalhadas da publicação para o autor ou administradores.
+    Retorna métricas de insights detalhadas da publicação para o autor ou administradores,
+    com lista de visualizadores paginada (padrão 15 por página).
     """
     post = db.query(CommunityPost).filter(CommunityPost.id == post_id).first()
     if not post:
@@ -67,13 +75,17 @@ def get_post_insights(db: Session, post_id: int, current_user: User) -> PostInsi
     total_interactions = likes_count + comments_count + bookmarks_count
     engagement_rate = round((total_interactions / views_count * 100), 2) if views_count > 0 else 0.0
 
-    # Últimos 20 visualizadores identificados
+    safe_limit = max(1, min(limit, 50))
+    total_pages = max(1, ceil(views_count / safe_limit))
+    safe_page = max(1, min(page, total_pages))
+
     views = (
         db.query(CommunityPostView)
         .options(joinedload(CommunityPostView.user))
         .filter(CommunityPostView.post_id == post_id)
-        .order_by(CommunityPostView.created_at.desc())
-        .limit(20)
+        .order_by(CommunityPostView.created_at.desc(), CommunityPostView.id.desc())
+        .offset((safe_page - 1) * safe_limit)
+        .limit(safe_limit)
         .all()
     )
 
@@ -99,5 +111,11 @@ def get_post_insights(db: Session, post_id: int, current_user: User) -> PostInsi
         total_interactions=total_interactions,
         engagement_rate=engagement_rate,
         recent_viewers=recent_viewers,
+        viewers_total=views_count,
+        viewers_page=safe_page,
+        viewers_limit=safe_limit,
+        viewers_total_pages=total_pages,
+        viewers_has_next=safe_page < total_pages,
+        viewers_has_prev=safe_page > 1,
         created_at=post.created_at,
     )

@@ -365,5 +365,121 @@ describe('LessonComments Component', () => {
       expect(commentEl.classList.contains('comment-highlight-pulse')).toBe(true);
     });
   });
+
+  it('consumes server-side pagination, navigates to page 2 via URL and resolves target_comment_id page', async () => {
+    const fetchMock = vi.fn().mockImplementation((url) => {
+      if (url.includes('target_comment_id=55') && url.includes('page=1')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            items: [
+              {
+                id: 55,
+                lesson_id: 101,
+                user_id: 9,
+                content: 'Comentário alvo na página 2',
+                created_at: '2026-09-29T16:00:00Z',
+                updated_at: '2026-09-29T16:00:00Z',
+                user: { id: 9, name: 'Alvo', email: 'alvo@teste.com', role: 'aluno' }
+              }
+            ],
+            total: 25,
+            page: 2,
+            limit: 20,
+            total_pages: 2
+          })
+        });
+      }
+      if (url.includes('page=2')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            items: [
+              {
+                id: 21,
+                lesson_id: 101,
+                user_id: 2,
+                content: 'Comentário página 2 servidor',
+                created_at: '2026-09-29T15:30:00Z',
+                updated_at: '2026-09-29T15:30:00Z',
+                user: { id: 2, name: 'Aluno Pag 2', email: 'p2@teste.com', role: 'aluno' }
+              }
+            ],
+            total: 25,
+            page: 2,
+            limit: 20,
+            total_pages: 2
+          })
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({
+          items: [
+            {
+              id: 1,
+              lesson_id: 101,
+              user_id: 1,
+              content: 'Comentário página 1 servidor',
+              created_at: '2026-09-29T14:30:00Z',
+              updated_at: '2026-09-29T14:30:00Z',
+              user: { id: 1, name: 'Aluno Pag 1', email: 'p1@teste.com', role: 'aluno' }
+            }
+          ],
+          total: 25,
+          page: 1,
+          limit: 20,
+          total_pages: 2
+        })
+      });
+    });
+    global.fetch = fetchMock;
+
+    const { unmount } = render(
+      <ToastProvider>
+        <LessonComments
+          courseId={1}
+          moduleId={10}
+          lessonId={101}
+          currentUser={{ id: 5, role: 'aluno' }}
+        />
+      </ToastProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Comentário página 1 servidor')).toBeInTheDocument();
+      expect(screen.getByText('Exibindo 1–20 de 25 comentários')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('next-comments-page-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Comentário página 2 servidor')).toBeInTheDocument();
+      expect(screen.getByText('Exibindo 21–25 de 25 comentários')).toBeInTheDocument();
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/comments?page=2&limit=20'),
+      expect.anything()
+    );
+
+    unmount();
+
+    render(
+      <ToastProvider>
+        <LessonComments
+          courseId={1}
+          moduleId={10}
+          lessonId={102}
+          currentUser={{ id: 5, role: 'aluno' }}
+          targetCommentId={55}
+        />
+      </ToastProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Comentário alvo na página 2')).toBeInTheDocument();
+      expect(screen.getByText('Página 2 de 2')).toBeInTheDocument();
+    });
+  });
 });
 

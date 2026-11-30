@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ChatMessagesList from './ChatMessagesList';
 
@@ -124,5 +124,172 @@ describe('ChatMessagesList Component', () => {
 
     // Em mensagem subsequente com mesmo canal, deve usar 'smooth'
     expect(scrollIntoViewMock).toHaveBeenLastCalledWith({ behavior: 'smooth' });
+  });
+
+  it('does NOT scroll down when an existing message receives a like/reaction update', () => {
+    const scrollIntoViewMock = vi.fn();
+    window.HTMLElement.prototype.scrollIntoView = scrollIntoViewMock;
+
+    const initialMessages = [
+      {
+        id: 1,
+        message: 'Mensagem antiga',
+        likes_count: 0,
+        liked_by_me: false,
+        created_at: new Date().toISOString(),
+        user: { id: 2, name: 'Aluno', role: 'aluno' },
+      },
+      {
+        id: 2,
+        message: 'Última mensagem',
+        likes_count: 0,
+        liked_by_me: false,
+        created_at: new Date().toISOString(),
+        user: { id: 2, name: 'Aluno', role: 'aluno' },
+      },
+    ];
+
+    const { rerender } = render(
+      <ChatMessagesList
+        loading={false}
+        messages={initialMessages}
+        currentUser={{ id: 1, role: 'superadmin' }}
+        selectedChannel={{ id: 'general', name: 'Geral' }}
+      />
+    );
+
+    expect(scrollIntoViewMock).toHaveBeenCalledTimes(1);
+    scrollIntoViewMock.mockClear();
+
+    // Atualiza curtida na mensagem 1 (sem adicionar nova mensagem)
+    const likedMessages = [
+      { ...initialMessages[0], likes_count: 1, liked_by_me: true },
+      initialMessages[1],
+    ];
+
+    rerender(
+      <ChatMessagesList
+        loading={false}
+        messages={likedMessages}
+        currentUser={{ id: 1, role: 'superadmin' }}
+        selectedChannel={{ id: 'general', name: 'Geral' }}
+      />
+    );
+
+    expect(scrollIntoViewMock).not.toHaveBeenCalled();
+  });
+
+  it('does NOT scroll when another user sends a message while user is reading older messages, and shows discrete button', () => {
+    const scrollIntoViewMock = vi.fn();
+    window.HTMLElement.prototype.scrollIntoView = scrollIntoViewMock;
+
+    const initialMessages = [
+      {
+        id: 1,
+        message: 'Mensagem 1',
+        created_at: new Date().toISOString(),
+        user: { id: 1, name: 'Aryaraj', role: 'superadmin' },
+      },
+    ];
+
+    const { rerender } = render(
+      <ChatMessagesList
+        loading={false}
+        messages={initialMessages}
+        currentUser={{ id: 1, role: 'superadmin' }}
+        selectedChannel={{ id: 'general', name: 'Geral' }}
+      />
+    );
+
+    scrollIntoViewMock.mockClear();
+
+    // Simula usuário rolando para cima (longe do fim)
+    const container = screen.getByTestId('chat-messages-list');
+    Object.defineProperty(container, 'scrollHeight', { value: 1000, configurable: true });
+    Object.defineProperty(container, 'clientHeight', { value: 400, configurable: true });
+    Object.defineProperty(container, 'scrollTop', { value: 100, configurable: true });
+    fireEvent.scroll(container);
+
+    // Outra pessoa envia uma nova mensagem
+    const withIncoming = [
+      ...initialMessages,
+      {
+        id: 2,
+        message: 'Nova mensagem de outro aluno',
+        created_at: new Date().toISOString(),
+        user: { id: 99, name: 'Outro Aluno', role: 'aluno' },
+      },
+    ];
+
+    rerender(
+      <ChatMessagesList
+        loading={false}
+        messages={withIncoming}
+        currentUser={{ id: 1, role: 'superadmin' }}
+        selectedChannel={{ id: 'general', name: 'Geral' }}
+      />
+    );
+
+    // Não deve puxar o scroll do usuário
+    expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    const newMsgBtn = screen.getByTestId('chat-new-messages-btn');
+    expect(newMsgBtn).toHaveTextContent('Nova mensagem');
+
+    // Ao clicar no botão discreto, rola suavemente e oculta o botão
+    fireEvent.click(newMsgBtn);
+    expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth' });
+    expect(screen.queryByTestId('chat-new-messages-btn')).not.toBeInTheDocument();
+  });
+
+  it('always scrolls to bottom when the current user sends a new message even if scrolled up', () => {
+    const scrollIntoViewMock = vi.fn();
+    window.HTMLElement.prototype.scrollIntoView = scrollIntoViewMock;
+
+    const initialMessages = [
+      {
+        id: 1,
+        message: 'Mensagem antiga',
+        created_at: new Date().toISOString(),
+        user: { id: 2, name: 'Aluno', role: 'aluno' },
+      },
+    ];
+
+    const { rerender } = render(
+      <ChatMessagesList
+        loading={false}
+        messages={initialMessages}
+        currentUser={{ id: 1, role: 'superadmin' }}
+        selectedChannel={{ id: 'general', name: 'Geral' }}
+      />
+    );
+
+    scrollIntoViewMock.mockClear();
+
+    const container = screen.getByTestId('chat-messages-list');
+    Object.defineProperty(container, 'scrollHeight', { value: 1000, configurable: true });
+    Object.defineProperty(container, 'clientHeight', { value: 400, configurable: true });
+    Object.defineProperty(container, 'scrollTop', { value: 100, configurable: true });
+    fireEvent.scroll(container);
+
+    const withOwnMessage = [
+      ...initialMessages,
+      {
+        id: 2,
+        message: 'Minha própria mensagem',
+        created_at: new Date().toISOString(),
+        user: { id: 1, name: 'Aryaraj', role: 'superadmin' },
+      },
+    ];
+
+    rerender(
+      <ChatMessagesList
+        loading={false}
+        messages={withOwnMessage}
+        currentUser={{ id: 1, role: 'superadmin' }}
+        selectedChannel={{ id: 'general', name: 'Geral' }}
+      />
+    );
+
+    expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth' });
   });
 });

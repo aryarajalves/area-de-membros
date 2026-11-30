@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func, or_
 
 from app.core.database import get_db
+from app.core.file_validation import read_upload_with_limit, validate_file_magic_bytes
 from app.core.logger import logger
 from app.core.security import get_password_hash
 from app.models.user import User
@@ -22,7 +23,8 @@ from app.models.student_tag import StudentTag, StudentTagAssignment
 from app.models.event import EventAttendee
 from app.schemas.student import (
     StudentListResponse, StudentListItem, StudentCourseProgressItem, StudentImportResponse,
-    StudentLessonActivityItem, StudentTriggerWebhookRequest, StudentTriggerWebhookResponse,
+    StudentLessonActivityItem, PaginatedStudentLessonHistoryResponse,
+    StudentTriggerWebhookRequest, StudentTriggerWebhookResponse,
     StudentGamificationHistoryResponse
 )
 from app.schemas.student_tag import StudentTagAssignmentItem
@@ -31,6 +33,7 @@ from app.services.gamification_level_service import calculate_student_level
 from app.services.student_progress_filter import filter_students_by_progress, get_target_progress_percent
 from app.services.presence_service import get_online_user_ids
 from app.services.webhook_service import execute_webhook_request, SUPPORTED_EVENTS
+from app.services.student_history_service import get_paginated_student_course_history
 from app.api.v1.endpoints.users import require_admin_or_superadmin, get_current_user, calculate_course_expiration
 from app.services.course_bundle_service import grant_bundle_access_for_user
 from app.services.student_import_export import (
@@ -313,13 +316,13 @@ def list_students(
         # Ordenação
         if order_by in ["recent", "oldest", "name_asc", "name_desc"]:
             if order_by == "name_asc":
-                query = query.order_by(func.lower(User.name).asc())
+                query = query.order_by(func.lower(User.name).asc(), User.id.asc())
             elif order_by == "name_desc":
-                query = query.order_by(func.lower(User.name).desc())
+                query = query.order_by(func.lower(User.name).desc(), User.id.desc())
             elif order_by == "oldest":
-                query = query.order_by(User.created_at.asc())
+                query = query.order_by(User.created_at.asc(), User.id.asc())
             else:  # recent
-                query = query.order_by(User.created_at.desc())
+                query = query.order_by(User.created_at.desc(), User.id.desc())
 
             if not has_progress_filter:
                 total = query.count()
@@ -502,9 +505,14 @@ async def import_students(
     Importa alunos a partir de um arquivo CSV ou XLS/XLSX, vinculando os cursos indicados.
     """
     try:
-        file_bytes = await file.read()
-        if not file_bytes:
-            raise HTTPException(status_code=400, detail="O arquivo enviado está vazio.")
+        import os
+        ext = os.path.splitext(file.filename or "")[1].lower()
+        if ext not in {".csv", ".xls", ".xlsx"}:
+            raise HTTPException(status_code=400, detail="Formato de planilha inválido. Utilize CSV, XLS ou XLSX.")
+
+        file_bytes = await read_upload_with_limit(file, 20 * 1024 * 1024, "20 MB")
+        if ext == ".xlsx":
+            validate_file_magic_bytes(file_bytes, file.filename or "import.xlsx")
 
         records = parse_imported_file(file_bytes, file.filename)
         if not records:
@@ -639,86 +647,25 @@ async def import_students(
 
 @router.get(
     "/{student_id}/courses/{course_id}/history",
-    response_model=List[StudentLessonActivityItem],
+    response_model=PaginatedStudentLessonHistoryResponse,
     summary="Histórico Detalhado do Aluno no Curso",
-    description="Retorna a lista cronológica de aulas assistidas, avaliações atribuídas e comentários feitos pelo aluno em um curso específico."
+    description="Retorna a lista cronológica paginada de aulas concluídas pelo aluno em um curso específico."
 )
 def get_student_course_history(
     student_id: int,
     course_id: int,
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin_or_superadmin)
 ):
-    student = db.query(User).filter(User.id == student_id).first()
-    if not student:
-        raise HTTPException(status_code=404, detail="Aluno não encontrado.")
-
-    course = db.query(Course).filter(Course.id == course_id).first()
-    if not course:
-        raise HTTPException(status_code=404, detail="Curso não encontrado.")
-
-    # Busca módulos ordenados para determinar a numeração ordinal de cada módulo
-    modules = (
-        db.query(Module)
-        .filter(Module.course_id == course_id)
-        .order_by(Module.order_index.asc(), Module.id.asc())
-        .all()
+    return get_paginated_student_course_history(
+        db=db,
+        student_id=student_id,
+        course_id=course_id,
+        page=page,
+        limit=limit,
     )
-    module_info_map = {
-        m.id: {"order": idx + 1, "title": m.title}
-        for idx, m in enumerate(modules)
-    }
-
-    # Busca todas as aulas do curso com seus módulos
-    lessons = (
-        db.query(Lesson)
-        .join(Module, Lesson.module_id == Module.id)
-        .filter(Module.course_id == course_id)
-        .all()
-    )
-    lesson_map = {
-        l.id: {
-            "title": l.title,
-            "module_id": l.module_id,
-            "module_order": module_info_map.get(l.module_id, {}).get("order"),
-            "module_title": module_info_map.get(l.module_id, {}).get("title") or (l.module.title if l.module else None),
-        }
-        for l in lessons
-    }
-    lesson_ids = list(lesson_map.keys())
-
-    if not lesson_ids:
-        return []
-
-    # Busca progressos concluídos do aluno
-    progress_records = (
-        db.query(LessonProgress)
-        .filter(
-            LessonProgress.user_id == student_id,
-            LessonProgress.lesson_id.in_(lesson_ids),
-            LessonProgress.is_completed == True
-        )
-        .order_by(LessonProgress.completed_at.desc(), LessonProgress.updated_at.desc())
-        .all()
-    )
-
-    activities: List[StudentLessonActivityItem] = []
-    for pr in progress_records:
-        l_info = lesson_map.get(pr.lesson_id, {})
-        activities.append(
-            StudentLessonActivityItem(
-                lesson_id=pr.lesson_id,
-                lesson_title=l_info.get("title", "Aula Desconhecida"),
-                module_id=l_info.get("module_id"),
-                module_order=l_info.get("module_order"),
-                module_title=l_info.get("module_title"),
-                is_completed=pr.is_completed,
-                completed_at=pr.completed_at or pr.updated_at or pr.created_at,
-                updated_at=pr.updated_at,
-            )
-        )
-
-    return activities
 
 
 @router.get(
@@ -753,7 +700,7 @@ def get_student_gamification_history(
     records = (
         db.query(GamificationPoint)
         .filter(GamificationPoint.user_id == student_id)
-        .order_by(GamificationPoint.created_at.desc())
+        .order_by(GamificationPoint.created_at.desc(), GamificationPoint.id.desc())
         .limit(limit)
         .all()
     )

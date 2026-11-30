@@ -8,6 +8,11 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy import desc, func
 
+from app.core.ai_security import (
+    TUTOR_MAX_TOKENS,
+    acquire_tutor_generation_lock,
+    release_tutor_generation_lock,
+)
 from app.core.logger import logger
 from app.models.user import User
 from app.models.course import Course, Module, Lesson, LessonTranscription, UserCourse
@@ -241,14 +246,28 @@ async def prepare_tutor_chat_context(
     if not course:
         raise HTTPException(status_code=404, detail="Curso não encontrado.")
 
-    # 3. Identificar cursos aos quais o aluno tem acesso vs cursos para upsell
-    enrolled_course_ids = [
-        uc.course_id for uc in db.query(UserCourse.course_id).filter(UserCourse.user_id == user.id).all()
-    ]
+    # 3. Identificar cursos aos quais o aluno tem acesso ativo vs cursos para upsell
     if user.role in ["superadmin", "admin"]:
         enrolled_course_ids = [c.id for c in db.query(Course.id).all()]
-    elif course_id not in enrolled_course_ids:
-        enrolled_course_ids.append(course_id)
+    else:
+        now_utc = datetime.now(timezone.utc)
+        user_enrollments = db.query(UserCourse).filter(UserCourse.user_id == user.id).all()
+        enrolled_course_ids = []
+        for uc in user_enrollments:
+            if uc.expires_at is None:
+                enrolled_course_ids.append(uc.course_id)
+            else:
+                exp = uc.expires_at
+                if exp.tzinfo is None:
+                    exp = exp.replace(tzinfo=timezone.utc)
+                if exp >= now_utc:
+                    enrolled_course_ids.append(uc.course_id)
+
+        if course_id not in enrolled_course_ids:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Você não possui acesso ativo a este curso para utilizar o Tutor IA."
+            )
 
     other_courses = db.query(Course.title).filter(
         Course.id.in_(enrolled_course_ids),
@@ -259,12 +278,25 @@ async def prepare_tutor_chat_context(
     unowned_courses = db.query(Course.title).filter(~Course.id.in_(enrolled_course_ids)).all()
     unowned_courses_str = ", ".join([c.title for c in unowned_courses]) or "Todos os cursos já adquiridos"
 
-    # 4. Contexto da aula atual
+    # 4. Contexto da aula atual (validando pertencimento ao curso)
     lesson = None
     lesson_transcription_text = ""
     chapters_str = ""
     if lesson_id:
-        lesson = db.query(Lesson).filter(Lesson.id == lesson_id).first()
+        lesson = (
+            db.query(Lesson)
+            .join(Module, Lesson.module_id == Module.id)
+            .filter(Lesson.id == lesson_id, Module.course_id == course_id)
+            .first()
+        )
+        if not lesson:
+            lesson_exists = db.query(Lesson.id).filter(Lesson.id == lesson_id).first()
+            if lesson_exists:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="A aula informada não pertence a este curso."
+                )
+            raise HTTPException(status_code=404, detail="Aula não encontrada.")
         if lesson:
             trans = db.query(LessonTranscription).filter(LessonTranscription.lesson_id == lesson_id).first()
             if trans:
@@ -413,7 +445,8 @@ Aula Atual: {lesson.title if lesson else 'Nenhuma aula específica'}
     payload = {
         "model": settings.model_name or "gpt-4o-mini",
         "messages": messages_payload,
-        "temperature": settings.temperature or 0.3
+        "temperature": settings.temperature or 0.3,
+        "max_tokens": TUTOR_MAX_TOKENS,
     }
     return settings, quota, related_lessons, payload, headers
 
@@ -443,15 +476,21 @@ async def generate_tutor_response(
     """
     Executa a requisição tradicional (não-streaming) ao Tutor IA com RAG, controle de cotas e cálculo de custos.
     """
-    settings, quota, related_lessons, payload, headers = await prepare_tutor_chat_context(
-        db=db,
-        user=user,
-        course_id=course_id,
-        lesson_id=lesson_id,
-        user_message=user_message
-    )
+    if not acquire_tutor_generation_lock(user.id):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Já existe uma resposta do Tutor IA em andamento. Aguarde a conclusão."
+        )
 
     try:
+        settings, quota, related_lessons, payload, headers = await prepare_tutor_chat_context(
+            db=db,
+            user=user,
+            course_id=course_id,
+            lesson_id=lesson_id,
+            user_message=user_message
+        )
+
         async with httpx.AsyncClient(timeout=45.0) as client:
             res = await client.post(CHAT_COMPLETIONS_ENDPOINT, headers=headers, json=payload)
 
@@ -520,6 +559,8 @@ async def generate_tutor_response(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Ocorreu um erro interno ao processar a dúvida com o Tutor IA."
         )
+    finally:
+        release_tutor_generation_lock(user.id)
 
 
 async def generate_tutor_response_stream(
@@ -533,6 +574,10 @@ async def generate_tutor_response_stream(
     Executa a requisição ao Tutor IA com streaming Server-Sent Events (SSE) em tempo real.
     Emite tokens conforme chegam da OpenAI e salva o histórico consolidado ao finalizar.
     """
+    if not acquire_tutor_generation_lock(user.id):
+        yield f"data: {json.dumps({'type': 'error', 'detail': 'Já existe uma resposta do Tutor IA em andamento. Aguarde a conclusão.', 'status': 429}, ensure_ascii=False)}\n\n"
+        return
+
     try:
         settings, quota, related_lessons, payload, headers = await prepare_tutor_chat_context(
             db=db,
@@ -633,7 +678,9 @@ async def generate_tutor_response_stream(
         yield f"data: {json.dumps({'type': 'error', 'detail': http_exc.detail, 'status': http_exc.status_code}, ensure_ascii=False)}\n\n"
     except Exception as e:
         logger.error(f"[TUTOR IA STREAM] Exceção durante streaming: {e}")
-        yield f"data: {json.dumps({'type': 'error', 'detail': 'Ocorreu um erro ao processar sua dúvida. Tente novamente mais tarde.'}, ensure_ascii=False)}\n\n" 
+        yield f"data: {json.dumps({'type': 'error', 'detail': 'Ocorreu um erro ao processar sua dúvida. Tente novamente mais tarde.'}, ensure_ascii=False)}\n\n"
+    finally:
+        release_tutor_generation_lock(user.id)
 
 
 def record_student_suggestion_if_detected(

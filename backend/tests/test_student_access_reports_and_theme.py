@@ -104,11 +104,16 @@ def test_student_can_view_reports_and_summary(setup_reports_and_theme_data):
     assert "resolved_count" in summary_data
     assert "total_count" in summary_data
 
-    # 2. Aluno pode listar relatos de aula
+    # 2. Aluno pode listar relatos de aula (resposta paginada)
     res_list = client.get("/api/v1/courses/reports", headers=student_headers)
     assert res_list.status_code == 200
-    reports = res_list.json()
+    payload = res_list.json()
+    reports = payload["items"]
     assert isinstance(reports, list)
+    assert payload["total"] >= 1
+    assert payload["page"] == 1
+    assert payload["limit"] == 20
+    assert payload["total_pages"] >= 1
     assert len(reports) >= 1
     assert any(r["id"] == data["report_id"] for r in reports)
 

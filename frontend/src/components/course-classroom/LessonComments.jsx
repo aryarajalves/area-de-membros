@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Send, MessageSquare, ChevronLeft, ChevronRight } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { MessageSquare } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { ConfirmDeleteModal } from './ModuleLessonModals';
 import CommentItem from './CommentItem';
 import NewCommentBox from './NewCommentBox';
+import LessonCommentsPagination from './LessonCommentsPagination';
 
 const COMMENTS_PER_PAGE = 20;
 
@@ -39,23 +40,68 @@ export default function LessonComments({
   const [commentToDelete, setCommentToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+  const [serverMeta, setServerMeta] = useState({ paginated: null, total: 0, totalPages: 1 });
+  const serverPaginatedRef = useRef(null);
+  const resolvedTargetRef = useRef(null);
+  const skipNextFetchPageRef = useRef(null);
 
   const { addToast } = useToast();
 
-  const fetchComments = useCallback(async () => {
+  useEffect(() => {
+    serverPaginatedRef.current = null;
+    resolvedTargetRef.current = null;
+    skipNextFetchPageRef.current = null;
+    setServerMeta({ paginated: null, total: 0, totalPages: 1 });
+    setCurrentPage(1);
+  }, [courseId, moduleId, lessonId]);
+
+  const fetchComments = useCallback(async (pageToFetch = currentPage) => {
     if (!courseId || !moduleId || !lessonId) return;
     setLoading(true);
     const token = localStorage.getItem('auth_token');
+    const targetKey = targetCommentId ? `${lessonId}:${targetCommentId}` : null;
+    const shouldResolveTarget = Boolean(targetKey && resolvedTargetRef.current !== targetKey);
+    const params = new URLSearchParams({
+      page: String(pageToFetch),
+      limit: String(COMMENTS_PER_PAGE)
+    });
+    if (shouldResolveTarget) {
+      params.set('target_comment_id', String(targetCommentId));
+    }
+
     try {
       const res = await fetch(
-        `/api/v1/courses/${courseId}/modules/${moduleId}/lessons/${lessonId}/comments`,
+        `/api/v1/courses/${courseId}/modules/${moduleId}/lessons/${lessonId}/comments?${params.toString()}`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
       if (res.ok) {
         const data = await res.json();
-        const loadedComments = Array.isArray(data) ? data : [];
-        setComments(loadedComments);
-        window.dispatchEvent(new CustomEvent('lesson-comments-count-updated', { detail: { lessonId, count: loadedComments.length } }));
+        if (data && Array.isArray(data.items)) {
+          serverPaginatedRef.current = true;
+          const totalCount = Number(data.total ?? data.items.length);
+          const serverTotalPages = Math.max(1, Number(data.total_pages ?? 1));
+          const resolvedPage = Number(data.page ?? pageToFetch);
+          setServerMeta({ paginated: true, total: totalCount, totalPages: serverTotalPages });
+          setComments(data.items);
+          window.dispatchEvent(new CustomEvent('lesson-comments-count-updated', { detail: { lessonId, count: totalCount } }));
+          if (shouldResolveTarget) {
+            resolvedTargetRef.current = targetKey;
+            if (resolvedPage !== pageToFetch) {
+              skipNextFetchPageRef.current = resolvedPage;
+              setCurrentPage(resolvedPage);
+            }
+          }
+        } else {
+          serverPaginatedRef.current = false;
+          const loadedComments = Array.isArray(data) ? data : [];
+          setServerMeta({
+            paginated: false,
+            total: loadedComments.length,
+            totalPages: Math.max(1, Math.ceil(loadedComments.length / COMMENTS_PER_PAGE))
+          });
+          setComments(loadedComments);
+          window.dispatchEvent(new CustomEvent('lesson-comments-count-updated', { detail: { lessonId, count: loadedComments.length } }));
+        }
       } else {
         const err = await res.json();
         throw new Error(err.detail || 'Erro ao carregar comentários.');
@@ -65,20 +111,27 @@ export default function LessonComments({
     } finally {
       setLoading(false);
     }
-  }, [courseId, moduleId, lessonId, addToast]);
+  }, [courseId, moduleId, lessonId, currentPage, targetCommentId, addToast]);
 
   useEffect(() => {
-    fetchComments();
-  }, [fetchComments]);
+    if (serverPaginatedRef.current === false) return;
+    if (skipNextFetchPageRef.current === currentPage) {
+      skipNextFetchPageRef.current = null;
+      return;
+    }
+    fetchComments(currentPage);
+  }, [fetchComments, currentPage]);
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [lessonId]);
-
+  const isServerPaginated = serverMeta.paginated === true;
   const commentsList = Array.isArray(comments) ? comments : [];
-  const totalPages = Math.max(1, Math.ceil(commentsList.length / COMMENTS_PER_PAGE));
+  const totalCommentsCount = isServerPaginated ? serverMeta.total : commentsList.length;
+  const totalPages = isServerPaginated
+    ? serverMeta.totalPages
+    : Math.max(1, Math.ceil(commentsList.length / COMMENTS_PER_PAGE));
   const startIndex = (currentPage - 1) * COMMENTS_PER_PAGE;
-  const paginatedComments = commentsList.slice(startIndex, startIndex + COMMENTS_PER_PAGE);
+  const paginatedComments = isServerPaginated
+    ? commentsList
+    : commentsList.slice(startIndex, startIndex + COMMENTS_PER_PAGE);
 
   useEffect(() => {
     if (currentPage > totalPages) {
@@ -86,9 +139,9 @@ export default function LessonComments({
     }
   }, [currentPage, totalPages]);
 
-  // Se houver um targetCommentId, ajusta a página para onde o comentário está
+  // Se houver um targetCommentId em modo legado, ajusta a página para onde o comentário está
   useEffect(() => {
-    if (!targetCommentId || commentsList.length === 0) return;
+    if (serverMeta.paginated !== false || !targetCommentId || commentsList.length === 0) return;
     const targetNum = Number(targetCommentId);
     const targetIdx = commentsList.findIndex(
       (c) => c.id === targetNum || (c.replies && c.replies.some((r) => r.id === targetNum))
@@ -99,7 +152,7 @@ export default function LessonComments({
         setCurrentPage(targetPage);
       }
     }
-  }, [targetCommentId, commentsList, currentPage]);
+  }, [serverMeta.paginated, targetCommentId, commentsList, currentPage]);
 
   // Scroll suave e destaque com efeito neon até o comentário favoritado
   useEffect(() => {
@@ -140,12 +193,27 @@ export default function LessonComments({
 
       if (res.ok) {
         const created = await res.json();
-        setComments((prev) => {
-          const updated = [...prev, { ...created, replies: created.replies || [] }];
-          const newTotalPages = Math.ceil(updated.length / COMMENTS_PER_PAGE);
-          setCurrentPage(newTotalPages);
-          return updated;
-        });
+        if (serverPaginatedRef.current === true) {
+          const nextTotal = serverMeta.total + 1;
+          const nextTotalPages = Math.max(1, Math.ceil(nextTotal / COMMENTS_PER_PAGE));
+          setServerMeta({ paginated: true, total: nextTotal, totalPages: nextTotalPages });
+          window.dispatchEvent(new CustomEvent('lesson-comments-count-updated', { detail: { lessonId, count: nextTotal } }));
+          if (currentPage === nextTotalPages && comments.length < COMMENTS_PER_PAGE) {
+            setComments((prev) => [...prev, { ...created, replies: created.replies || [] }]);
+          } else if (currentPage !== nextTotalPages) {
+            setCurrentPage(nextTotalPages);
+          } else {
+            await fetchComments(nextTotalPages);
+          }
+        } else {
+          setComments((prev) => {
+            const updated = [...prev, { ...created, replies: created.replies || [] }];
+            const newTotalPages = Math.ceil(updated.length / COMMENTS_PER_PAGE);
+            setCurrentPage(newTotalPages);
+            window.dispatchEvent(new CustomEvent('lesson-comments-count-updated', { detail: { lessonId, count: updated.length } }));
+            return updated;
+          });
+        }
         setNewComment('');
         addToast('Comentário publicado!', 'success');
         addToast('⚡ +5 XP ganhos! (Comentário na aula)', 'success');
@@ -212,19 +280,31 @@ export default function LessonComments({
       );
 
       if (res.ok) {
-        setComments((prev) => {
-          const isRoot = prev.some((c) => c.id === commentToDelete.id);
-          if (isRoot) {
-            return prev.filter((c) => c.id !== commentToDelete.id);
-          }
-          return prev.map((c) => {
-            if (c.replies && c.replies.some((r) => r.id === commentToDelete.id)) {
-              return { ...c, replies: c.replies.filter((r) => r.id !== commentToDelete.id) };
-            }
-            return c;
-          });
-        });
+        const isRoot = comments.some((c) => c.id === commentToDelete.id);
         setCommentToDelete(null);
+        if (isRoot && serverPaginatedRef.current === true) {
+          const nextTotal = Math.max(0, serverMeta.total - 1);
+          window.dispatchEvent(new CustomEvent('lesson-comments-count-updated', { detail: { lessonId, count: nextTotal } }));
+          if (comments.length <= 1 && currentPage > 1) {
+            setCurrentPage(currentPage - 1);
+          } else {
+            await fetchComments(currentPage);
+          }
+        } else {
+          setComments((prev) => {
+            if (isRoot) {
+              const next = prev.filter((c) => c.id !== commentToDelete.id);
+              window.dispatchEvent(new CustomEvent('lesson-comments-count-updated', { detail: { lessonId, count: next.length } }));
+              return next;
+            }
+            return prev.map((c) => {
+              if (c.replies && c.replies.some((r) => r.id === commentToDelete.id)) {
+                return { ...c, replies: c.replies.filter((r) => r.id !== commentToDelete.id) };
+              }
+              return c;
+            });
+          });
+        }
         addToast('Comentário excluído com sucesso.', 'success');
       } else {
         const err = await res.json();
@@ -351,73 +431,16 @@ export default function LessonComments({
           ))}
 
           {/* Barra de Paginação (20 comentários por página) */}
-          {totalPages > 1 && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '12px 16px',
-                marginTop: '10px',
-                backgroundColor: paginationBg,
-                border: paginationBorder,
-                borderRadius: '8px',
-                flexWrap: 'wrap',
-                gap: '12px'
-              }}
-              data-testid="comments-pagination"
-            >
-              <span style={{ fontSize: '12.5px', color: subTextColor }}>
-                Exibindo {startIndex + 1}–{Math.min(startIndex + COMMENTS_PER_PAGE, comments.length)} de {comments.length} comentários
-              </span>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <button
-                  type="button"
-                  className="secondary-btn"
-                  disabled={currentPage === 1}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  data-testid="prev-comments-page-btn"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '6px 12px',
-                    fontSize: '12px',
-                    opacity: currentPage === 1 ? 0.5 : 1,
-                    cursor: currentPage === 1 ? 'not-allowed' : 'pointer'
-                  }}
-                >
-                  <ChevronLeft size={14} />
-                  <span>Anterior</span>
-                </button>
-
-                <span style={{ fontSize: '12.5px', fontWeight: 600, color: textColor, padding: '0 6px' }}>
-                  Página {currentPage} de {totalPages}
-                </span>
-
-                <button
-                  type="button"
-                  className="secondary-btn"
-                  disabled={currentPage === totalPages}
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                  data-testid="next-comments-page-btn"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '6px 12px',
-                    fontSize: '12px',
-                    opacity: currentPage === totalPages ? 0.5 : 1,
-                    cursor: currentPage === totalPages ? 'not-allowed' : 'pointer'
-                  }}
-                >
-                  <span>Próxima</span>
-                  <ChevronRight size={14} />
-                </button>
-              </div>
-            </div>
-          )}
+          <LessonCommentsPagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            startIndex={startIndex}
+            pageSize={COMMENTS_PER_PAGE}
+            totalCount={totalCommentsCount}
+            onPrev={() => setCurrentPage((p) => Math.max(1, p - 1))}
+            onNext={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+            isLightBg={isLightBg}
+          />
         </div>
       )}
 

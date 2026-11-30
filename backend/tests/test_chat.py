@@ -390,7 +390,7 @@ def test_chat_upload_audio_and_file(seed_chat_data):
     aluno1_headers = get_headers("chat_aluno1@test.com", "pass123")
 
     # 1. Upload de áudio
-    audio_content = b"fake audio content webm"
+    audio_content = b"\x1a\x45\xdf\xa3" + b"fake audio content webm"
     res_audio = client.post(
         "/api/v1/chat/upload-media",
         files={"file": ("audio_teste.webm", audio_content, "audio/webm")},
@@ -403,7 +403,7 @@ def test_chat_upload_audio_and_file(seed_chat_data):
     assert "media_url" in data_audio
 
     # 2. Upload de documento
-    doc_content = b"fake pdf content"
+    doc_content = b"%PDF-1.4\nfake pdf content"
     res_doc = client.post(
         "/api/v1/chat/upload-media",
         files={"file": ("apostila.pdf", doc_content, "application/pdf")},

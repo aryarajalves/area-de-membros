@@ -1,5 +1,12 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useToast } from '../../context/ToastContext';
+import {
+  fetchBackupDashboardStatsApi,
+  fetchBackupsListPageApi,
+  fetchBackupScheduleApi,
+  triggerManualBackupApi,
+  saveBackupScheduleApi,
+} from './backupApi';
 
 export function useAutomatedBackup() {
   const [activeTab, setActiveTab] = useState(() => {
@@ -30,6 +37,7 @@ export function useAutomatedBackup() {
 
   // Estados da Lista de Backups
   const [backups, setBackups] = useState([]);
+  const [serverBackupsMeta, setServerBackupsMeta] = useState({ paginated: false, total: 0, totalPages: 1 });
   const [selectedBackupIds, setSelectedBackupIds] = useState([]);
   const [backupTypeFilter, setBackupTypeFilter] = useState('all'); // 'all', 'automatic', 'manual', 'imported'
   const [backupsPage, setBackupsPage] = useState(1);
@@ -80,43 +88,39 @@ export function useAutomatedBackup() {
 
   // Carregar Dados da API
   const fetchDashboardStats = async () => {
-    const token = localStorage.getItem('auth_token');
     try {
-      const res = await fetch('/api/v1/backups/dashboard-stats', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setStats(data);
-      }
+      const data = await fetchBackupDashboardStatsApi(localStorage.getItem('auth_token'));
+      if (data) setStats(data);
     } catch (err) {
       console.error(err);
     }
   };
 
-  const fetchBackupsList = async () => {
-    const token = localStorage.getItem('auth_token');
+  const fetchBackupsList = useCallback(async () => {
     try {
-      const res = await fetch('/api/v1/backups/list', {
-        headers: { Authorization: `Bearer ${token}` },
+      const result = await fetchBackupsListPageApi({
+        page: backupsPage,
+        limit: PAGE_SIZE,
+        backupType: backupTypeFilter,
+        token: localStorage.getItem('auth_token'),
       });
-      if (res.ok) {
-        const data = await res.json();
-        setBackups(data);
+      if (result) {
+        setBackups(result.items);
+        setServerBackupsMeta({
+          paginated: result.isServerPaginated,
+          total: result.total,
+          totalPages: result.total_pages,
+        });
       }
     } catch (err) {
       console.error(err);
     }
-  };
+  }, [backupsPage, backupTypeFilter]);
 
   const fetchSchedule = async () => {
-    const token = localStorage.getItem('auth_token');
     try {
-      const res = await fetch('/api/v1/backups/schedule', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
+      const data = await fetchBackupScheduleApi(localStorage.getItem('auth_token'));
+      if (data) {
         setScheduleConfig({
           is_active: data.is_active,
           frequency: data.frequency,
@@ -131,27 +135,18 @@ export function useAutomatedBackup() {
 
   useEffect(() => {
     fetchDashboardStats();
-    fetchBackupsList();
     fetchSchedule();
   }, []);
+
+  useEffect(() => {
+    fetchBackupsList();
+  }, [fetchBackupsList]);
 
   // 1. Execução de Backup Manual Imediato
   const handleTriggerManualBackup = async (customName = '') => {
     setLoadingManual(true);
-    const token = localStorage.getItem('auth_token');
     try {
-      const res = await fetch('/api/v1/backups/manual', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ custom_name: customName || null }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.detail || 'Erro ao gerar backup manual.');
-      }
+      await triggerManualBackupApi(customName, localStorage.getItem('auth_token'));
       addToast('Backup do PostgreSQL gerado com sucesso no S3!', 'success');
       setManualModalOpen(false);
       fetchDashboardStats();
@@ -167,20 +162,8 @@ export function useAutomatedBackup() {
   const handleSaveSchedule = async (e) => {
     e.preventDefault();
     setSavingSchedule(true);
-    const token = localStorage.getItem('auth_token');
     try {
-      const res = await fetch('/api/v1/backups/schedule', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(scheduleConfig),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.detail || 'Erro ao salvar agendamento.');
-      }
+      await saveBackupScheduleApi(scheduleConfig, localStorage.getItem('auth_token'));
       addToast('Configurações de agendamento salvas com sucesso!', 'success');
       fetchDashboardStats();
     } catch (err) {
@@ -410,17 +393,24 @@ export function useAutomatedBackup() {
     }
   };
 
-  // Filtragem e Paginação da Tabela de Backups
-  const filteredBackups = backups.filter((b) => {
-    if (backupTypeFilter === 'all') return true;
-    return b.backup_type === backupTypeFilter;
-  });
+  // Filtragem e Paginação da Tabela de Backups (servidor quando paginado; fallback array para mocks legados)
+  const filteredBackups = serverBackupsMeta.paginated
+    ? backups
+    : backups.filter((b) => {
+        if (backupTypeFilter === 'all') return true;
+        return b.backup_type === backupTypeFilter;
+      });
 
-  const totalBackupPages = Math.ceil(filteredBackups.length / PAGE_SIZE) || 1;
-  const paginatedBackups = filteredBackups.slice(
-    (backupsPage - 1) * PAGE_SIZE,
-    backupsPage * PAGE_SIZE
-  );
+  const totalBackupsCount = serverBackupsMeta.paginated ? serverBackupsMeta.total : filteredBackups.length;
+  const totalBackupPages = serverBackupsMeta.paginated
+    ? serverBackupsMeta.totalPages
+    : (Math.ceil(filteredBackups.length / PAGE_SIZE) || 1);
+  const paginatedBackups = serverBackupsMeta.paginated
+    ? backups
+    : filteredBackups.slice(
+        (backupsPage - 1) * PAGE_SIZE,
+        backupsPage * PAGE_SIZE
+      );
 
   const isAllPageSelected =
     paginatedBackups.length > 0 &&
@@ -480,6 +470,7 @@ export function useAutomatedBackup() {
     handleDrag,
     handleDrop,
     filteredBackups,
+    totalBackupsCount,
     totalBackupPages,
     paginatedBackups,
     isAllPageSelected,

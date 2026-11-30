@@ -91,6 +91,14 @@ class StudentLessonActivityItem(BaseModel):
     completed_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
+
+class PaginatedStudentLessonHistoryResponse(BaseModel):
+    items: List[StudentLessonActivityItem] = []
+    total: int = 0
+    page: int = 1
+    limit: int = 20
+    total_pages: int = 1
+
 class StudentTriggerWebhookRequest(BaseModel):
     event: str
     lesson_id: Optional[int] = None

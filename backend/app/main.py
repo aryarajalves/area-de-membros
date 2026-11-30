@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.logger import logger
 from app.core.database import engine, Base, SessionLocal
-from app.core.security import get_password_hash, perform_startup_security_check
+from app.core.security import get_password_hash, perform_startup_security_check, PasswordHashOverloadError
 from app.models.user import User
 from app.models.backup import BackupSchedule, BackupHistory
 from app.models.course import Course, UserCourse
@@ -190,7 +190,13 @@ async def add_security_headers_middleware(request: Request, call_next):
     response.headers["Permissions-Policy"] = "geolocation=(), camera=(self), microphone=(self)"
     return response
 
+from app.services.media_domain_rewrite import same_domain_media_rewrite_middleware
+from app.api.v1.endpoints.media_uploads import proxy_video_by_path, proxy_media_by_path
+app.middleware("http")(same_domain_media_rewrite_middleware)
+
 app.include_router(api_router, prefix=settings.API_V1_STR)
+app.add_api_route("/cdn-videos/{s3_path:path}", proxy_video_by_path, methods=["GET", "HEAD"], include_in_schema=False)
+app.add_api_route("/cdn-media/{s3_path:path}", proxy_media_by_path, methods=["GET", "HEAD"], include_in_schema=False)
 
 @app.get("/health", tags=["Sistema"], summary="Status e Saúde da API", description="Verifica se o backend e a conexão geral estão operacionais.")
 def health_check():
@@ -207,6 +213,18 @@ async def rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded):
     return JSONResponse(
         status_code=429,
         content={"detail": "Muitas tentativas em pouco tempo. Por favor, aguarde alguns instantes antes de tentar novamente."}
+    )
+
+@app.exception_handler(PasswordHashOverloadError)
+async def password_hash_overload_handler(request: Request, exc: PasswordHashOverloadError):
+    client_ip = request.client.host if request.client else "unknown"
+    logger.warning(
+        f"[SEGURANÇA] Sobrecarga no semáforo de autenticação em {request.method} {request.url.path} (IP: {client_ip}): {exc}"
+    )
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Muitos acessos simultâneos no momento. Aguarde alguns segundos e tente novamente."},
+        headers={"Retry-After": "5"},
     )
 
 @app.exception_handler(Exception)

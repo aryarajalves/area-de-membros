@@ -228,4 +228,54 @@ describe('AutomatedBackup Component', () => {
       );
     });
   });
+
+  it('consome paginação real do backend em /backups/list e avança para página 2', async () => {
+    global.fetch = vi.fn().mockImplementation((url) => {
+      if (url.includes('/dashboard-stats')) {
+        return Promise.resolve({ ok: true, json: async () => mockStats });
+      }
+      if (url.includes('/backups/schedule')) {
+        return Promise.resolve({ ok: true, json: async () => mockSchedule });
+      }
+      if (url.includes('/backups/list') && url.includes('page=2')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            items: [{ ...mockBackups[0], id: 21, filename: 'backup_pagina_2.dump.gz' }],
+            total: 21,
+            page: 2,
+            limit: 20,
+            total_pages: 2,
+          }),
+        });
+      }
+      if (url.includes('/backups/list')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            items: [{ ...mockBackups[0], id: 1, filename: 'backup_pagina_1.dump.gz' }],
+            total: 21,
+            page: 1,
+            limit: 20,
+            total_pages: 2,
+          }),
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => ({}) });
+    });
+
+    render(
+      <ToastProvider>
+        <AutomatedBackup currentUser={{ role: 'superadmin' }} />
+      </ToastProvider>
+    );
+
+    expect(await screen.findByText('backup_pagina_1.dump.gz')).toBeInTheDocument();
+    expect(screen.getByText('21 backup(s) registrado(s)')).toBeInTheDocument();
+    expect(screen.getByText('Página 1 de 2')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('backups-next-page-btn'));
+    expect(await screen.findByText('backup_pagina_2.dump.gz')).toBeInTheDocument();
+    expect(screen.getByText('Página 2 de 2')).toBeInTheDocument();
+  });
 });

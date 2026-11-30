@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldAlert, Trash2, Check, X, Loader2, AlertTriangle, Scale, CheckCircle2 } from 'lucide-react';
+import { ShieldAlert, Trash2, Check, X, Loader2, AlertTriangle, Scale, CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { fetchAdminFeedReports, moderateFeedReport } from './communityFeedApi';
 import { fetchPendingStrikeAppeals, judgeStrikeAppeal, applyAdminStrike } from './communityStrikesApi';
 import './community-feed-modals.css';
@@ -8,27 +8,42 @@ import './community-feed-appeals.css';
 export default function FeedAdminModerationModal({ isOpen, onClose, onPostDeleted }) {
   const [activeTab, setActiveTab] = useState('reports'); // 'reports' | 'appeals'
   const [reports, setReports] = useState([]);
+  const [reportsPage, setReportsPage] = useState(1);
+  const [reportsTotal, setReportsTotal] = useState(0);
+  const [reportsTotalPages, setReportsTotalPages] = useState(1);
   const [appeals, setAppeals] = useState([]);
+  const [appealsPage, setAppealsPage] = useState(1);
+  const [appealsTotal, setAppealsTotal] = useState(0);
+  const [appealsTotalPages, setAppealsTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
   const [actionInProgress, setActionInProgress] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
     if (isOpen) {
-      if (activeTab === 'reports') {
-        loadReports();
-      } else {
-        loadAppeals();
-      }
+      setReportsPage(1);
+      setAppealsPage(1);
     }
-  }, [isOpen, activeTab]);
+  }, [isOpen]);
 
-  const loadReports = async () => {
+  useEffect(() => {
+    if (!isOpen) return;
+    if (activeTab === 'reports') {
+      loadReports(reportsPage);
+    } else {
+      loadAppeals(appealsPage);
+    }
+  }, [isOpen, activeTab, reportsPage, appealsPage]);
+
+  const loadReports = async (targetPage = reportsPage) => {
     setLoading(true);
     setErrorMsg('');
     try {
-      const res = await fetchAdminFeedReports('pending');
-      setReports(res.reports || []);
+      const res = await fetchAdminFeedReports('pending', targetPage, 20);
+      const list = res?.items || res?.reports || [];
+      setReports(list);
+      setReportsTotal(Number(res?.total ?? list.length));
+      setReportsTotalPages(Math.max(1, Number(res?.total_pages ?? 1)));
     } catch (err) {
       setErrorMsg(err.message || 'Erro ao buscar denúncias.');
     } finally {
@@ -36,12 +51,21 @@ export default function FeedAdminModerationModal({ isOpen, onClose, onPostDelete
     }
   };
 
-  const loadAppeals = async () => {
+  const loadAppeals = async (targetPage = appealsPage) => {
     setLoading(true);
     setErrorMsg('');
     try {
-      const res = await fetchPendingStrikeAppeals('pending');
-      setAppeals(res || []);
+      const res = await fetchPendingStrikeAppeals('pending', targetPage, 20);
+      if (res && Array.isArray(res.items)) {
+        setAppeals(res.items);
+        setAppealsTotal(Number(res.total ?? res.items.length));
+        setAppealsTotalPages(Math.max(1, Number(res.total_pages ?? 1)));
+      } else {
+        const list = Array.isArray(res) ? res : [];
+        setAppeals(list);
+        setAppealsTotal(list.length);
+        setAppealsTotalPages(1);
+      }
     } catch (err) {
       setErrorMsg(err.message || 'Erro ao buscar recursos de strikes.');
     } finally {
@@ -53,9 +77,13 @@ export default function FeedAdminModerationModal({ isOpen, onClose, onPostDelete
     setActionInProgress(reportId);
     try {
       await moderateFeedReport(reportId, action);
-      setReports((prev) => prev.filter((r) => r.id !== reportId));
       if (action === 'delete_post' && onPostDeleted) {
         onPostDeleted(postId);
+      }
+      if (reports.length <= 1 && reportsPage > 1) {
+        setReportsPage((p) => p - 1);
+      } else {
+        await loadReports(reportsPage);
       }
     } catch (err) {
       alert(err.message || 'Erro ao executar ação de moderação.');
@@ -93,8 +121,12 @@ export default function FeedAdminModerationModal({ isOpen, onClose, onPostDelete
     setActionInProgress(strikeId);
     try {
       await judgeStrikeAppeal(strikeId, action);
-      setAppeals((prev) => prev.filter((a) => a.id !== strikeId));
       alert(action === 'approve' ? 'Recurso aprovado e strike revogado!' : 'Recurso indeferido e strike mantido.');
+      if (appeals.length <= 1 && appealsPage > 1) {
+        setAppealsPage((p) => p - 1);
+      } else {
+        await loadAppeals(appealsPage);
+      }
     } catch (err) {
       alert(err.message || 'Erro ao julgar recurso.');
     } finally {
@@ -126,7 +158,7 @@ export default function FeedAdminModerationModal({ isOpen, onClose, onPostDelete
             data-testid="mod-tab-reports"
           >
             <ShieldAlert size={15} />
-            <span>Denúncias Pendentes ({reports.length})</span>
+            <span>Denúncias Pendentes ({reportsTotal})</span>
           </button>
           <button
             type="button"
@@ -135,7 +167,7 @@ export default function FeedAdminModerationModal({ isOpen, onClose, onPostDelete
             data-testid="mod-tab-appeals"
           >
             <Scale size={15} />
-            <span>Recursos de Strikes ({appeals.length})</span>
+            <span>Recursos de Strikes ({appealsTotal})</span>
           </button>
         </div>
 
@@ -264,6 +296,46 @@ export default function FeedAdminModerationModal({ isOpen, onClose, onPostDelete
                 })}
               </div>
             )
+          )}
+
+          {!loading && !errorMsg && ((activeTab === 'reports' && reportsTotalPages > 1) || (activeTab === 'appeals' && appealsTotalPages > 1)) && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingTop: '12px',
+                marginTop: '14px',
+                borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                fontSize: '0.8rem',
+                color: '#94a3b8',
+              }}
+              data-testid={activeTab === 'reports' ? 'mod-reports-pagination' : 'mod-appeals-pagination'}
+            >
+              <span>
+                Página {activeTab === 'reports' ? reportsPage : appealsPage} de {activeTab === 'reports' ? reportsTotalPages : appealsTotalPages}
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <button
+                  type="button"
+                  disabled={(activeTab === 'reports' ? reportsPage : appealsPage) <= 1}
+                  onClick={() => activeTab === 'reports' ? setReportsPage((p) => Math.max(1, p - 1)) : setAppealsPage((p) => Math.max(1, p - 1))}
+                  data-testid="mod-prev-page-btn"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', borderRadius: '6px', border: '1px solid rgba(255, 255, 255, 0.15)', background: 'transparent', color: '#e2e8f0', cursor: 'pointer' }}
+                >
+                  <ChevronLeft size={14} /> Anterior
+                </button>
+                <button
+                  type="button"
+                  disabled={(activeTab === 'reports' ? reportsPage : appealsPage) >= (activeTab === 'reports' ? reportsTotalPages : appealsTotalPages)}
+                  onClick={() => activeTab === 'reports' ? setReportsPage((p) => Math.min(reportsTotalPages, p + 1)) : setAppealsPage((p) => Math.min(appealsTotalPages, p + 1))}
+                  data-testid="mod-next-page-btn"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', borderRadius: '6px', border: '1px solid rgba(255, 255, 255, 0.15)', background: 'transparent', color: '#e2e8f0', cursor: 'pointer' }}
+                >
+                  Próxima <ChevronRight size={14} />
+                </button>
+              </div>
+            </div>
           )}
         </div>
 

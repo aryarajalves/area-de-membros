@@ -4,7 +4,7 @@ Endpoints dedicados para:
 - Marcação de DM como lida (mark-read)
 - Marcação de DM como não lida (mark-unread)
 """
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -13,15 +13,40 @@ from app.models.user import User
 from app.schemas.chat import (
     ChatMessageReactionToggleRequest,
     ChatMessageReactionToggleResponse,
+    ChatMessageLikesListResponse,
     ChatDmMarkStatusResponse,
+    ChatUnreadSummaryResponse,
 )
 from app.services.chat_dm_service import (
     toggle_message_reaction,
     mark_dm_as_read,
     mark_dm_as_unread,
 )
+from app.services.chat_query_service import get_message_likes
+from app.services.chat_unread_service import mark_all_chat_as_unread
 
 router = APIRouter()
+
+
+@router.get(
+    "/messages/{message_id}/likes",
+    response_model=ChatMessageLikesListResponse,
+    summary="Lista paginada (máx. 10) dos usuários que curtiram/reagiram a uma mensagem",
+)
+def list_message_likes(
+    message_id: int,
+    page: int = Query(default=1, ge=1, description="Página da listagem de curtidas"),
+    limit: int = Query(default=10, ge=1, le=10, description="Quantidade máxima por página (máx 10)"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return get_message_likes(
+        db=db,
+        current_user=current_user,
+        message_id=message_id,
+        page=page,
+        limit=limit,
+    )
 
 
 @router.post(
@@ -80,3 +105,16 @@ def mark_contact_dm_as_unread(
         marked_count=marked_count,
         is_read=False,
     )
+
+
+@router.post(
+    "/mark-all-unread",
+    response_model=ChatUnreadSummaryResponse,
+    summary="Marcar últimas mensagens de canais e DMs como não lidas",
+)
+def mark_all_unread(
+    scope: str = Query(default="all", pattern="^(all|dms|channels)$"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return mark_all_chat_as_unread(db, current_user, scope=scope)

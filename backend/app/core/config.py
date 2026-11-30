@@ -19,6 +19,13 @@ class Settings(BaseSettings):
     # Pepper for password hashing (kept secret on the server)
     SECURITY_PASSWORD_PEPPER: str = os.getenv("SECURITY_PASSWORD_PEPPER", "custom-pepper-salt-projeto-base-secure-key-2026")
 
+    # Configurações do Argon2id (padrão OWASP: 19 MiB, 2 iterações, paralelismo 1) e Semáforo de Concorrência
+    ARGON2_MEMORY_COST_KIB: int = max(8192, int(os.getenv("ARGON2_MEMORY_COST_KIB", "19456")))
+    ARGON2_TIME_COST: int = max(1, int(os.getenv("ARGON2_TIME_COST", "2")))
+    ARGON2_PARALLELISM: int = max(1, int(os.getenv("ARGON2_PARALLELISM", "1")))
+    PASSWORD_HASH_MAX_CONCURRENCY: int = max(1, int(os.getenv("PASSWORD_HASH_MAX_CONCURRENCY", "20")))
+    PASSWORD_HASH_ACQUIRE_TIMEOUT_SECONDS: float = max(0.1, float(os.getenv("PASSWORD_HASH_ACQUIRE_TIMEOUT_SECONDS", "10.0")))
+
     # Super Admin credentials from ENV
     SUPERADMIN_EMAIL: str = os.getenv("SUPERADMIN_EMAIL", "aryarajmarketing@gmail.com")
     SUPERADMIN_PASSWORD: str = os.getenv("SUPERADMIN_PASSWORD", "SuperAdmin@2026!")
@@ -39,6 +46,7 @@ class Settings(BaseSettings):
     # CDN dedicada para streaming rápido de vídeos e mídias de aulas
     VIDEO_CDN_URL: str = os.getenv("VIDEO_CDN_URL", "") or os.getenv("BACKBLAZE_CDN_URL", "")
     STREAMING_CACHE_ENABLED: bool = os.getenv("STREAMING_CACHE_ENABLED", "true").lower() in ("true", "1", "yes")
+    SAME_DOMAIN_MEDIA_PROXY_ENABLED: bool = os.getenv("SAME_DOMAIN_MEDIA_PROXY_ENABLED", "true").lower() in ("true", "1", "yes")
     # Flag para otimização vetorial pgvector no PostgreSQL
     PGVECTOR_ENABLED: bool = os.getenv("PGVECTOR_ENABLED", "true").lower() in ("true", "1", "yes")
     B2_FOLDER: str = os.getenv("B2_FOLDER", "projetobase/backups/")

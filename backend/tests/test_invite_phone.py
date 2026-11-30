@@ -32,7 +32,7 @@ def test_create_indefinite_invite_and_register_with_phone():
     # 2. Lista convites e verifica se o convite aparece como Indefinido
     res_list = client.get("/api/v1/auth/invites", headers=headers)
     assert res_list.status_code == 200
-    invites = res_list.json()
+    invites = res_list.json()["items"]
     found_invite = next((inv for inv in invites if inv["token"] == token), None)
     assert found_invite is not None
     assert found_invite["expires_at"] is None

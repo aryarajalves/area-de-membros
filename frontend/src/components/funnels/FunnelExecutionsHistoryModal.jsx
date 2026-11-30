@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   History,
   X,
@@ -9,8 +9,12 @@ import {
   User,
   Filter,
   RefreshCw,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import FunnelExecutionFlowProgress from './FunnelExecutionFlowProgress';
+
+const PAGE_SIZE = 20;
 
 export default function FunnelExecutionsHistoryModal({
   isOpen,
@@ -21,48 +25,84 @@ export default function FunnelExecutionsHistoryModal({
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [isServerPaginated, setIsServerPaginated] = useState(null);
+  const isServerPaginatedRef = useRef(null);
   const [selectedExecutionId, setSelectedExecutionId] = useState(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    if (isOpen) {
+      isServerPaginatedRef.current = null;
+      setIsServerPaginated(null);
+      setCurrentPage(1);
+      setSearch('');
+      setDebouncedSearch('');
+      setStatusFilter('all');
+      setSelectedExecutionId(null);
+    }
+  }, [isOpen, funnelId]);
 
   const fetchExecutions = useCallback(async () => {
     if (!funnelId) return;
     setLoading(true);
     try {
       const token = localStorage.getItem('auth_token');
-      const res = await fetch(`/api/v1/funnels/${funnelId}/executions`, {
+      const params = new URLSearchParams({
+        page: String(currentPage),
+        limit: String(PAGE_SIZE),
+      });
+      if (statusFilter && statusFilter !== 'all') params.set('status', statusFilter);
+      if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim());
+
+      const res = await fetch(`/api/v1/funnels/${funnelId}/executions?${params.toString()}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (res.ok) {
         const json = await res.json();
+        const paginated = typeof json?.total_pages === 'number' && typeof json?.total === 'number';
+        isServerPaginatedRef.current = paginated;
+        setIsServerPaginated(paginated);
         setData(json);
-        setSelectedExecutionId((prev) => prev || json.executions?.[0]?.id || null);
+        const list = json.items || json.executions || [];
+        setSelectedExecutionId((prev) => (prev && list.some((e) => e.id === prev) ? prev : list[0]?.id || null));
       }
     } catch {
       /* fallback silencioso */
     } finally {
       setLoading(false);
     }
-  }, [funnelId]);
+  }, [funnelId, currentPage, statusFilter, debouncedSearch]);
 
   useEffect(() => {
-    if (isOpen) {
-      fetchExecutions();
-    }
+    if (!isOpen) return;
+    if (isServerPaginatedRef.current === false) return;
+    fetchExecutions();
   }, [isOpen, fetchExecutions]);
 
   if (!isOpen) return null;
 
-  const executions = data?.executions || [];
-  const filteredExecutions = executions.filter((ex) => {
-    const matchesSearch =
-      ex.student_name?.toLowerCase().includes(search.toLowerCase().trim()) ||
-      ex.student_email?.toLowerCase().includes(search.toLowerCase().trim());
-    const matchesStatus =
-      statusFilter === 'all' ||
-      (statusFilter === 'running' && ex.status === 'running') ||
-      (statusFilter === 'completed' && ex.status === 'completed');
-    return matchesSearch && matchesStatus;
-  });
+  const executions = data?.items || data?.executions || [];
+  const filteredExecutions = isServerPaginated
+    ? executions
+    : executions.filter((ex) => {
+        const matchesSearch =
+          ex.student_name?.toLowerCase().includes(search.toLowerCase().trim()) ||
+          ex.student_email?.toLowerCase().includes(search.toLowerCase().trim());
+        const matchesStatus =
+          statusFilter === 'all' ||
+          (statusFilter === 'running' && ex.status === 'running') ||
+          (statusFilter === 'completed' && ex.status === 'completed');
+        return matchesSearch && matchesStatus;
+      });
+  const totalPages = isServerPaginated ? Math.max(1, Number(data?.total_pages ?? 1)) : 1;
+  const totalFiltered = isServerPaginated ? Number(data?.total ?? filteredExecutions.length) : filteredExecutions.length;
 
   const selectedExecution =
     executions.find((e) => e.id === selectedExecutionId) ||
@@ -230,7 +270,7 @@ export default function FunnelExecutionsHistoryModal({
                 <input
                   type="text"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
                   placeholder="Buscar contato (nome, e-mail)..."
                   style={{
                     width: '100%',
@@ -261,7 +301,7 @@ export default function FunnelExecutionsHistoryModal({
                   <button
                     key={st.id}
                     type="button"
-                    onClick={() => setStatusFilter(st.id)}
+                    onClick={() => { setStatusFilter(st.id); setCurrentPage(1); }}
                     style={{
                       flex: 1,
                       padding: '4px 6px',
@@ -339,6 +379,73 @@ export default function FunnelExecutionsHistoryModal({
                 </div>
               )}
             </div>
+
+            {isServerPaginated && totalPages > 1 && (
+              <div
+                style={{
+                  padding: '8px 12px',
+                  borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '8px',
+                  backgroundColor: '#0a0f1d',
+                  fontSize: '0.72rem',
+                  color: '#94a3b8',
+                }}
+                data-testid="funnel-executions-pagination"
+              >
+                <span>
+                  Pág. <strong style={{ color: '#f8fafc' }}>{currentPage}</strong>/{totalPages} ({totalFiltered})
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <button
+                    type="button"
+                    disabled={currentPage <= 1 || loading}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '2px',
+                      padding: '4px 8px',
+                      borderRadius: '6px',
+                      border: '1px solid rgba(255, 255, 255, 0.12)',
+                      backgroundColor: 'transparent',
+                      color: '#e2e8f0',
+                      cursor: currentPage <= 1 ? 'not-allowed' : 'pointer',
+                      opacity: currentPage <= 1 ? 0.45 : 1,
+                      fontSize: '0.7rem',
+                    }}
+                    data-testid="prev-executions-page-btn"
+                  >
+                    <ChevronLeft size={12} />
+                    <span>Anterior</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={currentPage >= totalPages || loading}
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '2px',
+                      padding: '4px 8px',
+                      borderRadius: '6px',
+                      border: '1px solid rgba(255, 255, 255, 0.12)',
+                      backgroundColor: 'transparent',
+                      color: '#e2e8f0',
+                      cursor: currentPage >= totalPages ? 'not-allowed' : 'pointer',
+                      opacity: currentPage >= totalPages ? 0.45 : 1,
+                      fontSize: '0.7rem',
+                    }}
+                    data-testid="next-executions-page-btn"
+                  >
+                    <span>Próxima</span>
+                    <ChevronRight size={12} />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Lado Direito: Visualização do Progresso e Rastreamento */}

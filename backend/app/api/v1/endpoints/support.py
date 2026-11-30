@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import uuid
@@ -8,7 +9,9 @@ from sqlalchemy.orm import Session
 from sqlalchemy import or_, func, case
 
 from app.core.database import get_db
+from app.core.file_validation import read_upload_with_limit, validate_file_magic_bytes
 from app.core.logger import logger
+from app.core.path_security import SAFE_FILE_HEADERS, safe_resolve_file
 from app.api.v1.endpoints.users import get_current_user
 from app.models.user import User
 from app.models.course import Course, UserCourse, Module, Lesson
@@ -28,6 +31,7 @@ from app.schemas.support import (
     SupportTopicPinResponse,
 )
 from fastapi.responses import FileResponse
+from app.services.image_optimizer import optimize_image
 from app.services.storage import upload_media_file
 
 router = APIRouter(tags=["Suporte e Dúvidas"])
@@ -199,18 +203,18 @@ def list_support_topics(
 
     # Ordenação e filtros por tipo
     if effective_sort == "popular":
-        query = query.order_by(SupportTopic.likes_count.desc(), SupportTopic.created_at.desc())
+        query = query.order_by(SupportTopic.likes_count.desc(), SupportTopic.created_at.desc(), SupportTopic.id.desc())
     elif effective_sort == "unanswered":
         # Subquery para tópicos sem respostas
         has_replies = db.query(SupportReply.topic_id).subquery()
-        query = query.filter(~SupportTopic.id.in_(has_replies.select())).order_by(SupportTopic.created_at.desc())
+        query = query.filter(~SupportTopic.id.in_(has_replies.select())).order_by(SupportTopic.created_at.desc(), SupportTopic.id.desc())
     elif effective_sort == "my_topics":
-        query = query.filter(SupportTopic.user_id == current_user.id).order_by(SupportTopic.created_at.desc())
+        query = query.filter(SupportTopic.user_id == current_user.id).order_by(SupportTopic.created_at.desc(), SupportTopic.id.desc())
     elif effective_sort == "resolved":
-        query = query.filter(SupportTopic.status == "resolved").order_by(SupportTopic.created_at.desc())
+        query = query.filter(SupportTopic.status == "resolved").order_by(SupportTopic.created_at.desc(), SupportTopic.id.desc())
     elif effective_sort == "pinned":
         if user_pinned_ids:
-            query = query.filter(SupportTopic.id.in_(user_pinned_ids)).order_by(SupportTopic.created_at.desc())
+            query = query.filter(SupportTopic.id.in_(user_pinned_ids)).order_by(SupportTopic.created_at.desc(), SupportTopic.id.desc())
         else:
             query = query.filter(SupportTopic.id == -1)
     else:
@@ -218,10 +222,11 @@ def list_support_topics(
         if user_pinned_ids:
             query = query.order_by(
                 case((SupportTopic.id.in_(user_pinned_ids), 0), else_=1),
-                SupportTopic.created_at.desc()
+                SupportTopic.created_at.desc(),
+                SupportTopic.id.desc()
             )
         else:
-            query = query.order_by(SupportTopic.created_at.desc())
+            query = query.order_by(SupportTopic.created_at.desc(), SupportTopic.id.desc())
 
     total = query.count()
     topics = query.offset((page - 1) * limit).limit(limit).all()
@@ -822,34 +827,54 @@ def delete_support_reply(
 
 @router.post(
     "/upload-image",
-    summary="Upload de Imagem para Suporte",
-    description="Recebe arquivos de imagem (PNG, JPG, WEBP até 10 MB) para anexar em dúvidas ou respostas."
+    summary="Upload de Mídia para Suporte",
+    description="Recebe arquivos de imagem (PNG, JPG, WEBP, GIF até 10 MB) ou vídeo curto explicativo (MP4, WEBM, MOV até 50 MB) para anexar em dúvidas ou respostas."
 )
 async def upload_support_image(
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
 ):
     """
-    Faz upload de imagem para ser anexada a uma dúvida ou resposta.
-    Aceita PNG, JPG, JPEG, WEBP, GIF de até 10 MB.
+    Faz upload de imagem ou vídeo explicativo para ser anexado a uma dúvida ou resposta.
+    Aceita PNG, JPG, JPEG, WEBP, GIF (até 10 MB) e MP4, WEBM, MOV (até 50 MB).
     """
-    allowed_exts = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+    image_exts = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+    video_exts = {".mp4", ".webm", ".mov"}
     ext = os.path.splitext(file.filename or "")[1].lower()
-    if ext not in allowed_exts:
-        raise HTTPException(status_code=400, detail="Formato de imagem inválido. Use PNG, JPG, JPEG ou WEBP.")
+    if ext not in image_exts and ext not in video_exts:
+        raise HTTPException(
+            status_code=400,
+            detail="Formato de mídia inválido. Use PNG, JPG, WEBP, GIF ou vídeo MP4, WEBM, MOV.",
+        )
 
-    contents = await file.read()
-    if len(contents) > 10 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="A imagem não pode ultrapassar 10 MB.")
+    is_video = ext in video_exts
+    max_bytes = 50 * 1024 * 1024 if is_video else 10 * 1024 * 1024
+    limit_label = "50 MB" if is_video else "10 MB"
+    contents = await read_upload_with_limit(file, max_bytes, limit_label)
+    validate_file_magic_bytes(contents, file.filename or f"support{ext}")
 
-    filename = f"support_{uuid.uuid4().hex[:12]}{ext}"
+    final_contents = contents
+    final_ext = ext
+    final_content_type = file.content_type or ("video/mp4" if is_video else "image/jpeg")
 
-    # Tenta upload para o Backblaze B2 / S3
-    uploaded_url = upload_media_file(
-        contents,
+    # Comprime imagens pesadas (exceto GIF animado) para WebP leve (~100-200 KB) sem bloquear o event loop
+    if not is_video and ext != ".gif":
+        final_contents, final_content_type, final_ext = await asyncio.to_thread(
+            optimize_image,
+            image_bytes=contents,
+            max_width=1600,
+            quality=82,
+        )
+
+    filename = f"support_{uuid.uuid4().hex[:12]}{final_ext}"
+
+    # Tenta upload para o Backblaze B2 / S3 sem bloquear o event loop
+    uploaded_url = await asyncio.to_thread(
+        upload_media_file,
+        final_contents,
         filename,
-        file.content_type or "image/jpeg",
-        folder="AreaDeMembros/support/",
+        final_content_type,
+        "AreaDeMembros/support/",
     )
 
     if not uploaded_url:
@@ -859,7 +884,7 @@ async def upload_support_image(
         os.makedirs(upload_dir, exist_ok=True)
         local_path = os.path.join(upload_dir, filename)
         with open(local_path, "wb") as f:
-            f.write(contents)
+            f.write(final_contents)
         uploaded_url = f"/api/v1/support/files/{filename}"
 
     return {"image_url": uploaded_url}
@@ -869,7 +894,6 @@ async def upload_support_image(
 def get_support_file(filename: str):
     """Serve imagens anexadas localmente quando S3/B2 estiver indisponível."""
     base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-    file_path = os.path.join(base_dir, "uploads", "support", filename)
-    if not os.path.exists(file_path):
-        raise HTTPException(status_code=404, detail="Arquivo não encontrado.")
-    return FileResponse(file_path)
+    support_dir = os.path.join(base_dir, "uploads", "support")
+    file_path = safe_resolve_file(support_dir, filename)
+    return FileResponse(str(file_path), headers=SAFE_FILE_HEADERS)

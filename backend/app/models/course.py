@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, UniqueConstraint, Float
+from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, UniqueConstraint, Float, Index
 from sqlalchemy.orm import relationship, backref
 from datetime import datetime, timezone
 import json
@@ -153,6 +153,7 @@ class LessonVideo(Base):
     video_type = Column(String, default="upload")
     transcript_text = Column(Text, nullable=True)
     transcribed_video_url = Column(String, nullable=True)
+    summary_data_json = Column(Text, nullable=True)
     created_at = Column(DateTime, default=utc_now)
 
     lesson = relationship("Lesson", back_populates="videos")
@@ -165,6 +166,9 @@ class LessonVideo(Base):
 
 class LessonComment(Base):
     __tablename__ = "lesson_comments"
+    __table_args__ = (
+        Index("ix_lesson_comments_lesson_parent_created", "lesson_id", "parent_id", "created_at", "id"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     lesson_id = Column(Integer, ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -264,7 +268,10 @@ class LessonAttachment(Base):
 
 class LessonProgress(Base):
     __tablename__ = "lesson_progress"
-    __table_args__ = (UniqueConstraint("lesson_id", "user_id", name="uq_lesson_user_progress"),)
+    __table_args__ = (
+        UniqueConstraint("lesson_id", "user_id", name="uq_lesson_user_progress"),
+        Index("ix_lesson_progress_user_completed", "user_id", "is_completed", "completed_at", "id"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     lesson_id = Column(Integer, ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -296,6 +303,9 @@ class LessonRating(Base):
 
 class LessonReport(Base):
     __tablename__ = "lesson_reports"
+    __table_args__ = (
+        Index("ix_lesson_reports_status_created", "status", "created_at", "id"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     lesson_id = Column(Integer, ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -312,6 +322,9 @@ class LessonReport(Base):
 
 class LessonNote(Base):
     __tablename__ = "lesson_notes"
+    __table_args__ = (
+        Index("ix_lesson_notes_lesson_user_created", "lesson_id", "user_id", "created_at", "id"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     lesson_id = Column(Integer, ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False, index=True)

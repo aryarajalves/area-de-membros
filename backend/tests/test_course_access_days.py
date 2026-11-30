@@ -311,7 +311,7 @@ def test_admin_role_can_access_user_management_and_invites_with_superadmin_prote
     # 1. Admin pode listar usuários
     users_res = client.get("/api/v1/auth/users", headers=admin_headers)
     assert users_res.status_code == 200
-    assert isinstance(users_res.json(), list)
+    assert isinstance(users_res.json()["items"], list)
 
     # 2. Admin pode criar e listar convites
     inv_create = client.post(

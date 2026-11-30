@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.file_validation import read_upload_with_limit, validate_file_magic_bytes
 from app.core.logger import logger
 from app.models.user import User
 from app.models.course import Course
@@ -216,8 +217,8 @@ async def upload_login_banner(
     Faz upload de uma nova imagem para a tela de login (JPG, PNG, WEBP).
     Armazena no Backblaze B2 com fallback local.
     """
-    allowed_extensions = [".jpg", ".jpeg", ".png", ".webp", ".svg"]
-    file_ext = os.path.splitext(file.filename)[1].lower()
+    allowed_extensions = [".jpg", ".jpeg", ".png", ".webp"]
+    file_ext = os.path.splitext(file.filename or "")[1].lower()
     if file_ext not in allowed_extensions:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -225,7 +226,8 @@ async def upload_login_banner(
         )
 
     try:
-        content = await file.read()
+        content = await read_upload_with_limit(file, 10 * 1024 * 1024, "10 MB")
+        validate_file_magic_bytes(content, file.filename or f"banner{file_ext}")
         unique_filename = f"login_banner_{uuid.uuid4().hex[:12]}{file_ext}"
 
         # Tenta envio no B2
@@ -255,6 +257,8 @@ async def upload_login_banner(
 
         logger.info(f"[WhiteLabel] Nova imagem de login enviada por {admin.email}: {banner_url}")
         return current
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error(f"[WhiteLabel] Erro no upload de imagem de login: {exc}")
         raise HTTPException(
@@ -291,8 +295,8 @@ async def upload_platform_logo(
     Faz upload de um novo logotipo da plataforma (PNG, JPG, WEBP, SVG).
     Otimiza automaticamente imagens raster para carregamento rápido e armazena no Backblaze B2 com fallback local.
     """
-    allowed_extensions = [".jpg", ".jpeg", ".png", ".webp", ".svg"]
-    file_ext = os.path.splitext(file.filename)[1].lower()
+    allowed_extensions = [".jpg", ".jpeg", ".png", ".webp"]
+    file_ext = os.path.splitext(file.filename or "")[1].lower()
     if file_ext not in allowed_extensions:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -300,18 +304,14 @@ async def upload_platform_logo(
         )
 
     try:
-        content = await file.read()
-        upload_bytes = content
-        upload_content_type = file.content_type or "image/png"
-        out_ext = file_ext
-
-        if file_ext != ".svg":
-            upload_bytes, upload_content_type, out_ext = optimize_image(
-                content,
-                max_width=256,
-                quality=85,
-                output_format="WEBP",
-            )
+        content = await read_upload_with_limit(file, 10 * 1024 * 1024, "10 MB")
+        validate_file_magic_bytes(content, file.filename or f"logo{file_ext}")
+        upload_bytes, upload_content_type, out_ext = optimize_image(
+            content,
+            max_width=256,
+            quality=85,
+            output_format="WEBP",
+        )
 
         unique_filename = f"platform_logo_{uuid.uuid4().hex[:12]}{out_ext}"
 
@@ -340,6 +340,8 @@ async def upload_platform_logo(
 
         logger.info(f"[WhiteLabel] Novo logotipo enviado por {admin.email} ({len(content)}B -> {len(upload_bytes)}B): {logo_url}")
         return current
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error(f"[WhiteLabel] Erro no upload de logotipo: {exc}")
         raise HTTPException(
@@ -376,8 +378,8 @@ async def upload_pwa_icon(
     Faz upload do ícone personalizado do App PWA (PNG, JPG, WEBP, SVG).
     Otimiza imagens raster para 512px PNG para máxima compatibilidade em Android e iOS.
     """
-    allowed_extensions = [".jpg", ".jpeg", ".png", ".webp", ".svg"]
-    file_ext = os.path.splitext(file.filename)[1].lower()
+    allowed_extensions = [".jpg", ".jpeg", ".png", ".webp"]
+    file_ext = os.path.splitext(file.filename or "")[1].lower()
     if file_ext not in allowed_extensions:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -385,18 +387,14 @@ async def upload_pwa_icon(
         )
 
     try:
-        content = await file.read()
-        upload_bytes = content
-        upload_content_type = file.content_type or "image/png"
-        out_ext = file_ext
-
-        if file_ext != ".svg":
-            upload_bytes, upload_content_type, out_ext = optimize_image(
-                content,
-                max_width=512,
-                quality=90,
-                output_format="PNG",
-            )
+        content = await read_upload_with_limit(file, 10 * 1024 * 1024, "10 MB")
+        validate_file_magic_bytes(content, file.filename or f"pwa{file_ext}")
+        upload_bytes, upload_content_type, out_ext = optimize_image(
+            content,
+            max_width=512,
+            quality=90,
+            output_format="PNG",
+        )
 
         unique_filename = f"pwa_icon_{uuid.uuid4().hex[:12]}{out_ext}"
 
@@ -425,6 +423,8 @@ async def upload_pwa_icon(
 
         logger.info(f"[WhiteLabel] Novo ícone PWA enviado por {admin.email}: {pwa_icon_url}")
         return current
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error(f"[WhiteLabel] Erro no upload de ícone PWA: {exc}")
         raise HTTPException(

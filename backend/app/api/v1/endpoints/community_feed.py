@@ -8,8 +8,10 @@ from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import desc, or_, and_, func
 
 from app.core.database import get_db
+from app.core.file_validation import read_upload_with_limit, validate_file_magic_bytes
 from app.core.limiter import limiter
 from app.core.logger import logger
+from app.core.path_security import SAFE_FILE_HEADERS, safe_resolve_file
 from app.models.user import User
 from app.models.course import Course, UserCourse
 from app.models.community_feed import (
@@ -36,6 +38,8 @@ from app.schemas.community_feed import (
     FollowToggleOut,
     FollowUserItem,
     PostInsightsOut,
+    PaginatedCommunityLikesResponse,
+    PaginatedCommunityCommentsResponse,
 )
 from app.api.v1.endpoints.users import get_current_user
 from app.services.gamification_service import award_points
@@ -55,6 +59,10 @@ from app.services.community_follow_service import (
     require_community_manager,
 )
 from app.services.community_insights_service import record_post_view, get_post_insights
+from app.services.community_post_sublists_service import (
+    list_paginated_post_likes,
+    list_paginated_post_comments,
+)
 from app.services.community_strikes_service import check_user_is_banned
 
 router = APIRouter()
@@ -162,9 +170,9 @@ def get_feed(
     }
     target_col = engagement_columns.get(filter)
     if target_col is not None:
-        query = query.filter(target_col > 0).order_by(CommunityPost.is_pinned.desc(), target_col.desc(), CommunityPost.created_at.desc())
+        query = query.filter(target_col > 0).order_by(CommunityPost.is_pinned.desc(), target_col.desc(), CommunityPost.created_at.desc(), CommunityPost.id.desc())
     else:
-        query = query.order_by(CommunityPost.is_pinned.desc(), CommunityPost.created_at.desc())
+        query = query.order_by(CommunityPost.is_pinned.desc(), CommunityPost.created_at.desc(), CommunityPost.id.desc())
 
     total = query.count()
     posts = query.offset((page - 1) * limit).limit(limit).all()
@@ -442,38 +450,20 @@ def toggle_bookmark_post(
     return {"bookmarked": bookmarked, "bookmarks_count": post.bookmarks_count}
 
 
-@router.get("/feed/{post_id}/likes", response_model=List[CommunityLikeUserOut], summary="Listar Curtidas da Publicação", description="Retorna a lista de usuários que curtiram uma publicação.")
+@router.get("/feed/{post_id}/likes", response_model=PaginatedCommunityLikesResponse, summary="Listar Curtidas da Publicação", description="Retorna a lista paginada de usuários que curtiram uma publicação.")
 @limiter.limit("60/minute")
 def get_post_likes(
     request: Request,
     post_id: int,
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_community_manager),
 ):
     """
-    Retorna a lista de usuários que curtiram uma publicação.
+    Retorna a lista paginada de usuários que curtiram uma publicação.
     """
-    likes = (
-        db.query(CommunityPostLike)
-        .options(joinedload(CommunityPostLike.user))
-        .filter(CommunityPostLike.post_id == post_id)
-        .order_by(CommunityPostLike.created_at.desc())
-        .all()
-    )
-
-    result = []
-    for l in likes:
-        if l.user:
-            result.append(
-                CommunityLikeUserOut(
-                    user_id=l.user.id,
-                    name=l.user.name,
-                    avatar_url=l.user.avatar_url,
-                    role=l.user.role,
-                    created_at=l.created_at,
-                )
-            )
-    return result
+    return list_paginated_post_likes(db=db, post_id=post_id, page=page, limit=limit)
 
 
 @router.get("/feed/mention-candidates", response_model=List[CommunityMentionCandidate], summary="Sugerir Membros para Menção (@)", description="Retorna membros ativos para sugestão e autocompletar de menções (@nome).")
@@ -504,24 +494,26 @@ def get_mention_candidates(
     ]
 
 
-@router.get("/feed/{post_id}/comments", response_model=List[CommunityCommentOut], summary="Listar Comentários da Publicação", description="Retorna todos os comentários de uma publicação específica.")
+@router.get("/feed/{post_id}/comments", response_model=PaginatedCommunityCommentsResponse, summary="Listar Comentários da Publicação", description="Retorna os comentários de uma publicação específica paginados no banco.")
 @limiter.limit("60/minute")
 def get_post_comments(
     request: Request,
     post_id: int,
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_community_manager),
 ):
     """
-    Retorna todos os comentários de uma publicação específica.
+    Retorna os comentários paginados de uma publicação específica.
     """
-    from app.services.user_block_service import get_blocked_user_ids
-    blocked_ids = get_blocked_user_ids(db, current_user.id)
-    q = db.query(CommunityPostComment).options(joinedload(CommunityPostComment.user)).filter(CommunityPostComment.post_id == post_id)
-    if blocked_ids:
-        q = q.filter(~CommunityPostComment.user_id.in_(blocked_ids))
-    comments = q.order_by(CommunityPostComment.created_at.asc()).all()
-    return [_format_comment(c) for c in comments]
+    return list_paginated_post_comments(
+        db=db,
+        post_id=post_id,
+        current_user_id=current_user.id,
+        page=page,
+        limit=limit,
+    )
 
 
 @router.post("/feed/{post_id}/comments", response_model=CommunityCommentOut, status_code=status.HTTP_201_CREATED, summary="Criar Comentário na Publicação", description="Adiciona um comentário a uma publicação.")
@@ -657,14 +649,10 @@ async def upload_feed_media(
     is_video = ext in VIDEO_EXTS
     media_type = "video" if is_video else "image"
     max_size = 50 * 1024 * 1024 if is_video else 10 * 1024 * 1024  # 50MB para vídeo, 10MB para imagem
+    limit_desc = "50MB" if is_video else "10MB"
 
-    contents = await file.read()
-    if len(contents) > max_size:
-        limit_desc = "50MB" if is_video else "10MB"
-        raise HTTPException(
-            status_code=400,
-            detail=f"O arquivo excede o tamanho máximo permitido de {limit_desc}."
-        )
+    contents = await read_upload_with_limit(file, max_size, limit_desc)
+    validate_file_magic_bytes(contents, file.filename or f"media{ext}")
 
     filename = f"feed_{'vid' if is_video else 'img'}_{uuid.uuid4().hex[:12]}{ext}"
     file_path = os.path.join(COMMUNITY_UPLOAD_DIR, filename)
@@ -678,9 +666,9 @@ async def upload_feed_media(
 
 _FEED_MEDIA_MIME_TYPES = {
     ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-    ".gif": "image/gif", ".svg": "image/svg+xml", ".mp4": "video/mp4",
+    ".gif": "image/gif", ".mp4": "video/mp4",
     ".webm": "video/webm", ".mov": "video/quicktime", ".m4v": "video/mp4",
-    ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".wav": "audio/wav",
+    ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".wav": "audio/wav", ".m4a": "audio/mp4",
 }
 
 
@@ -688,12 +676,23 @@ _FEED_MEDIA_MIME_TYPES = {
 @limiter.limit("120/minute")
 def serve_feed_media(request: Request, filename: str):
     """Serve a mídia da publicação com Content-Type explícito para compatibilidade com nosniff."""
-    safe_name = os.path.basename(filename)
-    file_path = os.path.join(COMMUNITY_UPLOAD_DIR, safe_name)
-    if not os.path.isfile(file_path):
-        raise HTTPException(status_code=404, detail="Mídia não encontrada.")
-    ext = os.path.splitext(safe_name)[1].lower()
-    return FileResponse(file_path, media_type=_FEED_MEDIA_MIME_TYPES.get(ext))
+    file_path = safe_resolve_file(
+        COMMUNITY_UPLOAD_DIR,
+        filename,
+        not_found_detail="Mídia não encontrada.",
+    )
+    ext = file_path.suffix.lower()
+    if ext == ".svg":
+        return FileResponse(
+            str(file_path),
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": "attachment", **SAFE_FILE_HEADERS},
+        )
+    return FileResponse(
+        str(file_path),
+        media_type=_FEED_MEDIA_MIME_TYPES.get(ext, "application/octet-stream"),
+        headers=SAFE_FILE_HEADERS,
+    )
 
 
 @router.get("/feed/courses", summary="Listar Cursos para Marcação no Feed", description="Retorna os cursos disponíveis para marcação de posts no feed.")
@@ -737,7 +736,7 @@ def get_community_notifications(
     total = query.count()
     notifications = (
         query.options(joinedload(CommunityNotification.actor))
-        .order_by(CommunityNotification.created_at.desc())
+        .order_by(CommunityNotification.created_at.desc(), CommunityNotification.id.desc())
         .offset(offset)
         .limit(limit)
         .all()
@@ -860,7 +859,7 @@ def get_user_profile(
             joinedload(CommunityPost.comments).joinedload(CommunityPostComment.user),
         )
         .filter(CommunityPost.user_id == user_id)
-        .order_by(CommunityPost.created_at.desc())
+        .order_by(CommunityPost.created_at.desc(), CommunityPost.id.desc())
         .all()
     )
 
@@ -934,9 +933,8 @@ async def upload_profile_avatar(
     if ext not in IMAGE_EXTS:
         raise HTTPException(status_code=400, detail="Formato de imagem inválido (JPG, PNG, WebP).")
 
-    contents = await file.read()
-    if len(contents) > 10 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="A foto de perfil não pode ultrapassar 10MB.")
+    contents = await read_upload_with_limit(file, 10 * 1024 * 1024, "10MB")
+    validate_file_magic_bytes(contents, file.filename or f"avatar{ext}")
 
     filename = f"avatar_{current_user.id}_{uuid.uuid4().hex[:8]}{ext}"
     file_path = os.path.join(COMMUNITY_UPLOAD_DIR, filename)

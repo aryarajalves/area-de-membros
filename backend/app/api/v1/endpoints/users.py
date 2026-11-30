@@ -4,7 +4,7 @@ import secrets
 import json
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status, Header, UploadFile, File, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, status, Header, UploadFile, File, Request
 from app.core.limiter import limiter
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
@@ -21,6 +21,7 @@ from app.services.email import send_verification_email
 from app.schemas.user import (
     UserLogin, Token, CourseAccessItem, UserResponse, UserUpdate, UserManualCreate,
     UserProfileUpdate, BulkDeleteRequest, InviteCreate, InviteResponse,
+    PaginatedUsersResponse, PaginatedInvitesResponse,
     InviteValidateResponse, RegisterWithInvite, RegisterInitiateResponse,
     VerifyCodeRequest, ResendCodeRequest, PasswordResetRequestResponse,
     PasswordResetConfirm, PasswordResetValidateResponse, validate_password_strength_func
@@ -34,7 +35,7 @@ from app.services.course_access_utils import (
 from app.services.auth_security_service import (
     check_account_lockout, record_failed_login, reset_failed_login,
     invalidate_user_sessions, enforce_single_session_on_login,
-    validate_token_version, track_user_login_and_dispatch, MAX_FAILED_ATTEMPTS
+    validate_token_version, track_user_login_and_dispatch, maybe_rehash_user_password, MAX_FAILED_ATTEMPTS
 )
 
 def get_current_user(
@@ -167,6 +168,7 @@ def login(request: Request, login_data: UserLogin, db: Session = Depends(get_db)
             detail="Usuário inativo",
         )
     reset_failed_login(user, db)
+    maybe_rehash_user_password(user, login_data.password, db)
     current_token_version = enforce_single_session_on_login(user, db)
     track_user_login_and_dispatch(user, db)
 
@@ -224,39 +226,36 @@ def get_me(current_user: User = Depends(get_current_user)):
 
 @router.get(
     "/users",
-    response_model=List[UserResponse],
+    response_model=PaginatedUsersResponse,
     summary="Listar Todos os Usuários",
-    description="Retorna a lista completa de usuários cadastrados com seus cursos vinculados e prazos (Apenas SuperAdmin)."
+    description="Retorna usuários paginados (máx 100) com filtros no banco e cursos vinculados (Apenas Admin/SuperAdmin)."
 )
 def list_users(
+    page: int = Query(1, ge=1, description="Página atual"),
+    limit: int = Query(20, ge=1, le=100, description="Itens por página (máx 100)"),
+    search: Optional[str] = Query(None, description="Busca por nome, e-mail ou telefone"),
+    role: Optional[str] = Query(None, description="Filtro de perfil"),
+    ddi: Optional[str] = Query(None, description="Filtro de DDI"),
+    ddd: Optional[str] = Query(None, description="Filtro de DDD"),
+    month: Optional[str] = Query(None, description="Filtro por mês de cadastro"),
+    date: Optional[str] = Query(None, description="Filtro por data específica YYYY-MM-DD"),
+    sort: str = Query("newest", description="'newest' ou 'oldest'"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin_or_superadmin)
 ):
-    users = db.query(User).order_by(User.id.asc()).all()
-    user_courses = db.query(UserCourse).all()
-    courses_map = {}
-    access_map = {}
-    for uc in user_courses:
-        courses_map.setdefault(uc.user_id, []).append(uc.course_id)
-        access_map.setdefault(uc.user_id, []).append(
-            CourseAccessItem(
-                course_id=uc.course_id,
-                access_duration=uc.access_duration or "lifetime",
-                expires_at=uc.expires_at
-            )
-        )
-
-    from app.services.presence_service import get_online_user_ids
-    online_ids = get_online_user_ids()
-    results = []
-    for u in users:
-        res = UserResponse.model_validate(u)
-        res.is_online = (u.id in online_ids)
-        res.last_seen_at = u.last_seen_at
-        res.course_ids = courses_map.get(u.id, [])
-        res.course_access = access_map.get(u.id, [])
-        results.append(res)
-    return results
+    from app.services.user_listing_service import list_users_paginated
+    return list_users_paginated(
+        db=db,
+        page=page,
+        limit=limit,
+        search=search,
+        role=role,
+        ddi=ddi,
+        ddd=ddd,
+        month=month,
+        date_str=date,
+        sort=sort,
+    )
 
 @router.post(
     "/users",
@@ -725,38 +724,26 @@ def format_time_remaining(expires_at: Optional[datetime]) -> str:
 
 @router.get(
     "/invites",
-    response_model=List[InviteResponse],
+    response_model=PaginatedInvitesResponse,
     summary="Listar Convites de Acesso",
-    description="Retorna a lista completa de convites gerados com status de uso, tempo restante e cursos vinculados. Exige perfil de Superadmin."
+    description="Retorna os convites gerados paginados no banco com filtro de status (máx 100 por página). Exige Admin/Superadmin."
 )
 def list_invites(
+    page: int = Query(1, ge=1, description="Página atual"),
+    limit: int = Query(20, ge=1, le=100, description="Itens por página (máx 100)"),
+    status_filter: Optional[str] = Query(None, alias="status", description="'all', 'used', 'expired', 'pending'"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin_or_superadmin)
 ):
-    invites = db.query(Invite).order_by(Invite.id.desc()).all()
-    results = []
-    now = datetime.now(timezone.utc)
-    for inv in invites:
-        if inv.expires_at is None:
-            is_expired = False
-            time_rem = "Indefinido"
-        else:
-            exp = inv.expires_at
-            if exp.tzinfo is None:
-                exp = exp.replace(tzinfo=timezone.utc)
-            is_expired = now > exp
-            time_rem = format_time_remaining(inv.expires_at)
-
-        c_ids, c_access = _parse_invite_courses(inv.allowed_course_ids)
-
-        inv_dto = InviteResponse.model_validate(inv)
-        inv_dto.invite_url = f"/register?token={inv.token}"
-        inv_dto.is_expired = is_expired
-        inv_dto.time_remaining = time_rem
-        inv_dto.allowed_course_ids = c_ids
-        inv_dto.course_access = c_access
-        results.append(inv_dto)
-    return results
+    from app.services.user_listing_service import list_invites_paginated
+    return list_invites_paginated(
+        db=db,
+        page=page,
+        limit=limit,
+        status_filter=status_filter,
+        parse_invite_courses_fn=_parse_invite_courses,
+        format_time_remaining_fn=format_time_remaining,
+    )
 
 @router.delete(
     "/invites/{invite_id}",

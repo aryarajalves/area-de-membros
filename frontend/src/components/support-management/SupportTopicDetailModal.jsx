@@ -167,17 +167,21 @@ export default function SupportTopicDetailModal({
     }
   };
 
-  const handleImageUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleImageUpload = async (eOrFile) => {
+    const isFileObj = typeof File !== 'undefined' && eOrFile instanceof File;
+    const file = isFileObj ? eOrFile : eOrFile?.target?.files?.[0];
+    if (!file) return null;
 
-    if (!file.type.startsWith('image/')) {
-      addToast('Selecione uma imagem válida (PNG, JPG, WEBP).', 'error');
-      return;
+    const isVideo = file.type?.startsWith('video/') || /\.(mp4|webm|mov)$/i.test(file.name || '');
+    const isImage = file.type?.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(file.name || '');
+    if (!isImage && !isVideo) {
+      addToast('Selecione uma imagem (PNG, JPG, WEBP) ou vídeo (MP4, WEBM, MOV).', 'error');
+      return null;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      addToast('A imagem deve ter no máximo 10 MB.', 'error');
-      return;
+    const maxBytes = isVideo ? 50 * 1024 * 1024 : 10 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      addToast(`A mídia deve ter no máximo ${isVideo ? '50 MB' : '10 MB'}.`, 'error');
+      return null;
     }
 
     setUploadingImage(true);
@@ -192,21 +196,26 @@ export default function SupportTopicDetailModal({
         body: formData,
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Falha no upload da imagem.');
+      if (!res.ok) throw new Error(data.detail || 'Falha no upload da mídia.');
       setReplyImageUrl(data.image_url);
-      addToast('Imagem anexada à resposta!', 'success');
+      addToast('Mídia anexada à resposta!', 'success');
+      return data.image_url;
     } catch (err) {
-      addToast(err.message || 'Erro ao enviar imagem.', 'error');
+      addToast(err.message || 'Erro ao enviar mídia.', 'error');
+      return null;
     } finally {
       setUploadingImage(false);
     }
   };
 
-  const handleSendReply = async (e) => {
-    e.preventDefault();
-    if (!replyContent.trim()) {
+  const handleSendReply = async (e, customContent = null, customImageUrl = null) => {
+    if (e?.preventDefault) e.preventDefault();
+    const effectiveImageUrl = customImageUrl !== null ? customImageUrl : replyImageUrl;
+    const rawContent = customContent !== null ? customContent : replyContent;
+    const trimmedContent = (rawContent || '').trim() || (effectiveImageUrl ? '📎 Mídia anexada' : '');
+    if (!trimmedContent) {
       addToast('Digite o conteúdo da sua resposta.', 'error');
-      return;
+      return false;
     }
 
     setSendingReply(true);
@@ -220,8 +229,8 @@ export default function SupportTopicDetailModal({
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          content: replyContent.trim(),
-          image_url: replyImageUrl || null,
+          content: trimmedContent,
+          image_url: effectiveImageUrl || null,
         }),
       });
 
@@ -238,8 +247,10 @@ export default function SupportTopicDetailModal({
       setReplyContent('');
       setReplyImageUrl('');
       if (onReplyAdded) onReplyAdded(topic.id);
+      return true;
     } catch (err) {
       addToast(err.message || 'Erro ao enviar resposta.', 'error');
+      return false;
     } finally {
       setSendingReply(false);
     }
@@ -337,31 +348,10 @@ export default function SupportTopicDetailModal({
               {topic && (currentUser?.id === topic.author.id || ['superadmin', 'admin'].includes(currentUser?.role)) && (
                 <button
                   type="button"
-                  onClick={() => {
-                    if (onRequestDeleteTopic) {
-                      onRequestDeleteTopic(topic);
-                    }
-                  }}
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    color: '#94a3b8',
-                    cursor: 'pointer',
-                    padding: '6px',
-                    borderRadius: '8px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    transition: 'all 0.15s ease',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.color = '#ef4444';
-                    e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.15)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.color = '#94a3b8';
-                    e.currentTarget.style.backgroundColor = 'transparent';
-                  }}
+                  onClick={() => { if (onRequestDeleteTopic) onRequestDeleteTopic(topic); }}
+                  style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '6px', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.15s ease' }}
+                  onMouseEnter={(e) => { e.currentTarget.style.color = '#ef4444'; e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.15)'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.color = '#94a3b8'; e.currentTarget.style.backgroundColor = 'transparent'; }}
                   data-testid="detail-delete-topic-btn"
                   title="Excluir dúvida"
                 >
@@ -371,26 +361,9 @@ export default function SupportTopicDetailModal({
               <button
                 type="button"
                 onClick={onClose}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: '#94a3b8',
-                  cursor: 'pointer',
-                  padding: '6px',
-                  borderRadius: '8px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  transition: 'all 0.15s ease',
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.color = '#f8fafc';
-                  e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.color = '#94a3b8';
-                  e.currentTarget.style.backgroundColor = 'transparent';
-                }}
+                style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '6px', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.15s ease' }}
+                onMouseEnter={(e) => { e.currentTarget.style.color = '#f8fafc'; e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.08)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.color = '#94a3b8'; e.currentTarget.style.backgroundColor = 'transparent'; }}
                 data-testid="close-topic-detail-modal-btn"
                 title="Fechar"
               >

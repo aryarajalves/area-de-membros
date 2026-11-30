@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 import httpx
 
 from app.core.logger import logger
+from app.core.url_security import validate_safe_outbound_url
 from app.models.user import User
 from app.models.course import Course, UserCourse
 from app.services.course_access import notify_user_course_access_updated
@@ -120,23 +121,24 @@ async def execute_webhook_node(
         }
 
     try:
-        async with httpx.AsyncClient(timeout=8.0) as client:
+        safe_url = validate_safe_outbound_url(url)
+        async with httpx.AsyncClient(timeout=8.0, follow_redirects=False) as client:
             if method == "GET":
                 params = {
                     "student_id": str(student.id),
                     "email": student.email or "",
                     "funnel_id": str(funnel_id),
                 }
-                res = await client.get(url, params=params, headers=headers)
+                res = await client.get(safe_url, params=params, headers=headers)
             else:
                 if post_json is not None:
-                    res = await client.post(url, json=post_json, headers=headers)
+                    res = await client.post(safe_url, json=post_json, headers=headers)
                 else:
-                    res = await client.post(url, content=post_content, headers=headers)
+                    res = await client.post(safe_url, content=post_content, headers=headers)
 
         status_code = res.status_code
-        logger.info(f"[FUNNEL #{funnel_id}] Webhook Nó {node_id} ({payload_type}) disparado para {url} -> Status {status_code}")
-        return f"[WEBHOOK] Disparado ({method} {url}) - HTTP {status_code} (Nó {node_id})"
+        logger.info(f"[FUNNEL #{funnel_id}] Webhook Nó {node_id} ({payload_type}) disparado para {safe_url} -> Status {status_code}")
+        return f"[WEBHOOK] Disparado ({method} {safe_url}) - HTTP {status_code} (Nó {node_id})"
     except Exception as exc:
         logger.warning(f"[FUNNEL #{funnel_id}] Falha na chamada webhook do Nó {node_id} ({url}): {exc}")
         return f"[WEBHOOK FALHOU] Erro ao chamar {url}: {str(exc)} (Nó {node_id})"

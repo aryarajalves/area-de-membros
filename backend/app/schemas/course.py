@@ -5,7 +5,7 @@ from datetime import datetime
 
 # --- Schemas de Comentários de Aula (Lesson Comments) ---
 class CommentCreate(BaseModel):
-    content: str
+    content: str = Field(..., min_length=1, max_length=5000)
     parent_id: Optional[int] = None
 
 class CommentUserResponse(BaseModel):
@@ -39,6 +39,14 @@ class CommentLikeToggleResponse(BaseModel):
     likes_count: int
     liked_by_me: bool
     liked: bool = False
+
+
+class PaginatedLessonCommentsResponse(BaseModel):
+    items: List[CommentResponse] = []
+    total: int = 0
+    page: int = 1
+    limit: int = 20
+    total_pages: int = 1
 
 
 
@@ -313,8 +321,8 @@ class LessonRatingResponse(BaseModel):
     total_ratings: int = 0
 
 class LessonReportCreate(BaseModel):
-    issue_type: str  # 'video', 'audio', 'material', 'content', 'other'
-    description: str
+    issue_type: str = Field(..., min_length=1, max_length=50)  # 'video', 'audio', 'material', 'content', 'other'
+    description: str = Field(..., min_length=1, max_length=5000)
 
 class LessonReportUpdate(BaseModel):
     status: str  # 'open', 'resolved'
@@ -343,12 +351,23 @@ class LessonReportsCountResponse(BaseModel):
     total_count: int = 0
 
 
+class PaginatedLessonReportsResponse(BaseModel):
+    items: List[LessonReportResponse] = []
+    total: int = 0
+    page: int = 1
+    limit: int = 20
+    total_pages: int = 1
+    pending_count: int = 0
+    resolved_count: int = 0
+    total_reports: int = 0
+
+
 # --- Schemas de Anotações Pessoais da Aula (Lesson Notes) ---
 class LessonNoteCreate(BaseModel):
-    content: str
+    content: str = Field(..., max_length=50000)
 
 class LessonNoteUpdate(BaseModel):
-    content: str
+    content: str = Field(..., max_length=50000)
 
 class LessonNoteResponse(BaseModel):
     id: int
@@ -359,6 +378,14 @@ class LessonNoteResponse(BaseModel):
     updated_at: Optional[datetime] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class PaginatedLessonNotesResponse(BaseModel):
+    items: List[LessonNoteResponse] = []
+    total: int = 0
+    page: int = 1
+    limit: int = 20
+    total_pages: int = 1
 
 
 # --- Schemas de Configuração Global de Tema da Área de Membros ---
@@ -389,6 +416,7 @@ class LessonChapter(BaseModel):
 
 class LessonChaptersUpdateRequest(BaseModel):
     chapters: List[LessonChapter] = []
+    video_id: Optional[int] = None
 
 # --- Schemas de Transcrição e Resumo IA da Aula (OpenAI Whisper & GPT) ---
 class LessonTranscriptionResponse(BaseModel):
@@ -454,12 +482,17 @@ class LessonTranscriptionResponse(BaseModel):
 
 class LessonTranscriptionTriggerRequest(BaseModel):
     language: Optional[str] = "pt"
+    video_id: Optional[int] = None
     video_url: Optional[str] = None  # Se informado, usa essa URL específica; caso contrário usa o vídeo padrão da aula
     force_retranscribe: Optional[bool] = False
+
+class LessonMetadataGenerateRequest(BaseModel):
+    video_id: Optional[int] = None
 
 class LessonTranscriptionTranslateRequest(BaseModel):
     target_language: str
     target_language_label: Optional[str] = None
+    video_id: Optional[int] = None
     force_retranslate: Optional[bool] = False
 
 
@@ -488,6 +521,10 @@ class CourseSalesClicksListResponse(BaseModel):
     course_id: int
     course_title: str
     total_clicks: int
+    total: int = 0
+    page: int = 1
+    limit: int = 6
+    total_pages: int = 1
     clicks: List[CourseSalesClickResponse]
 
 

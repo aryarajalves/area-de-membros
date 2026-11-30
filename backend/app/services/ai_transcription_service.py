@@ -20,6 +20,7 @@ from dotenv import load_dotenv
 
 from app.core.database import SessionLocal
 from app.core.logger import logger
+from app.core.url_security import download_remote_stream_safely, validate_safe_outbound_url
 from app.models.course import Lesson, LessonTranscription
 from app.services.audio_chunker import (
     get_audio_duration_seconds,
@@ -61,30 +62,26 @@ def resolve_local_video_path(video_url: str) -> Optional[str]:
         local_path = os.path.join(VIDEOS_DIR, os.path.basename(filename))
         if os.path.exists(local_path):
             return local_path
-    elif os.path.exists(video_url):
-        return video_url
     return None
 
 
 async def download_video_stream(video_url: str, dest_path: str):
-    """Baixa um vídeo remoto via stream HTTP assíncrono para o arquivo temporário de destino."""
+    """Baixa um vídeo remoto via stream HTTP assíncrono com proteção anti-SSRF."""
     logger.info(f"[AI Transcription] Baixando vídeo para extração de áudio: {video_url[:80]}...")
-    async with httpx.AsyncClient(timeout=300.0, follow_redirects=True) as client:
-        async with client.stream("GET", video_url) as response:
-            if response.status_code != 200:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Não foi possível acessar o arquivo de vídeo remoto (HTTP {response.status_code})."
-                )
-            with open(dest_path, "wb") as f:
-                async for chunk in response.aiter_bytes(chunk_size=65536):
-                    f.write(chunk)
+    try:
+        await download_remote_stream_safely(video_url, dest_path)
+    except ValueError as val_exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(val_exc))
 
 
 def _execute_ffmpeg_cmd(input_video_path: str, output_audio_path: str) -> str:
     """Executa o FFmpeg em processo síncrono em worker thread sem bloquear o event loop."""
     cmd = ["ffmpeg", "-y"]
     if input_video_path.startswith("http://") or input_video_path.startswith("https://"):
+        try:
+            validate_safe_outbound_url(input_video_path)
+        except ValueError as val_exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(val_exc))
         cmd.extend([
             "-analyzeduration", "20M",
             "-probesize", "20M",
@@ -372,8 +369,18 @@ class AITranscriptionService:
                 joined_sample = "\n".join(sample_lines[:150])
                 segments_preview = f"\n\nTrechos com Minutagem Detectada:\n{joined_sample}\n"
 
+        duration_constraint = ""
+        if audio_duration_seconds and audio_duration_seconds > 0:
+            dm, ds = divmod(int(audio_duration_seconds), 60)
+            dh, dm = divmod(dm, 60)
+            max_ts = f"{dh:02d}:{dm:02d}:{ds:02d}" if dh > 0 else f"{dm:02d}:{ds:02d}"
+            duration_constraint = (
+                f"\nDuração Total Exata deste Vídeo: {max_ts} ({int(audio_duration_seconds)} segundos). "
+                f"REGRA CRÍTICA DE MINUTAGEM: Todos os capítulos devem começar em 00:00 e NENHUM capítulo pode ultrapassar {max_ts} ({int(audio_duration_seconds)} segundos).\n"
+            )
+
         user_prompt = f"""
-Título da Aula: "{lesson_title}"
+Título da Aula: "{lesson_title}"{duration_constraint}
 
 Transcrição Completa do Vídeo:
 \"\"\"
@@ -492,6 +499,8 @@ Instruções para o "summary_html":
                                 sec = 0.0
                         except Exception:
                             sec = 0.0
+                    if audio_duration_seconds and audio_duration_seconds > 10 and float(sec) > float(audio_duration_seconds):
+                        continue
                     clean_chapters.append({
                         "time": t_str,
                         "seconds": float(sec),

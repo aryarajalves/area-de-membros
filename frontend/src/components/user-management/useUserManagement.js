@@ -1,12 +1,16 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useToast } from '../../context/ToastContext';
 import {
   deleteUserApi,
   bulkDeleteUsersApi,
   deleteInviteApi,
   bulkDeleteInvitesApi,
+  createInviteApi,
+  updateUserRoleApi,
+  requestPasswordResetApi,
 } from './userManagementApi';
 import { filterUsersList } from './userFilterUtils';
+import { fetchUsersPageApi, fetchInvitesPageApi } from './userPaginationApi';
 
 export function useUserManagement(currentUser) {
   const [activeSubTab, setActiveSubTab] = useState(() => {
@@ -69,7 +73,19 @@ export function useUserManagement(currentUser) {
   // Paginação (20 por página)
   const [usersPage, setUsersPage] = useState(1);
   const [invitesPage, setInvitesPage] = useState(1);
+  const [serverUsersState, setServerUsersState] = useState({ paginated: false, total: 0, totalPages: 1 });
+  const [serverInvitesState, setServerInvitesState] = useState({ paginated: false, total: 0, totalPages: 1 });
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [debouncedDdd, setDebouncedDdd] = useState('');
   const PAGE_SIZE = 20;
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(userSearchTerm);
+      setDebouncedDdd(userDddFilter);
+    }, 250);
+    return () => clearTimeout(t);
+  }, [userSearchTerm, userDddFilter]);
 
   // Modal de Confirmação de Exclusão
   const [confirmDeleteModal, setConfirmDeleteModal] = useState({
@@ -82,19 +98,49 @@ export function useUserManagement(currentUser) {
 
   const { addToast } = useToast();
 
-  const fetchUsers = async () => {
+  const fetchUsers = useCallback(async () => {
     try {
-      const res = await fetch('/api/v1/auth/users', { headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` } });
-      if (res.ok) setUsers(await res.json());
+      const result = await fetchUsersPageApi({
+        page: usersPage,
+        limit: PAGE_SIZE,
+        search: debouncedSearch,
+        role: userRoleFilter,
+        ddi: userDdiFilter,
+        ddd: debouncedDdd,
+        month: userMonthFilter,
+        date: userDateFilter,
+        sort: userSortOrder,
+        token: localStorage.getItem('auth_token'),
+      });
+      if (result) {
+        setUsers(result.items);
+        setServerUsersState({
+          paginated: result.isServerPaginated,
+          total: result.total,
+          totalPages: result.total_pages,
+        });
+      }
     } catch (err) { console.error(err); }
-  };
+  }, [usersPage, debouncedSearch, userRoleFilter, userDdiFilter, debouncedDdd, userMonthFilter, userDateFilter, userSortOrder]);
 
-  const fetchInvites = async () => {
+  const fetchInvites = useCallback(async () => {
     try {
-      const res = await fetch('/api/v1/auth/invites', { headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` } });
-      if (res.ok) setInvites(await res.json());
+      const result = await fetchInvitesPageApi({
+        page: invitesPage,
+        limit: PAGE_SIZE,
+        status: inviteStatusFilter,
+        token: localStorage.getItem('auth_token'),
+      });
+      if (result) {
+        setInvites(result.items);
+        setServerInvitesState({
+          paginated: result.isServerPaginated,
+          total: result.total,
+          totalPages: result.total_pages,
+        });
+      }
     } catch (err) { console.error(err); }
-  };
+  }, [invitesPage, inviteStatusFilter]);
 
   const fetchCourses = async () => {
     try {
@@ -105,11 +151,17 @@ export function useUserManagement(currentUser) {
 
   useEffect(() => {
     fetchUsers();
+  }, [fetchUsers]);
+
+  useEffect(() => {
     fetchCourses();
+  }, [currentUser]);
+
+  useEffect(() => {
     if (currentUser?.role === 'superadmin' || currentUser?.role === 'admin') {
       fetchInvites();
     }
-  }, [currentUser]);
+  }, [currentUser, fetchInvites]);
 
   const handleCreateInvite = async (e) => {
     e.preventDefault();
@@ -120,40 +172,20 @@ export function useUserManagement(currentUser) {
       access_duration: courseAccessMap[cid] || 'lifetime',
     }));
     try {
-      const res = await fetch('/api/v1/auth/invites', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          role: inviteRole,
-          duration_hours: Number(expireHours),
-          course_ids: inviteRole === 'aluno' ? selectedCourseIds : undefined,
-          course_access: inviteRole === 'aluno' ? courseAccessList : undefined,
-        }),
-      });
-
-      let data = {};
-      const responseText = await res.text();
-      try {
-        data = JSON.parse(responseText);
-      } catch (parseErr) {
-        data = { detail: 'Erro interno no servidor ao processar o convite.' };
-      }
-
-      if (!res.ok) {
-        const errorMsg = data.detail || 'Erro ao gerar convite.';
-        addToast(errorMsg, 'error');
-        throw new Error(errorMsg);
-      }
-
+      const data = await createInviteApi({
+        role: inviteRole,
+        duration_hours: Number(expireHours),
+        course_ids: inviteRole === 'aluno' ? selectedCourseIds : undefined,
+        course_access: inviteRole === 'aluno' ? courseAccessList : undefined,
+      }, token);
       const fullUrl = `${window.location.origin}/register?token=${data.token}`;
       setGeneratedInvite({ ...data, fullUrl });
       addToast('Convite gerado com sucesso!', 'success');
       fetchInvites();
     } catch (err) {
-      setError(err.message || 'Erro ao criar convite.');
+      const msg = err.message || 'Erro ao criar convite.';
+      addToast(msg, 'error');
+      setError(msg);
     }
   };
 
@@ -198,22 +230,11 @@ export function useUserManagement(currentUser) {
     }));
     try {
       const isStudentProfile = selectedRole === 'aluno' || selectedRole === 'aluno_interno';
-      const res = await fetch(`/api/v1/auth/users/${editingUser.id}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          role: selectedRole,
-          course_ids: isStudentProfile ? selectedCourseIds : [],
-          course_access: isStudentProfile ? courseAccessList : [],
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Erro ao atualizar perfil.');
-
+      await updateUserRoleApi(editingUser.id, {
+        role: selectedRole,
+        course_ids: isStudentProfile ? selectedCourseIds : [],
+        course_access: isStudentProfile ? courseAccessList : [],
+      }, token);
       addToast(`Perfil de ${editingUser.name} alterado com sucesso!`, 'success');
       setEditModalOpen(false);
       setEditingUser(null);
@@ -226,14 +247,7 @@ export function useUserManagement(currentUser) {
   const handleRequestPasswordReset = async (user) => {
     const token = localStorage.getItem('auth_token');
     try {
-      const res = await fetch(`/api/v1/auth/users/${user.id}/reset-password-request`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Erro ao solicitar redefinição.');
-
+      const data = await requestPasswordResetApi(user.id, token);
       const fullUrl = `${window.location.origin}${data.reset_url}`;
       setResetData({ ...data, fullUrl });
       setResetModalOpen(true);
@@ -352,30 +366,44 @@ export function useUserManagement(currentUser) {
     });
   };
 
-  // Filtros e ordenação
-  const filteredUsers = filterUsersList(users, {
-    searchTerm: userSearchTerm,
-    roleFilter: userRoleFilter,
-    ddiFilter: userDdiFilter,
-    dddFilter: userDddFilter,
-    monthFilter: userMonthFilter,
-    dateFilter: userDateFilter,
-    sortOrder: userSortOrder,
-  });
-  const filteredInvites = invites.filter((inv) => {
-    if (inviteStatusFilter === 'all') return true;
-    if (inviteStatusFilter === 'used') return inv.is_used;
-    if (inviteStatusFilter === 'expired') return !inv.is_used && inv.is_expired;
-    if (inviteStatusFilter === 'pending') return !inv.is_used && !inv.is_expired;
-    return true;
-  });
+  // Filtros e ordenação (quando servidor já pagina, não refiltra/fatia localmente)
+  const filteredUsers = serverUsersState.paginated
+    ? users
+    : filterUsersList(users, {
+        searchTerm: userSearchTerm,
+        roleFilter: userRoleFilter,
+        ddiFilter: userDdiFilter,
+        dddFilter: userDddFilter,
+        monthFilter: userMonthFilter,
+        dateFilter: userDateFilter,
+        sortOrder: userSortOrder,
+      });
+  const filteredInvites = serverInvitesState.paginated
+    ? invites
+    : invites.filter((inv) => {
+        if (inviteStatusFilter === 'all') return true;
+        if (inviteStatusFilter === 'used') return inv.is_used;
+        if (inviteStatusFilter === 'expired') return !inv.is_used && inv.is_expired;
+        if (inviteStatusFilter === 'pending') return !inv.is_used && !inv.is_expired;
+        return true;
+      });
 
-  // Paginação
-  const totalUserPages = Math.ceil(filteredUsers.length / PAGE_SIZE) || 1;
-  const paginatedUsers = filteredUsers.slice((usersPage - 1) * PAGE_SIZE, usersPage * PAGE_SIZE);
+  // Paginação real do servidor (com fallback para mocks legados em array)
+  const totalUsersCount = serverUsersState.paginated ? serverUsersState.total : filteredUsers.length;
+  const totalUserPages = serverUsersState.paginated
+    ? serverUsersState.totalPages
+    : (Math.ceil(filteredUsers.length / PAGE_SIZE) || 1);
+  const paginatedUsers = serverUsersState.paginated
+    ? users
+    : filteredUsers.slice((usersPage - 1) * PAGE_SIZE, usersPage * PAGE_SIZE);
 
-  const totalInvitePages = Math.ceil(filteredInvites.length / PAGE_SIZE) || 1;
-  const paginatedInvites = filteredInvites.slice((invitesPage - 1) * PAGE_SIZE, invitesPage * PAGE_SIZE);
+  const totalInvitesCount = serverInvitesState.paginated ? serverInvitesState.total : filteredInvites.length;
+  const totalInvitePages = serverInvitesState.paginated
+    ? serverInvitesState.totalPages
+    : (Math.ceil(filteredInvites.length / PAGE_SIZE) || 1);
+  const paginatedInvites = serverInvitesState.paginated
+    ? invites
+    : filteredInvites.slice((invitesPage - 1) * PAGE_SIZE, invitesPage * PAGE_SIZE);
 
   const selectableUserIds = paginatedUsers.filter((u) => u.role !== 'superadmin').map((u) => u.id);
   const isAllUsersSelected = selectableUserIds.length > 0 && selectableUserIds.every((id) => selectedUserIds.includes(id));
@@ -460,8 +488,8 @@ export function useUserManagement(currentUser) {
     userMonthFilter, setUserMonthFilter, userDateFilter, setUserDateFilter,
     userSortOrder, setUserSortOrder, handleClearUserFilters,
     inviteStatusFilter, setInviteStatusFilter,
-    usersPage, setUsersPage, totalUserPages, filteredUsers, paginatedUsers,
-    invitesPage, setInvitesPage, totalInvitePages, filteredInvites, paginatedInvites,
+    usersPage, setUsersPage, totalUserPages, totalUsersCount, filteredUsers, paginatedUsers,
+    invitesPage, setInvitesPage, totalInvitePages, totalInvitesCount, filteredInvites, paginatedInvites,
     PAGE_SIZE, selectedUserIds, setSelectedUserIds, selectableUserIds, isAllUsersSelected,
     toggleSelectAllUsers, toggleSelectUser, selectedInviteIds, setSelectedInviteIds,
     paginatedInviteIds, isAllInvitesSelected, toggleSelectAllInvites, toggleSelectInvite,

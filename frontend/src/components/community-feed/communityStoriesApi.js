@@ -98,8 +98,8 @@ export const reactToStory = async (storyId, reactionType) => {
   return res.json();
 };
 
-export const fetchStoryViews = async (storyId) => {
-  const res = await fetch(`${API_BASE}/stories/${storyId}/views`, {
+export const fetchStoryViews = async (storyId, page = 1, limit = 20) => {
+  const res = await fetch(`${API_BASE}/stories/${storyId}/views?page=${page}&limit=${limit}`, {
     headers: getHeaders(),
   });
   if (!res.ok) {

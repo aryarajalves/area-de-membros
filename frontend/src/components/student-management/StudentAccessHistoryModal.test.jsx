@@ -200,4 +200,81 @@ describe('StudentAccessHistoryModal Component', () => {
     expect(screen.getByTestId('history-module-label-501')).toHaveTextContent('Módulo 02 - Os Personagens Da Aventura');
     expect(screen.getByTestId('history-module-label-502')).toHaveTextContent('Módulo 01 - Introdução a Astrologia');
   });
+
+  it('consumes server-side pagination and requests page 2 on navigation', async () => {
+    const fetchMock = vi.fn().mockImplementation((url) => {
+      const urlStr = typeof url === 'string' ? url : url.toString();
+      if (urlStr.includes('page=2')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            items: [
+              {
+                lesson_id: 702,
+                lesson_title: 'Aula Página 2 Servidor',
+                module_id: 1,
+                module_order: 1,
+                module_title: 'Módulo Server',
+                is_completed: true,
+                completed_at: '2026-10-02T12:00:00Z',
+              },
+            ],
+            total: 25,
+            page: 2,
+            limit: 20,
+            total_pages: 2,
+          }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({
+          items: [
+            {
+              lesson_id: 701,
+              lesson_title: 'Aula Página 1 Servidor',
+              module_id: 1,
+              module_order: 1,
+              module_title: 'Módulo Server',
+              is_completed: true,
+              completed_at: '2026-10-03T12:00:00Z',
+            },
+          ],
+          total: 25,
+          page: 1,
+          limit: 20,
+          total_pages: 2,
+        }),
+      });
+    });
+    global.fetch = fetchMock;
+
+    render(
+      <ToastProvider>
+        <StudentAccessHistoryModal
+          isOpen={true}
+          onClose={() => {}}
+          student={mockStudent}
+          course={mockCourse}
+          isLightBg={false}
+        />
+      </ToastProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Aula Página 1 Servidor')).toBeInTheDocument();
+      expect(screen.getByTestId('history-pagination-bar')).toHaveTextContent(/Exibindo 1–20 de 25 aulas concluídas/i);
+    });
+
+    fireEvent.click(screen.getByTestId('next-history-page-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Aula Página 2 Servidor')).toBeInTheDocument();
+      expect(screen.getByTestId('history-pagination-bar')).toHaveTextContent(/Exibindo 21–25 de 25 aulas concluídas/i);
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/history?page=2&limit=20'),
+      expect.anything()
+    );
+  });
 });

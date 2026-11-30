@@ -93,7 +93,7 @@ def test_toggle_like_lesson_comment_and_reply(seed_lesson_comments_data):
         headers=aluno2_headers,
     )
     assert res_list.status_code == 200
-    comments = res_list.json()
+    comments = res_list.json()["items"]
     root = next(c for c in comments if c["id"] == comment_id)
     assert root["likes_count"] == 1
     assert root["liked_by_me"] is True
@@ -103,7 +103,7 @@ def test_toggle_like_lesson_comment_and_reply(seed_lesson_comments_data):
         f"/api/v1/courses/{c_id}/modules/{m_id}/lessons/{l_id}/comments",
         headers=aluno1_headers,
     )
-    root_a1 = next(c for c in res_list_a1.json() if c["id"] == comment_id)
+    root_a1 = next(c for c in res_list_a1.json()["items"] if c["id"] == comment_id)
     assert root_a1["likes_count"] == 1
     assert root_a1["liked_by_me"] is False
 

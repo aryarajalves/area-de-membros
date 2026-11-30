@@ -388,5 +388,31 @@ describe('ChatMessageItem Component', () => {
     const item = screen.getByTestId('chat-message-item-88');
     expect(item).toHaveStyle({ opacity: '0.45' });
   });
+
+  it('opens likes modal handler when clicking likes count and keeps heart toggling like', () => {
+    const handleLike = vi.fn();
+    const handleViewLikes = vi.fn();
+    const msgWithLikes = { ...mockMessageWithAvatar, likes_count: 12, liked_by_me: false };
+
+    render(
+      <ChatMessageItem
+        message={msgWithLikes}
+        currentUser={{ id: 2, role: 'aluno' }}
+        onDeleteMessage={vi.fn()}
+        onToggleLike={handleLike}
+        onViewLikes={handleViewLikes}
+      />
+    );
+
+    const viewLikesBtn = screen.getByTestId('view-likes-btn-1');
+    expect(viewLikesBtn).toHaveTextContent('12');
+    fireEvent.click(viewLikesBtn);
+    expect(handleViewLikes).toHaveBeenCalledWith(msgWithLikes);
+    expect(handleLike).not.toHaveBeenCalled();
+
+    const heartBtn = screen.getByTestId('like-msg-btn-1');
+    fireEvent.click(heartBtn);
+    expect(handleLike).toHaveBeenCalledWith(1);
+  });
 });
 

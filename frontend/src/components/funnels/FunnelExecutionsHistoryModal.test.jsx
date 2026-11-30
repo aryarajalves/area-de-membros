@@ -165,4 +165,138 @@ describe('FunnelExecutionsHistoryModal Component', () => {
     fireEvent.click(screen.getByTestId('close-executions-modal-btn'));
     expect(onCloseMock).toHaveBeenCalledTimes(1);
   });
+
+  it('consome paginação real do servidor, navega para página 2 e aplica filtro no backend', async () => {
+    const fetchMock = vi.fn().mockImplementation((url) => {
+      if (url.includes('status=completed')) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              funnel_id: 1,
+              funnel_name: 'Funil Paginado',
+              total_executions: 25,
+              running_count: 10,
+              completed_count: 15,
+              total: 15,
+              page: 1,
+              limit: 20,
+              total_pages: 1,
+              flow_nodes: [],
+              executions: [
+                {
+                  id: 301,
+                  funnel_id: 1,
+                  funnel_name: 'Funil Paginado',
+                  user_id: 9,
+                  student_name: 'Filtro Concluído Server',
+                  student_email: 'concluido@teste.com',
+                  status: 'completed',
+                  started_at: '2026-10-14T15:00:00Z',
+                  visited_nodes: [],
+                },
+              ],
+            }),
+        });
+      }
+      if (url.includes('page=2')) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              funnel_id: 1,
+              funnel_name: 'Funil Paginado',
+              total_executions: 25,
+              running_count: 10,
+              completed_count: 15,
+              total: 25,
+              page: 2,
+              limit: 20,
+              total_pages: 2,
+              flow_nodes: [],
+              executions: [
+                {
+                  id: 201,
+                  funnel_id: 1,
+                  funnel_name: 'Funil Paginado',
+                  user_id: 8,
+                  student_name: 'Contato Página 2 Server',
+                  student_email: 'p2@teste.com',
+                  status: 'running',
+                  started_at: '2026-10-14T15:00:00Z',
+                  visited_nodes: [],
+                },
+              ],
+            }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            funnel_id: 1,
+            funnel_name: 'Funil Paginado',
+            total_executions: 25,
+            running_count: 10,
+            completed_count: 15,
+            total: 25,
+            page: 1,
+            limit: 20,
+            total_pages: 2,
+            flow_nodes: [],
+            executions: [
+              {
+                id: 101,
+                funnel_id: 1,
+                funnel_name: 'Funil Paginado',
+                user_id: 5,
+                student_name: 'Contato Página 1 Server',
+                student_email: 'p1@teste.com',
+                status: 'running',
+                started_at: '2026-10-14T15:00:00Z',
+                visited_nodes: [],
+              },
+            ],
+          }),
+      });
+    });
+    global.fetch = fetchMock;
+
+    render(
+      <FunnelExecutionsHistoryModal
+        isOpen={true}
+        funnelId={1}
+        funnelName="Funil Paginado"
+        onClose={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('execution-item-101')).toBeInTheDocument();
+      expect(screen.getAllByText('Contato Página 1 Server').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByTestId('funnel-executions-pagination')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('next-executions-page-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('execution-item-201')).toBeInTheDocument();
+      expect(screen.getAllByText('Contato Página 2 Server').length).toBeGreaterThanOrEqual(1);
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('page=2'),
+        expect.anything()
+      );
+    });
+
+    fireEvent.click(screen.getByTestId('filter-status-completed'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('execution-item-301')).toBeInTheDocument();
+      expect(screen.getAllByText('Filtro Concluído Server').length).toBeGreaterThanOrEqual(1);
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('status=completed'),
+        expect.anything()
+      );
+    });
+  });
 });

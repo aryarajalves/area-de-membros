@@ -9,7 +9,9 @@ from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func, or_, desc
 
 from app.core.database import get_db
+from app.core.file_validation import read_upload_with_limit, validate_file_magic_bytes
 from app.core.limiter import limiter
+from app.core.path_security import SAFE_FILE_HEADERS, safe_resolve_file
 from app.models.user import User
 from app.models.community_stories import CommunityStory, CommunityStoryView, CommunityStoryReaction
 from app.models.chat import ChatMessage
@@ -18,6 +20,7 @@ from app.schemas.community_stories import (
     CommunityStoryOut,
     StoryUserGroupOut,
     StoryViewItem,
+    PaginatedStoryViewsResponse,
     StoryReactIn,
     StoryReplyIn,
     StoryHighlightToggleIn,
@@ -337,16 +340,18 @@ def react_to_story(
     return {"reaction": data.reaction_type, "story_id": story_id}
 
 
-@router.get("/stories/{story_id}/views", response_model=List[StoryViewItem], summary="Listar Visualizadores do Story", description="Lista os usuários que visualizaram o story. Acessível apenas pelo autor ou admins.")
+@router.get("/stories/{story_id}/views", response_model=PaginatedStoryViewsResponse, summary="Listar Visualizadores do Story", description="Lista os usuários que visualizaram o story de forma paginada. Acessível apenas pelo autor ou admins.")
 @limiter.limit("60/minute")
 def get_story_views(
     request: Request,
     story_id: int,
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """
-    Lista os usuários que visualizaram o story.
+    Lista os usuários que visualizaram o story com paginação no banco.
     Acessível apenas pelo autor do story ou administradores.
     """
     story = db.query(CommunityStory).filter(CommunityStory.id == story_id).first()
@@ -357,14 +362,17 @@ def get_story_views(
     if story.user_id != current_user.id and not is_admin:
         raise HTTPException(status_code=403, detail="Você não tem permissão para ver os visualizadores deste story.")
 
+    base_query = db.query(CommunityStoryView).filter(CommunityStoryView.story_id == story_id)
+    total = base_query.count()
+    total_pages = max(1, (total + limit - 1) // limit)
     views = (
-        db.query(CommunityStoryView)
-        .filter(CommunityStoryView.story_id == story_id)
-        .order_by(desc(CommunityStoryView.viewed_at))
+        base_query.order_by(desc(CommunityStoryView.viewed_at), desc(CommunityStoryView.id))
+        .offset((page - 1) * limit)
+        .limit(limit)
         .all()
     )
 
-    return [
+    items = [
         StoryViewItem(
             id=v.id,
             user_id=v.user_id,
@@ -375,6 +383,13 @@ def get_story_views(
         )
         for v in views
     ]
+    return PaginatedStoryViewsResponse(
+        items=items,
+        total=total,
+        page=page,
+        limit=limit,
+        total_pages=total_pages,
+    )
 
 
 @router.post("/stories/{story_id}/reply", summary="Responder Story via DM", description="Responde ao story enviando uma mensagem direta (DM) no chat para o autor.")
@@ -482,9 +497,8 @@ async def upload_story_media(
         )
 
     max_size = 50 * 1024 * 1024  # 50 MB
-    contents = await file.read()
-    if len(contents) > max_size:
-        raise HTTPException(status_code=400, detail="O arquivo não pode exceder 50MB.")
+    contents = await read_upload_with_limit(file, max_size, "50MB")
+    validate_file_magic_bytes(contents, file.filename or f"story{ext}")
 
     unique_name = f"story_{uuid.uuid4().hex}{ext}"
     dest_path = os.path.join(STORIES_UPLOAD_DIR, unique_name)
@@ -505,7 +519,9 @@ def serve_story_media(request: Request, filename: str):
     """
     Serve a mídia do Story.
     """
-    file_path = os.path.join(STORIES_UPLOAD_DIR, filename)
-    if not os.path.isfile(file_path):
-        raise HTTPException(status_code=404, detail="Mídia do Story não encontrada.")
-    return FileResponse(file_path)
+    file_path = safe_resolve_file(
+        STORIES_UPLOAD_DIR,
+        filename,
+        not_found_detail="Mídia do Story não encontrada.",
+    )
+    return FileResponse(str(file_path), headers=SAFE_FILE_HEADERS)

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { History, CheckCircle2, BookOpen, Clock, Loader2, X } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { formatBrasiliaDateTime, formatModuleDisplayLabel } from './studentDateUtils';
@@ -7,6 +7,8 @@ export default function StudentAccessHistoryModal({ isOpen, onClose, student, co
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
+  const [serverMeta, setServerMeta] = useState({ paginated: null, total: 0, totalPages: 1 });
+  const serverPaginatedRef = useRef(null);
   const PAGE_SIZE = 20;
   const { addToast } = useToast();
 
@@ -17,32 +19,72 @@ export default function StudentAccessHistoryModal({ isOpen, onClose, student, co
   const itemBg = isLightBg ? '#f8fafc' : 'rgba(255, 255, 255, 0.035)';
   const itemBorder = isLightBg ? '1px solid #e2e8f0' : '1px solid rgba(255, 255, 255, 0.08)';
 
+  const studentId = student?.id;
+  const courseId = course?.course_id;
+
   useEffect(() => {
-    if (isOpen && student && course) {
-      setLoading(true);
+    if (isOpen && studentId && courseId) {
+      serverPaginatedRef.current = null;
+      setServerMeta({ paginated: null, total: 0, totalPages: 1 });
       setCurrentPage(1);
-      const token = localStorage.getItem('auth_token');
-      fetch(`/api/v1/students/${student.id}/courses/${course.course_id}/history`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      })
-        .then((res) => {
-          if (!res.ok) throw new Error('Falha ao carregar histórico de aulas.');
-          return res.json();
-        })
-        .then((data) => setHistory(Array.isArray(data) ? data : []))
-        .catch((err) => {
-          addToast(err.message, 'error');
-          setHistory([]);
-        })
-        .finally(() => setLoading(false));
     }
-  }, [isOpen, student, course, addToast]);
+  }, [isOpen, studentId, courseId]);
+
+  useEffect(() => {
+    if (!isOpen || !studentId || !courseId) return;
+    if (serverPaginatedRef.current === false) return;
+
+    let cancelled = false;
+    setLoading(true);
+    const token = localStorage.getItem('auth_token');
+    fetch(`/api/v1/students/${studentId}/courses/${courseId}/history?page=${currentPage}&limit=${PAGE_SIZE}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error('Falha ao carregar histórico de aulas.');
+        return res.json();
+      })
+      .then((data) => {
+        if (cancelled) return;
+        if (data && Array.isArray(data.items)) {
+          serverPaginatedRef.current = true;
+          const totalCount = Number(data.total ?? data.items.length);
+          const serverTotalPages = Math.max(1, Number(data.total_pages ?? 1));
+          setServerMeta({ paginated: true, total: totalCount, totalPages: serverTotalPages });
+          setHistory(data.items);
+        } else {
+          serverPaginatedRef.current = false;
+          const loaded = Array.isArray(data) ? data : [];
+          setServerMeta({
+            paginated: false,
+            total: loaded.length,
+            totalPages: Math.max(1, Math.ceil(loaded.length / PAGE_SIZE)),
+          });
+          setHistory(loaded);
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        addToast(err.message, 'error');
+        setHistory([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, studentId, courseId, currentPage, addToast]);
 
   if (!isOpen || !student || !course) return null;
 
-  const totalItems = history.length;
-  const totalPages = Math.ceil(totalItems / PAGE_SIZE) || 1;
-  const paginatedHistory = history.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const isServerPaginated = serverMeta.paginated === true;
+  const totalItems = isServerPaginated ? serverMeta.total : history.length;
+  const totalPages = isServerPaginated ? serverMeta.totalPages : (Math.ceil(totalItems / PAGE_SIZE) || 1);
+  const paginatedHistory = isServerPaginated
+    ? history
+    : history.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   const formatDateTime = (dateStr) => formatBrasiliaDateTime(dateStr);
 

@@ -2,8 +2,10 @@ import re
 import json
 from typing import List, Optional
 from sqlalchemy.orm import Session
+from sqlalchemy import func, or_
 from fastapi import HTTPException, status
 
+from app.models.user import User
 from app.models.funnel import Funnel, FunnelExecution
 from app.schemas.funnel import (
     FunnelExecutionItem,
@@ -30,8 +32,11 @@ def get_funnel_executions(
     funnel_id: int,
     student_id: Optional[int] = None,
     status_filter: Optional[str] = None,
+    search: Optional[str] = None,
+    page: int = 1,
+    limit: int = 20,
 ) -> FunnelExecutionsResponse:
-    """Retorna o histórico de execuções de um funil com metadados dos nós e progresso de cada contato."""
+    """Retorna o histórico paginado de execuções de um funil com metadados dos nós e contadores agregados via SQL."""
     funnel = db.query(Funnel).filter(Funnel.id == funnel_id).first()
     if not funnel:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Funil não encontrado.")
@@ -44,17 +49,46 @@ def get_funnel_executions(
     nodes = flow.get("nodes", [])
     edges = flow.get("edges", [])
 
+    stats_query = db.query(
+        FunnelExecution.status,
+        func.count(FunnelExecution.id),
+    ).filter(FunnelExecution.funnel_id == funnel_id)
+    if student_id:
+        stats_query = stats_query.filter(FunnelExecution.user_id == student_id)
+
+    total_executions = 0
+    running_count = 0
+    completed_count = 0
+    for st, cnt in stats_query.group_by(FunnelExecution.status).all():
+        count_val = int(cnt or 0)
+        total_executions += count_val
+        if st == "running":
+            running_count = count_val
+        elif st == "completed":
+            completed_count = count_val
+
     query = db.query(FunnelExecution).filter(FunnelExecution.funnel_id == funnel_id)
     if student_id:
         query = query.filter(FunnelExecution.user_id == student_id)
-    if status_filter:
-        query = query.filter(FunnelExecution.status == status_filter)
+    if status_filter and status_filter.strip().lower() not in ("", "all"):
+        query = query.filter(FunnelExecution.status == status_filter.strip().lower())
+    if search and search.strip():
+        pattern = f"%{search.strip()}%"
+        query = query.outerjoin(User, FunnelExecution.user_id == User.id).filter(
+            or_(
+                User.name.ilike(pattern),
+                User.email.ilike(pattern),
+            )
+        )
 
-    executions_db = query.order_by(FunnelExecution.started_at.desc()).all()
-
-    total_executions = len(executions_db)
-    running_count = sum(1 for e in executions_db if e.status == "running")
-    completed_count = sum(1 for e in executions_db if e.status == "completed")
+    total = query.count()
+    total_pages = max(1, (total + limit - 1) // limit)
+    executions_db = (
+        query.order_by(FunnelExecution.started_at.desc(), FunnelExecution.id.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
+        .all()
+    )
 
     items = []
     for ex in executions_db:
@@ -91,7 +125,12 @@ def get_funnel_executions(
         total_executions=total_executions,
         running_count=running_count,
         completed_count=completed_count,
+        total=total,
+        page=page,
+        limit=limit,
+        total_pages=total_pages,
         executions=items,
+        items=items,
     )
 
 

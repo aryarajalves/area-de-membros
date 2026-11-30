@@ -10,6 +10,7 @@ export default function ChatThreadPanel({
   onClose,
   onDeleteMessage,
   onToggleLike,
+  onViewLikes,
 }) {
   const { addToast } = useToast();
   const [parentState, setParentState] = useState(parentMessage);
@@ -17,6 +18,8 @@ export default function ChatThreadPanel({
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const threadBottomRef = useRef(null);
+  const prevRepliesCountRef = useRef(0);
+  const prevLastReplyIdRef = useRef(null);
 
   useEffect(() => {
     setParentState(parentMessage);
@@ -57,6 +60,8 @@ export default function ChatThreadPanel({
   };
 
   useEffect(() => {
+    prevRepliesCountRef.current = 0;
+    prevLastReplyIdRef.current = null;
     fetchThreadReplies();
   }, [parentMessage?.id]);
 
@@ -107,9 +112,18 @@ export default function ChatThreadPanel({
   }, [parentMessage?.id]);
 
   useEffect(() => {
-    if (threadBottomRef.current && typeof threadBottomRef.current.scrollIntoView === 'function') {
-      threadBottomRef.current.scrollIntoView({ behavior: 'smooth' });
+    const lastReply = replies.length > 0 ? replies[replies.length - 1] : null;
+    const lastReplyId = lastReply?.id ?? null;
+    const isInitialLoad = prevRepliesCountRef.current === 0 && replies.length > 0;
+    const isNewReplyAppended =
+      replies.length > prevRepliesCountRef.current && lastReplyId !== prevLastReplyIdRef.current;
+
+    if ((isInitialLoad || isNewReplyAppended) && threadBottomRef.current && typeof threadBottomRef.current.scrollIntoView === 'function') {
+      threadBottomRef.current.scrollIntoView({ behavior: isInitialLoad ? 'auto' : 'smooth' });
     }
+
+    prevRepliesCountRef.current = replies.length;
+    prevLastReplyIdRef.current = lastReplyId;
   }, [replies]);
 
   const handleThreadToggleLike = async (messageId) => {
@@ -281,6 +295,7 @@ export default function ChatThreadPanel({
               currentUser={currentUser}
               onDeleteMessage={onDeleteMessage}
               onToggleLike={handleThreadToggleLike}
+              onViewLikes={onViewLikes}
               isInsideThread={true}
             />
           </div>
@@ -319,6 +334,7 @@ export default function ChatThreadPanel({
                 currentUser={currentUser}
                 onDeleteMessage={onDeleteMessage}
                 onToggleLike={handleThreadToggleLike}
+                onViewLikes={onViewLikes}
                 isInsideThread={true}
               />
             ))

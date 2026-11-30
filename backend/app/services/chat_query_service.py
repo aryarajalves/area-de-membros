@@ -4,7 +4,8 @@ from math import ceil
 from sqlalchemy.orm import Session
 from sqlalchemy import desc, or_, func
 from fastapi import HTTPException, status
-from app.models.chat import ChatMessage, ChatMessageMention
+from app.core.logger import logger
+from app.models.chat import ChatMessage, ChatMessageLike, ChatMessageMention
 from app.models.user import User
 from app.models.course import Course, UserCourse
 from app.models.gamification import GamificationPoint
@@ -16,6 +17,8 @@ from app.schemas.chat import (
     ChatUser,
     ChatMemberItem,
     ChatChannelMembersResponse,
+    ChatMessageLikeUserItem,
+    ChatMessageLikesListResponse,
     ChatDmCandidateItem,
     ChatDmCandidatesResponse,
 )
@@ -281,12 +284,15 @@ def get_channel_members(
     db: Session,
     channel_type: str = "general",
     course_id: Optional[int] = None,
+    search: Optional[str] = None,
+    students_page: int = 1,
+    students_limit: int = 20,
 ) -> ChatChannelMembersResponse:
     """
     Retorna os usuários que têm permissão para visualizar e participar deste canal de chat:
     - Super Admins (acesso global)
     - Administradores (acesso global)
-    - Alunos:
+    - Alunos (paginados em até `students_limit` por página, ordenados por online primeiro e A-Z):
         * 'general': Todos os alunos ativos cadastrados no sistema.
         * 'course': Alunos ativos com matrícula válida/não expirada no respectivo curso.
     """
@@ -294,22 +300,21 @@ def get_channel_members(
 
     online_ids = chat_manager.get_online_user_ids()
     channel_name = "Comunidade Geral"
+    search_term = (search or "").strip()
+
+    def _apply_search(query):
+        if not search_term:
+            return query
+        pattern = f"%{search_term}%"
+        return query.filter(or_(User.name.ilike(pattern), User.email.ilike(pattern)))
 
     # 1. Super Admins
-    superadmin_users = (
-        db.query(User)
-        .filter(User.role == "superadmin", User.is_active == True)
-        .order_by(User.name.asc())
-        .all()
-    )
+    superadmin_query = db.query(User).filter(User.role == "superadmin", User.is_active == True)
+    superadmin_users = _apply_search(superadmin_query).order_by(User.name.asc()).all()
 
     # 2. Administradores
-    admin_users = (
-        db.query(User)
-        .filter(User.role == "admin", User.is_active == True)
-        .order_by(User.name.asc())
-        .all()
-    )
+    admin_query = db.query(User).filter(User.role == "admin", User.is_active == True)
+    admin_users = _apply_search(admin_query).order_by(User.name.asc()).all()
 
     # 3. Alunos
     if channel_type == "course" and course_id:
@@ -317,7 +322,7 @@ def get_channel_members(
         if course:
             channel_name = f"Curso: {course.title}"
         now = datetime.now(timezone.utc)
-        student_users = (
+        student_query = (
             db.query(User)
             .join(UserCourse, User.id == UserCourse.user_id)
             .filter(
@@ -327,16 +332,11 @@ def get_channel_members(
                 or_(UserCourse.expires_at.is_(None), UserCourse.expires_at > now),
             )
             .distinct()
-            .order_by(User.name.asc())
-            .all()
         )
+        student_users = _apply_search(student_query).order_by(User.name.asc()).all()
     else:
-        student_users = (
-            db.query(User)
-            .filter(User.role.in_(["aluno", "user"]), User.is_active == True)
-            .order_by(User.name.asc())
-            .all()
-        )
+        student_query = db.query(User).filter(User.role.in_(["aluno", "user"]), User.is_active == True)
+        student_users = _apply_search(student_query).order_by(User.name.asc()).all()
 
     def _to_member_item(u: User) -> ChatMemberItem:
         return ChatMemberItem(
@@ -350,11 +350,21 @@ def get_channel_members(
             is_online=u.id in online_ids,
         )
 
-    superadmins_dto = [_to_member_item(u) for u in superadmin_users]
-    admins_dto = [_to_member_item(u) for u in admin_users]
-    students_dto = [_to_member_item(u) for u in student_users]
+    def _sort_online_first_alpha(items: List[ChatMemberItem]) -> List[ChatMemberItem]:
+        return sorted(items, key=lambda item: (not item.is_online, (item.name or "").lower()))
 
-    total = len(superadmins_dto) + len(admins_dto) + len(students_dto)
+    superadmins_dto = _sort_online_first_alpha([_to_member_item(u) for u in superadmin_users])
+    admins_dto = _sort_online_first_alpha([_to_member_item(u) for u in admin_users])
+    students_dto = _sort_online_first_alpha([_to_member_item(u) for u in student_users])
+
+    students_total = len(students_dto)
+    safe_limit = max(1, min(students_limit, 50))
+    students_total_pages = max(1, ceil(students_total / safe_limit))
+    safe_page = max(1, min(students_page, students_total_pages))
+    start_idx = (safe_page - 1) * safe_limit
+    paginated_students = students_dto[start_idx : start_idx + safe_limit]
+
+    total = len(superadmins_dto) + len(admins_dto) + students_total
 
     return ChatChannelMembersResponse(
         channel_type=channel_type,
@@ -363,7 +373,13 @@ def get_channel_members(
         total_members=total,
         superadmins=superadmins_dto,
         admins=admins_dto,
-        students=students_dto,
+        students=paginated_students,
+        students_total=students_total,
+        students_page=safe_page,
+        students_limit=safe_limit,
+        students_total_pages=students_total_pages,
+        students_has_next=safe_page < students_total_pages,
+        students_has_prev=safe_page > 1,
     )
 
 
@@ -495,6 +511,105 @@ def get_dm_candidates(
         limit=limit,
         pages=pages,
     )
+
+
+def get_message_likes(
+    db: Session,
+    current_user: User,
+    message_id: int,
+    page: int = 1,
+    limit: int = 10,
+) -> ChatMessageLikesListResponse:
+    """
+    Retorna de forma paginada (máximo 10 por página) os usuários que curtiram/reagiram
+    a uma mensagem específica do chat, validando permissão de acesso ao canal (anti-IDOR).
+    """
+    msg = (
+        db.query(ChatMessage)
+        .filter(ChatMessage.id == message_id, ChatMessage.is_deleted == False)
+        .first()
+    )
+    if not msg:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Mensagem não encontrada.",
+        )
+
+    # Validação de acesso ao canal da mensagem (prevenção de IDOR)
+    if msg.channel_type == "dm":
+        allowed_ids = {msg.user_id, msg.recipient_id, msg.dm_thread_admin_id}
+        if current_user.role != "superadmin" and current_user.id not in allowed_ids:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Acesso negado a esta mensagem.",
+            )
+    elif msg.channel_type == "course" and msg.course_id and current_user.role not in ("admin", "superadmin"):
+        now = datetime.now(timezone.utc)
+        enrolled = (
+            db.query(UserCourse)
+            .filter(
+                UserCourse.user_id == current_user.id,
+                UserCourse.course_id == msg.course_id,
+                or_(UserCourse.expires_at.is_(None), UserCourse.expires_at > now),
+            )
+            .first()
+        )
+        if not enrolled:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Acesso negado a este canal.",
+            )
+
+    try:
+        from app.services.chat_ws_manager import chat_manager
+
+        online_ids = chat_manager.get_online_user_ids()
+        safe_limit = max(1, min(limit, 10))
+
+        base_query = (
+            db.query(ChatMessageLike, User)
+            .join(User, ChatMessageLike.user_id == User.id)
+            .filter(ChatMessageLike.message_id == message_id)
+            .order_by(ChatMessageLike.created_at.desc(), ChatMessageLike.id.desc())
+        )
+
+        total_likes = base_query.count()
+        total_pages = max(1, ceil(total_likes / safe_limit))
+        safe_page = max(1, min(page, total_pages))
+
+        rows = base_query.offset((safe_page - 1) * safe_limit).limit(safe_limit).all()
+
+        users_items = [
+            ChatMessageLikeUserItem(
+                id=u.id,
+                name=u.name,
+                role=u.role,
+                avatar_url=u.avatar_url,
+                is_online=u.id in online_ids,
+                liked_at=like_row.created_at,
+            )
+            for like_row, u in rows
+        ]
+
+        return ChatMessageLikesListResponse(
+            message_id=message_id,
+            total_likes=total_likes,
+            page=safe_page,
+            limit=safe_limit,
+            total_pages=total_pages,
+            has_next=safe_page < total_pages,
+            has_prev=safe_page > 1,
+            users=users_items,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error(f"Erro ao listar curtidas da mensagem {message_id}: {exc}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Erro ao carregar a lista de reações da mensagem.",
+        )
+
 
 
 

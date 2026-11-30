@@ -281,3 +281,53 @@ def test_video_stream_probe_and_proxy_range_streaming(monkeypatch):
         assert cdn_res.content == sample_bytes
 
 
+def test_normalize_streaming_range_header_chunks_open_and_large_ranges():
+    from app.services.storage import (
+        VIDEO_PROXY_MAX_RANGE_CHUNK_BYTES,
+        normalize_streaming_range_header,
+    )
+
+    chunk = VIDEO_PROXY_MAX_RANGE_CHUNK_BYTES  # 4 MB
+    assert normalize_streaming_range_header("bytes=0-", max_chunk_bytes=chunk) == f"bytes=0-{chunk - 1}"
+    assert (
+        normalize_streaming_range_header(f"bytes={chunk}-", max_chunk_bytes=chunk)
+        == f"bytes={chunk}-{(2 * chunk) - 1}"
+    )
+    assert normalize_streaming_range_header("bytes=0-10000000", max_chunk_bytes=chunk) == f"bytes=0-{chunk - 1}"
+    assert normalize_streaming_range_header("bytes=0-1023", max_chunk_bytes=chunk) == "bytes=0-1023"
+    assert normalize_streaming_range_header("bytes=-1024", max_chunk_bytes=chunk) == "bytes=-1024"
+    assert normalize_streaming_range_header("bytes=0-", max_chunk_bytes=None) == "bytes=0-"
+    assert normalize_streaming_range_header("invalid", max_chunk_bytes=chunk) is None
+
+
+def test_fetch_media_object_uses_chunked_range_and_streaming_timeout(monkeypatch):
+    import io
+    from unittest.mock import MagicMock, patch
+    from app.services.storage import VIDEO_PROXY_MAX_RANGE_CHUNK_BYTES, fetch_media_object
+
+    monkeypatch.setattr(settings, "B2_BUCKET_NAME", "meu-bucket")
+    fake_s3 = MagicMock()
+    fake_s3.get_object.return_value = {
+        "Body": io.BytesIO(b"video-bytes"),
+        "ContentType": "video/mp4",
+        "ContentLength": 11,
+        "ContentRange": f"bytes 0-{VIDEO_PROXY_MAX_RANGE_CHUNK_BYTES - 1}/58326251",
+        "AcceptRanges": "bytes",
+    }
+
+    with patch("app.services.storage.get_s3_client", return_value=fake_s3) as mock_client:
+        res = fetch_media_object(
+            "AreaDeMembros/videos/vid_teste.mp4",
+            range_header="bytes=0-",
+            max_chunk_bytes=VIDEO_PROXY_MAX_RANGE_CHUNK_BYTES,
+        )
+
+    mock_client.assert_called_once_with(read_timeout=60)
+    fake_s3.get_object.assert_called_once_with(
+        Bucket="meu-bucket",
+        Key="AreaDeMembros/videos/vid_teste.mp4",
+        Range=f"bytes=0-{VIDEO_PROXY_MAX_RANGE_CHUNK_BYTES - 1}",
+    )
+    assert res["status_code"] == 206
+
+

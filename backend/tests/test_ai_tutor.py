@@ -67,6 +67,14 @@ def setup_tutor_test_data():
         db.refresh(course)
         lesson = db.query(Lesson).filter(Lesson.title == "Aula 1 - Trânsitos").first()
 
+        enrolled = db.query(UserCourse).filter(
+            UserCourse.user_id == student.id,
+            UserCourse.course_id == course.id,
+        ).first()
+        if not enrolled:
+            db.add(UserCourse(user_id=student.id, course_id=course.id))
+            db.commit()
+
         admin_token = create_access_token(data={"sub": str(admin.id), "token_version": admin.token_version})
         student_token = create_access_token(data={"sub": str(student.id), "token_version": student.token_version})
 

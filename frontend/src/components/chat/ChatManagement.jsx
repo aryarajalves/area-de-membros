@@ -14,6 +14,7 @@ import ChatMentionsModal from './ChatMentionsModal';
 import ChatDmModal from './ChatDmModal';
 import ChatMembersSidebar from './ChatMembersSidebar';
 import ChatMemberProfileModal from './ChatMemberProfileModal';
+import ChatMessageLikesModal from './ChatMessageLikesModal';
 
 export default function ChatManagement({ currentUser, bgColor, onBack }) {
   const [highlightedMessageId, setHighlightedMessageId] = useState(null);
@@ -24,6 +25,7 @@ export default function ChatManagement({ currentUser, bgColor, onBack }) {
   const [selectedMemberProfile, setSelectedMemberProfile] = useState(null);
   const [targetDmContact, setTargetDmContact] = useState(null);
   const [activeThreadMessage, setActiveThreadMessage] = useState(null);
+  const [likesModalMessage, setLikesModalMessage] = useState(null);
   const [mobileTab, setMobileTab] = useState('channels');
   const { addToast } = useToast();
 
@@ -230,6 +232,7 @@ export default function ChatManagement({ currentUser, bgColor, onBack }) {
               onToggleFavorite={toggleFavorite}
               onTogglePin={togglePin}
               onOpenThread={(msg) => setActiveThreadMessage(msg)}
+              onViewLikes={(msg) => setLikesModalMessage(msg)}
               highlightedMessageId={highlightedMessageId}
             />
 
@@ -272,8 +275,16 @@ export default function ChatManagement({ currentUser, bgColor, onBack }) {
           onToggleLike={toggleLike}
           onToggleFavorite={toggleFavorite}
           onTogglePin={togglePin}
+          onViewLikes={(msg) => setLikesModalMessage(msg)}
         />
       )}
+
+      {/* Modal Paginado de Quem Reagiu à Mensagem */}
+      <ChatMessageLikesModal
+        isOpen={Boolean(likesModalMessage)}
+        message={likesModalMessage}
+        onClose={() => setLikesModalMessage(null)}
+      />
 
       {/* Modal de Perfil Detalhado do Membro */}
       <ChatMemberProfileModal

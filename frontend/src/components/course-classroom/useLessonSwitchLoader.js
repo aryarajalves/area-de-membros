@@ -51,10 +51,15 @@ export function useLessonSwitchLoader({ courseId, moduleId, lesson }) {
     const requests = [];
 
     requests.push(
-      fetch(`/api/v1/courses/${courseId}/lessons/${lesson.id}/notes`, { headers })
+      fetch(`/api/v1/courses/${courseId}/lessons/${lesson.id}/notes?page=1&limit=1`, { headers })
         .then((res) => (res.ok ? res.json() : []))
         .then((data) => {
-          if (!cancelled) setNotesCount(Array.isArray(data) ? data.length : data?.content ? 1 : 0);
+          if (!cancelled) {
+            const count = typeof data?.total === 'number'
+              ? data.total
+              : (Array.isArray(data) ? data.length : (data?.content ? 1 : 0));
+            setNotesCount(count);
+          }
         })
         .catch(() => {})
     );
@@ -76,10 +81,15 @@ export function useLessonSwitchLoader({ courseId, moduleId, lesson }) {
       );
 
       requests.push(
-        fetch(`/api/v1/courses/${courseId}/modules/${modId}/lessons/${lesson.id}/comments`, { headers })
+        fetch(`/api/v1/courses/${courseId}/modules/${modId}/lessons/${lesson.id}/comments?page=1&limit=1`, { headers })
           .then((res) => (res.ok ? res.json() : []))
           .then((data) => {
-            if (!cancelled) setCommentsCount(Array.isArray(data) ? data.length : 0);
+            if (!cancelled) {
+              const count = typeof data?.total === 'number'
+                ? data.total
+                : (Array.isArray(data) ? data.length : 0);
+              setCommentsCount(count);
+            }
           })
           .catch(() => {})
       );

@@ -175,15 +175,23 @@ export default function LessonPlayer({
   const currentVideoUrl = activeVideo?.video_url || lesson.video_url;
   const currentVideoType = activeVideo?.video_type || lesson.video_type;
   const currentTitle = (videos.length > 1 && activeVideo?.title) ? activeVideo.title : (lesson.title || activeVideo?.title);
-  const currentDescription = safePartIdx > 0
-    ? (activeVideo?.description || '')
-    : ((videos.length > 1 && activeVideo?.description) ? activeVideo.description : (lesson.description || activeVideo?.description));
   const isCurrentPartUntranscribed = Boolean(
     currentLangVideos.length > 1 &&
     safePartIdx > 0 &&
     activeVideo?.id &&
     activeVideo?.is_transcribed === false
   );
+  const rawPartDesc = (activeVideo?.description || '').trim();
+  const mainLessonDesc = (lesson.description || currentLangVideos[0]?.description || '').trim();
+  const isCopiedFromPart1 = Boolean(
+    safePartIdx > 0 &&
+    rawPartDesc &&
+    mainLessonDesc &&
+    rawPartDesc === mainLessonDesc
+  );
+  const currentDescription = safePartIdx > 0
+    ? (isCopiedFromPart1 ? '' : (activeVideo?.description || ''))
+    : ((videos.length > 1 && activeVideo?.description) ? activeVideo.description : (lesson.description || activeVideo?.description));
 
   const isMultiPart = currentLangVideos.length > 1;
   const rawCompletedVids = lessonPartsProgress?.[lesson.id] || [];
@@ -376,6 +384,9 @@ export default function LessonPlayer({
                   courseId={courseId}
                   moduleId={moduleId || lesson.module_id}
                   currentDescription={currentDescription}
+                  activeVideoId={activeVideo?.id || null}
+                  activePartNumber={safePartIdx + 1}
+                  isCurrentPartUntranscribed={isCurrentPartUntranscribed}
                   isManager={isManager}
                   textColor={textColor}
                   subTextColor={subTextColor}
@@ -394,8 +405,10 @@ export default function LessonPlayer({
                   currentUser={currentUser}
                   isLightBg={isLightBg}
                   selectedLang={selectedLang}
+                  activeVideoId={activeVideo?.id || null}
                   activePartNumber={safePartIdx + 1}
                   isCurrentPartUntranscribed={isCurrentPartUntranscribed}
+                  onLessonUpdated={onLessonUpdated}
                 />
               )}
             </div>

@@ -1,6 +1,7 @@
 """
 Endpoints de Upload e Streaming de Mídias (Vídeos, Capas e Anexos) com suporte a Presigned URL para o Backblaze B2.
 """
+import mimetypes
 import os
 import uuid
 import threading
@@ -10,8 +11,9 @@ from fastapi.responses import FileResponse, StreamingResponse
 from app.models.user import User
 from app.schemas.course import VideoUploadUrlRequest, VideoUploadUrlResponse
 from app.api.v1.endpoints.users import require_admin_or_superadmin
-from app.core.file_validation import validate_file_magic_bytes
+from app.core.file_validation import read_upload_with_limit, validate_file_magic_bytes
 from app.core.logger import logger
+from app.core.path_security import HTML_SANDBOX_CSP, SAFE_FILE_HEADERS, safe_resolve_file
 from app.services.cdn_service import extract_b2_s3_key, build_same_domain_proxy_url
 from app.services.image_optimizer import optimize_image
 from app.services.video_optimizer import (
@@ -25,7 +27,8 @@ from app.services.storage import (
     delete_media_file,
     generate_presigned_upload_url,
     fetch_media_object,
-    head_media_object
+    head_media_object,
+    VIDEO_PROXY_MAX_RANGE_CHUNK_BYTES,
 )
 
 
@@ -137,13 +140,8 @@ async def upload_thumbnail(
             detail="Formato de imagem inválido. Use apenas JPG, PNG ou WEBP."
         )
 
-    content = await file.read()
+    content = await read_upload_with_limit(file, 5 * 1024 * 1024, "5 MB")
     validate_file_magic_bytes(content, filename)
-    if len(content) > 5 * 1024 * 1024:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="O arquivo excede o limite máximo permitido de 5 MB."
-        )
 
     # Otimiza e comprime para WebP para carregamento quase instantâneo
     final_content, final_content_type, final_ext = optimize_image(
@@ -175,11 +173,14 @@ async def upload_thumbnail(
 @router.get("/thumbnails/{filename}", include_in_schema=False)
 def get_thumbnail(filename: str):
     """Serve uma imagem de thumbnail de curso armazenada localmente no servidor."""
-    safe_filename = os.path.basename(filename)
-    filepath = os.path.join(THUMBNAILS_DIR, safe_filename)
-    if not os.path.exists(filepath):
-        raise HTTPException(status_code=404, detail="Imagem não encontrada.")
-    return FileResponse(filepath, headers={"Cache-Control": "public, max-age=31536000, immutable"})
+    filepath = safe_resolve_file(THUMBNAILS_DIR, filename, not_found_detail="Imagem não encontrada.")
+    return FileResponse(
+        str(filepath),
+        headers={
+            "Cache-Control": "public, max-age=31536000, immutable",
+            **SAFE_FILE_HEADERS,
+        },
+    )
 
 
 @router.post(
@@ -206,13 +207,8 @@ async def upload_video(
             detail="Formato de vídeo inválido. Utilize MP4, WebM, MOV ou MKV."
         )
 
-    content = await file.read()
+    content = await read_upload_with_limit(file, 2048 * 1024 * 1024, "2 GB", chunk_size=1024 * 1024)
     validate_file_magic_bytes(content, filename)
-    if len(content) > 2048 * 1024 * 1024:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="O arquivo de vídeo excede o limite máximo de 2 GB."
-        )
 
     # Otimiza automaticamente para MP4 H.264 com +faststart (se for vídeo real completo)
     final_content, final_content_type, final_ext = optimize_video_bytes(
@@ -399,7 +395,11 @@ def _stream_proxy_response(target_url: str, range_header: Optional[str]):
             },
         )
 
-    b2_obj = fetch_media_object(s3_key or clean, range_header=range_header)
+    b2_obj = fetch_media_object(
+        s3_key or clean,
+        range_header=range_header,
+        max_chunk_bytes=VIDEO_PROXY_MAX_RANGE_CHUNK_BYTES,
+    )
     if not b2_obj or not b2_obj.get("body"):
         raise HTTPException(status_code=404, detail="Vídeo não encontrado no armazenamento.")
 
@@ -474,33 +474,145 @@ def probe_video_stream(video_url: str = Query(..., description="URL ou chave do 
     }
 
 
-@router.get("/video-proxy", include_in_schema=False)
+@router.api_route("/video-proxy", methods=["GET", "HEAD"], include_in_schema=False)
 def proxy_video_by_query(request: Request, video_url: str = Query(...)):
     """Entrega o stream do vídeo via query parameter no mesmo domínio da plataforma (suporta Byte-Range)."""
     return _stream_proxy_response(video_url, request.headers.get("range"))
 
 
-@router.get("/video-proxy/{s3_path:path}", include_in_schema=False)
+@router.api_route("/video-proxy/{s3_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
 def proxy_video_by_path(s3_path: str, request: Request):
     """Entrega o stream do vídeo via caminho no mesmo domínio (usado por /cdn-videos/... via Nginx/Cloudflare)."""
     return _stream_proxy_response(s3_path, request.headers.get("range"))
 
 
+_MEDIA_MIME_BY_EXT = {
+    ".webp": "image/webp",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".svg": "image/svg+xml",
+    ".ico": "image/x-icon",
+    ".mp3": "audio/mpeg",
+    ".ogg": "audio/ogg",
+    ".wav": "audio/wav",
+    ".m4a": "audio/mp4",
+    ".webm": "video/webm",
+    ".mp4": "video/mp4",
+    ".mov": "video/quicktime",
+    ".mkv": "video/x-matroska",
+    ".pdf": "application/pdf",
+}
+
+
+def _guess_media_content_type(path_or_key: str, b2_content_type: Optional[str] = None) -> str:
+    clean = (path_or_key or "").split("?", 1)[0].split("#", 1)[0]
+    ext = os.path.splitext(clean)[1].lower()
+    inferred = _MEDIA_MIME_BY_EXT.get(ext) or mimetypes.guess_type(clean)[0] or "application/octet-stream"
+
+    if b2_content_type:
+        ct_clean = b2_content_type.split(";", 1)[0].strip().lower()
+        if ct_clean and ct_clean != "application/octet-stream":
+            if ct_clean == "video/mp4" and ext not in {".mp4", ".m4v"} and inferred != "application/octet-stream":
+                return inferred
+            return ct_clean
+    return inferred
+
+
+def _resolve_validated_media_target(media_path: str):
+    """
+    Valida que o caminho pertence estritamente à árvore AreaDeMembros/ da plataforma,
+    prevenindo SSRF e path traversal ('..').
+    """
+    if not media_path or not isinstance(media_path, str):
+        raise HTTPException(status_code=400, detail="Caminho de mídia obrigatório.")
+    clean = media_path.strip().lstrip("/")
+    if not clean or ".." in clean or "\\" in clean:
+        raise HTTPException(status_code=400, detail="Caminho de mídia inválido.")
+
+    s3_key = extract_b2_s3_key(clean)
+    if not s3_key or not s3_key.startswith("AreaDeMembros/") or ".." in s3_key:
+        raise HTTPException(status_code=400, detail="Origem de mídia não autorizada.")
+
+    filename = os.path.basename(s3_key)
+    local_path = None
+    if filename:
+        for base_dir in (THUMBNAILS_DIR, ATTACHMENTS_DIR, VIDEOS_DIR):
+            candidate = os.path.join(base_dir, filename)
+            if os.path.isfile(candidate):
+                local_path = candidate
+                break
+
+    return s3_key, local_path
+
+
+@router.api_route("/media-proxy/{s3_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
+def proxy_media_by_path(s3_path: str, request: Request):
+    """Entrega imagens, áudios, anexos e mídias via caminho no mesmo domínio (usado por /cdn-media/...)."""
+    s3_key, local_path = _resolve_validated_media_target(s3_path)
+
+    if local_path:
+        return FileResponse(
+            local_path,
+            media_type=_guess_media_content_type(local_path),
+            headers={
+                "Accept-Ranges": "bytes",
+                "Cache-Control": "public, max-age=2592000, immutable",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
+    b2_obj = fetch_media_object(s3_key, range_header=request.headers.get("range"))
+    if not b2_obj or not b2_obj.get("body"):
+        raise HTTPException(status_code=404, detail="Mídia não encontrada no armazenamento.")
+
+    body = b2_obj["body"]
+
+    def iter_chunks():
+        try:
+            while True:
+                chunk = body.read(64 * 1024)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            try:
+                body.close()
+            except Exception:
+                pass
+
+    headers = {
+        "Accept-Ranges": b2_obj.get("accept_ranges") or "bytes",
+        "Cache-Control": "public, max-age=2592000, immutable",
+        "X-Content-Type-Options": "nosniff",
+    }
+    if b2_obj.get("content_length") is not None:
+        headers["Content-Length"] = str(b2_obj["content_length"])
+    if b2_obj.get("content_range"):
+        headers["Content-Range"] = b2_obj["content_range"]
+
+    return StreamingResponse(
+        iter_chunks(),
+        status_code=b2_obj.get("status_code", 200),
+        media_type=_guess_media_content_type(s3_key, b2_obj.get("content_type")),
+        headers=headers,
+    )
+
+
 @router.get("/videos/{filename}", include_in_schema=False)
 def get_video(filename: str):
     """Serve um arquivo de vídeo de aula armazenado localmente com streaming de mídia e Range Requests."""
-    safe_filename = os.path.basename(filename)
-    filepath = os.path.join(VIDEOS_DIR, safe_filename)
-    if not os.path.exists(filepath):
-        raise HTTPException(status_code=404, detail="Vídeo não encontrado.")
+    filepath = safe_resolve_file(VIDEOS_DIR, filename, not_found_detail="Vídeo não encontrado.")
 
-    media_type = _get_video_media_type(safe_filename)
+    media_type = _get_video_media_type(filepath.name)
     return FileResponse(
-        filepath,
+        str(filepath),
         media_type=media_type,
         headers={
             "Accept-Ranges": "bytes",
-            "Cache-Control": "public, max-age=31536000, immutable"
+            "Cache-Control": "public, max-age=31536000, immutable",
+            **SAFE_FILE_HEADERS,
         }
     )
 
@@ -526,13 +638,8 @@ async def upload_attachment(
             detail=f"Formato de anexo '{ext}' não suportado. Formatos aceitos: PDF, DOC, XLS, PPT, ZIP, TXT, CSV."
         )
 
-    content = await file.read()
+    content = await read_upload_with_limit(file, 100 * 1024 * 1024, "100 MB")
     validate_file_magic_bytes(content, filename)
-    if len(content) > 100 * 1024 * 1024:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="O arquivo anexo excede o limite máximo permitido de 100 MB."
-        )
 
     unique_name = f"att_{uuid.uuid4().hex[:12]}{ext}"
 
@@ -573,10 +680,15 @@ async def upload_attachment(
 @router.get("/attachments/{filename}", include_in_schema=False)
 def get_attachment(filename: str):
     """Serve um arquivo anexo armazenado localmente para download seguro."""
-    safe_filename = os.path.basename(filename)
-    filepath = os.path.join(ATTACHMENTS_DIR, safe_filename)
-    if not os.path.exists(filepath):
-        raise HTTPException(status_code=404, detail="Arquivo anexo não encontrado.")
-    if safe_filename.lower().endswith('.html'):
-        return FileResponse(filepath, media_type='text/html', headers={'Content-Disposition': 'inline'})
-    return FileResponse(filepath, filename=safe_filename)
+    filepath = safe_resolve_file(ATTACHMENTS_DIR, filename, not_found_detail="Arquivo anexo não encontrado.")
+    if filepath.name.lower().endswith('.html'):
+        return FileResponse(
+            str(filepath),
+            media_type='text/html; charset=utf-8',
+            headers={
+                'Content-Disposition': 'inline',
+                'Content-Security-Policy': HTML_SANDBOX_CSP,
+                **SAFE_FILE_HEADERS,
+            },
+        )
+    return FileResponse(str(filepath), filename=filepath.name, headers=SAFE_FILE_HEADERS)

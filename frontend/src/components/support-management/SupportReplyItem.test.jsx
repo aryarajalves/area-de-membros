@@ -84,4 +84,19 @@ describe('SupportReplyItem Component', () => {
     expect(screen.getByTestId('reply-avatar-501')).toHaveStyle({ flexShrink: '0' });
     expect(screen.getByTestId('toggle-solution-btn-501')).toHaveStyle({ whiteSpace: 'nowrap' });
   });
+
+  it('renderiza player de vídeo quando a resposta possui anexo de vídeo mp4', () => {
+    const videoReply = { ...mockReply, image_url: '/api/v1/support/files/explicacao.mp4' };
+    render(
+      <SupportReplyItem
+        reply={videoReply}
+        currentUser={mockCurrentUser}
+        topicAuthorId={1}
+        onToggleSolution={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId('reply-attached-video-501')).toBeInTheDocument();
+    expect(screen.queryByTestId('reply-attached-image-501')).not.toBeInTheDocument();
+  });
 });

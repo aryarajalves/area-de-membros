@@ -3,6 +3,7 @@ import { X, Link2, Edit3, Loader2, Heart, MessageCircle, ExternalLink, UserCheck
 import { useToast } from '../../context/ToastContext';
 import { fetchUserProfile, toggleFollowUser } from './communityFeedApi';
 import { calculateStudentLevel, getTierBadgeStyle } from '../../utils/gamificationLevelUtils';
+import { getSafeHttpUrl } from '../../utils/urlSecurity';
 import FeedEditProfileModal from './FeedEditProfileModal';
 import FeedFollowListModal from './FeedFollowListModal';
 import FeedPostDetailModal from './FeedPostDetailModal';
@@ -295,9 +296,9 @@ export default function FeedProfileModal({ isOpen, userId, onClose, onSelectPost
                     )}
 
                     {/* Link na Bio */}
-                    {profile.bio_link && (
+                    {getSafeHttpUrl(profile.bio_link) && (
                       <a
-                        href={profile.bio_link}
+                        href={getSafeHttpUrl(profile.bio_link)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="feed-profile-link-row"

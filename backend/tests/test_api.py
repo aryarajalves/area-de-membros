@@ -149,7 +149,7 @@ def test_create_invite_and_register_user():
     # 7. Listar convites gerados
     list_inv = client.get("/api/v1/auth/invites", headers=headers)
     assert list_inv.status_code == 200
-    inv_list_data = list_inv.json()
+    inv_list_data = list_inv.json()["items"]
     assert len(inv_list_data) >= 1
     found_invite = next(i for i in inv_list_data if i["token"] == invite_token)
     assert found_invite["is_used"] is True
@@ -467,7 +467,7 @@ def test_backup_system_full_flow():
     # 4. Listar backups
     list_res = client.get("/api/v1/backups/list", headers=headers)
     assert list_res.status_code == 200
-    assert len(list_res.json()) >= 1
+    assert len(list_res.json()["items"]) >= 1
 
     # 5. Download do backup
     down_res = client.get(f"/api/v1/backups/download/{backup_id}", headers=headers)
@@ -817,10 +817,14 @@ def test_student_course_history_and_expiration_timeline():
     assert c_info["is_expired"] is False
     assert c_info["time_progress_percent"] is not None
 
-    # 2. Valida consulta do histórico de aulas assistidas
+    # 2. Valida consulta do histórico de aulas assistidas (paginado)
     res_history = client.get(f"/api/v1/students/{st_data['id']}/courses/{c_info['course_id']}/history", headers=headers)
     assert res_history.status_code == 200
-    history = res_history.json()
+    history_payload = res_history.json()
+    assert history_payload["total"] == 1
+    assert history_payload["page"] == 1
+    assert history_payload["total_pages"] == 1
+    history = history_payload["items"]
     assert len(history) == 1
     assert history[0]["lesson_id"] == aula1_id
     assert history[0]["lesson_title"] == "Aula 1 - Boas Vindas"

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import or_, desc, asc, func
 from app.core.database import get_db, SessionLocal
 from app.core.logger import logger
+from app.core.path_security import SAFE_FILE_HEADERS, safe_resolve_file
 from app.core.security import decode_access_token
 from app.api.v1.endpoints.users import get_current_user, require_admin_or_superadmin
 from app.models.user import User
@@ -798,7 +799,7 @@ def list_my_mentions(
         db.query(ChatMessageMention)
         .join(ChatMessage, ChatMessage.id == ChatMessageMention.message_id)
         .filter(ChatMessageMention.mentioned_user_id == current_user.id)
-        .order_by(desc(ChatMessageMention.created_at))
+        .order_by(desc(ChatMessageMention.created_at), desc(ChatMessageMention.id))
         .limit(limit)
         .all()
     )
@@ -925,11 +926,8 @@ def list_dm_messages(
 @router.get("/media/{filename}", include_in_schema=False)
 def get_chat_media(filename: str):
     """Serve um arquivo de mídia do chat armazenado localmente no servidor."""
-    safe_filename = os.path.basename(filename)
-    filepath = os.path.join(CHAT_MEDIA_DIR, safe_filename)
-    if not os.path.exists(filepath):
-        raise HTTPException(status_code=404, detail="Arquivo não encontrado.")
-    return FileResponse(filepath)
+    filepath = safe_resolve_file(CHAT_MEDIA_DIR, filename)
+    return FileResponse(str(filepath), headers=SAFE_FILE_HEADERS)
 
 
 @router.websocket("/ws")

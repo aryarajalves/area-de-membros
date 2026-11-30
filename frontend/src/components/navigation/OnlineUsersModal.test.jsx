@@ -110,4 +110,54 @@ describe('OnlineUsersModal Component', () => {
     expect(screen.getByText('Contato Online 1')).toBeInTheDocument();
     expect(screen.getByText('Contato Online 2')).toBeInTheDocument();
   });
+
+  it('consome resposta paginada real do backend com summary e navega para página 2', async () => {
+    global.fetch = vi.fn().mockImplementation((url) => {
+      if (String(url).includes('page=2')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            items: [{ id: 11, name: 'Online Pagina 2', email: 'on2@test.com', role: 'aluno' }],
+            total: 11,
+            page: 2,
+            limit: 10,
+            total_pages: 2,
+            summary: { total_online: 11, superadmins_online: 1, admins_online: 0, students_online: 10 },
+          }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({
+          items: [{ id: 1, name: 'Online Pagina 1', email: 'on1@test.com', role: 'superadmin' }],
+          total: 11,
+          page: 1,
+          limit: 10,
+          total_pages: 2,
+          summary: { total_online: 11, superadmins_online: 1, admins_online: 0, students_online: 10 },
+        }),
+      });
+    });
+
+    const onStatsSynced = vi.fn();
+    render(
+      <OnlineUsersModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onStartDm={vi.fn()}
+        onStatsSynced={onStatsSynced}
+      />
+    );
+
+    expect(await screen.findByText('Online Pagina 1')).toBeInTheDocument();
+    expect(onStatsSynced).toHaveBeenCalledWith({
+      total_online: 11,
+      superadmins_online: 1,
+      admins_online: 0,
+      students_online: 10,
+    });
+
+    fireEvent.click(screen.getByTestId('online-users-next-page-btn'));
+    expect(await screen.findByText('Online Pagina 2')).toBeInTheDocument();
+  });
 });

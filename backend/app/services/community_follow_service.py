@@ -4,7 +4,7 @@ from fastapi import HTTPException, status, Depends
 
 from app.models.user import User
 from app.models.community_feed import CommunityFollow, CommunityNotification
-from app.schemas.community_feed import FollowUserItem, FollowToggleOut
+from app.schemas.community_feed import FollowUserItem, FollowToggleOut, PaginatedFollowUsersResponse
 from app.core.logger import logger
 from app.api.v1.endpoints.users import get_current_user
 
@@ -101,37 +101,31 @@ def toggle_follow_user(db: Session, follower_id: int, target_user_id: int) -> Fo
     )
 
 
-def get_user_followers(db: Session, target_user_id: int, current_user_id: int) -> List[FollowUserItem]:
-    """
-    Retorna a lista de pessoas que seguem o target_user_id.
-    """
-    follows = (
-        db.query(CommunityFollow)
-        .filter(CommunityFollow.following_id == target_user_id)
-        .order_by(CommunityFollow.created_at.desc())
-        .all()
-    )
-
-    follower_ids = [f.follower_id for f in follows]
-    if not follower_ids:
+def _build_follow_user_items(
+    db: Session,
+    follows: List[CommunityFollow],
+    id_attr: str,
+    current_user_id: int,
+) -> List[FollowUserItem]:
+    user_ids = [getattr(f, id_attr) for f in follows]
+    if not user_ids:
         return []
 
-    users = db.query(User).filter(User.id.in_(follower_ids)).all()
+    users = db.query(User).filter(User.id.in_(user_ids)).all()
     user_map = {u.id: u for u in users}
 
-    # IDs que o usuário atual segue
     my_followings = set()
     if current_user_id:
         my_follows = (
             db.query(CommunityFollow.following_id)
-            .filter(CommunityFollow.follower_id == current_user_id, CommunityFollow.following_id.in_(follower_ids))
+            .filter(CommunityFollow.follower_id == current_user_id, CommunityFollow.following_id.in_(user_ids))
             .all()
         )
         my_followings = {f[0] for f in my_follows}
 
     result = []
     for f in follows:
-        u = user_map.get(f.follower_id)
+        u = user_map.get(getattr(f, id_attr))
         if not u:
             continue
         result.append(
@@ -148,51 +142,62 @@ def get_user_followers(db: Session, target_user_id: int, current_user_id: int) -
     return result
 
 
-def get_user_following(db: Session, target_user_id: int, current_user_id: int) -> List[FollowUserItem]:
+def get_user_followers(
+    db: Session,
+    target_user_id: int,
+    current_user_id: int,
+    page: int = 1,
+    limit: int = 20,
+) -> PaginatedFollowUsersResponse:
     """
-    Retorna a lista de pessoas que o target_user_id está seguindo.
+    Retorna a lista paginada de pessoas que seguem o target_user_id.
     """
+    base_query = db.query(CommunityFollow).filter(CommunityFollow.following_id == target_user_id)
+    total = base_query.count()
+    total_pages = max(1, (total + limit - 1) // limit)
     follows = (
-        db.query(CommunityFollow)
-        .filter(CommunityFollow.follower_id == target_user_id)
-        .order_by(CommunityFollow.created_at.desc())
+        base_query.order_by(CommunityFollow.created_at.desc(), CommunityFollow.id.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
         .all()
     )
+    items = _build_follow_user_items(db, follows, "follower_id", current_user_id)
+    return PaginatedFollowUsersResponse(
+        items=items,
+        total=total,
+        page=page,
+        limit=limit,
+        total_pages=total_pages,
+    )
 
-    following_ids = [f.following_id for f in follows]
-    if not following_ids:
-        return []
 
-    users = db.query(User).filter(User.id.in_(following_ids)).all()
-    user_map = {u.id: u for u in users}
-
-    # IDs que o usuário atual segue
-    my_followings = set()
-    if current_user_id:
-        my_follows = (
-            db.query(CommunityFollow.following_id)
-            .filter(CommunityFollow.follower_id == current_user_id, CommunityFollow.following_id.in_(following_ids))
-            .all()
-        )
-        my_followings = {f[0] for f in my_follows}
-
-    result = []
-    for f in follows:
-        u = user_map.get(f.following_id)
-        if not u:
-            continue
-        result.append(
-            FollowUserItem(
-                id=u.id,
-                name=u.name,
-                role=u.role,
-                avatar_url=u.avatar_url,
-                bio=u.bio,
-                is_following=(u.id in my_followings),
-                is_me=(u.id == current_user_id),
-            )
-        )
-    return result
+def get_user_following(
+    db: Session,
+    target_user_id: int,
+    current_user_id: int,
+    page: int = 1,
+    limit: int = 20,
+) -> PaginatedFollowUsersResponse:
+    """
+    Retorna a lista paginada de pessoas que o target_user_id está seguindo.
+    """
+    base_query = db.query(CommunityFollow).filter(CommunityFollow.follower_id == target_user_id)
+    total = base_query.count()
+    total_pages = max(1, (total + limit - 1) // limit)
+    follows = (
+        base_query.order_by(CommunityFollow.created_at.desc(), CommunityFollow.id.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
+        .all()
+    )
+    items = _build_follow_user_items(db, follows, "following_id", current_user_id)
+    return PaginatedFollowUsersResponse(
+        items=items,
+        total=total,
+        page=page,
+        limit=limit,
+        total_pages=total_pages,
+    )
 
 
 def get_user_gamification_profile_data(db: Session, user_id: int) -> Dict[str, Any]:

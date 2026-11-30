@@ -9,6 +9,7 @@ export default function EditLessonChaptersModal({
   courseId,
   moduleId,
   lessonId,
+  activeVideoId = null,
   onSaveSuccess,
   isLightBg = false
 }) {
@@ -97,7 +98,7 @@ export default function EditLessonChaptersModal({
             'Content-Type': 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {})
           },
-          body: JSON.stringify({ chapters: items })
+          body: JSON.stringify({ chapters: items, video_id: activeVideoId || null })
         }
       );
 

@@ -175,7 +175,7 @@ def test_story_view_and_reaction(story_user_1, story_user_2):
     # User 1 consulta lista de visualizadores
     views_res = client.get(f"/api/v1/community/stories/{story_id}/views", headers=headers_1)
     assert views_res.status_code == 200
-    viewers = views_res.json()
+    viewers = views_res.json()["items"]
     assert any(v["user_id"] == story_user_2["id"] for v in viewers)
 
 

@@ -474,6 +474,69 @@ describe('UserManagement Component Tabs', () => {
     expect(screen.getByTestId('create-user-manual-modal')).toBeInTheDocument();
     expect(screen.getByText('Criar Novo Usuário')).toBeInTheDocument();
   });
+
+  it('consumes server-side paginated responses for users and invites and navigates to page 2', async () => {
+    global.fetch = vi.fn().mockImplementation((url) => {
+      if (url.includes('/auth/users') && url.includes('page=2')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            items: [
+              { id: 21, name: 'Usuário Página 2', email: 'u21@test.com', role: 'aluno', is_active: true, created_at: new Date().toISOString() },
+            ],
+            total: 21,
+            page: 2,
+            limit: 20,
+            total_pages: 2,
+          }),
+        });
+      }
+      if (url.includes('/auth/users')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            items: [
+              { id: 1, name: 'Usuário Página 1', email: 'u1@test.com', role: 'aluno', is_active: true, created_at: new Date().toISOString() },
+            ],
+            total: 21,
+            page: 1,
+            limit: 20,
+            total_pages: 2,
+          }),
+        });
+      }
+      if (url.includes('/auth/invites')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            items: [
+              { id: 10, token: 'srv_tok_1', role: 'aluno', is_used: false, is_expired: false, time_remaining: '10h', created_at: new Date().toISOString() },
+            ],
+            total: 1,
+            page: 1,
+            limit: 20,
+            total_pages: 1,
+          }),
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => [] });
+    });
+
+    render(
+      <ToastProvider>
+        <UserManagement currentUser={{ id: 1, role: 'superadmin' }} />
+      </ToastProvider>
+    );
+
+    expect(await screen.findByText('Usuário Página 1')).toBeInTheDocument();
+    expect(screen.getByTestId('tab-users-btn')).toHaveTextContent('Usuários Criados (21)');
+    expect(screen.getByText('Página 1 de 2')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('users-next-page-btn'));
+
+    expect(await screen.findByText('Usuário Página 2')).toBeInTheDocument();
+    expect(screen.getByText('Página 2 de 2')).toBeInTheDocument();
+  });
 });
 
 

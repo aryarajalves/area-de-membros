@@ -51,7 +51,9 @@ def test_list_online_users_admin_only_and_returns_connected_contacts():
 
     assert res_ok.status_code == 200
     data = res_ok.json()
-    names = [u["name"] for u in data]
+    assert data["total"] == 2
+    assert data["summary"]["total_online"] == 2
+    names = [u["name"] for u in data["items"]]
     assert "Admin Presença" in names
     assert "João Online" in names
     assert "Pedro Offline" not in names

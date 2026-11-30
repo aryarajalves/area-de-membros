@@ -42,6 +42,7 @@ export default function UserTableTab({
   usersPage,
   setUsersPage,
   totalUserPages,
+  totalUsersCount,
   pageSize,
 }) {
   const getWhatsAppUrl = (rawPhone) => {
@@ -250,7 +251,14 @@ export default function UserTableTab({
       {/* Rodapé com Paginação de Usuários (20 por página) */}
       <div className="table-pagination-footer" data-testid="users-pagination">
         <span>
-          Mostrando {filteredUsers.length === 0 ? 0 : (usersPage - 1) * pageSize + 1} a {Math.min(usersPage * pageSize, filteredUsers.length)} de {filteredUsers.length} usuários
+          {(() => {
+            const totalCount = typeof totalUsersCount === 'number' ? totalUsersCount : filteredUsers.length;
+            return (
+              <>
+                Mostrando {totalCount === 0 ? 0 : (usersPage - 1) * pageSize + 1} a {Math.min(usersPage * pageSize, totalCount)} de {totalCount} usuários
+              </>
+            );
+          })()}
         </span>
         <div className="pagination-controls">
           <button

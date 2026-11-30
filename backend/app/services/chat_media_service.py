@@ -2,6 +2,7 @@ import os
 import uuid
 from typing import Dict, Any
 from fastapi import UploadFile, HTTPException, status
+from app.core.file_validation import read_upload_with_limit, validate_file_magic_bytes
 from app.services.storage import upload_media_file
 
 BASE_UPLOAD_DIR = os.path.join(
@@ -28,12 +29,8 @@ async def process_chat_media_upload(file: UploadFile) -> Dict[str, Any]:
             detail="Formato de arquivo inválido. Suportados: imagens, vídeos, áudios e documentos."
         )
 
-    content = await file.read()
-    if len(content) > 25 * 1024 * 1024:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="O arquivo excede o limite máximo permitido de 25 MB."
-        )
+    content = await read_upload_with_limit(file, 25 * 1024 * 1024, "25 MB")
+    validate_file_magic_bytes(content, filename)
 
     content_type = file.content_type or ""
     if content_type.startswith("video/") or ext in {".mp4", ".mov", ".mkv"}:

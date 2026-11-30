@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { BookOpen, Lock, Trash2, Edit2, X, Check, Loader2, StickyNote, Plus, Clock, ChevronLeft, ChevronRight } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { BookOpen, Lock, Loader2, StickyNote, Plus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { FileDeleteConfirmModal } from '../common/FeedbackModals';
+import LessonNoteCard from './LessonNoteCard';
 
 const NOTES_PER_PAGE = 20;
 
@@ -32,6 +33,8 @@ export default function LessonNotes({ courseId, lessonId, currentUser, isLightBg
   const [savingEdit, setSavingEdit] = useState(false);
   const [deleteModalState, setDeleteModalState] = useState({ isOpen: false, noteId: null, loading: false });
   const [currentPage, setCurrentPage] = useState(1);
+  const [serverMeta, setServerMeta] = useState({ paginated: null, total: 0, totalPages: 1 });
+  const serverPaginatedRef = useRef(null);
   const { addToast } = useToast();
 
   const textColor = isLightBg ? '#1e293b' : '#f8fafc';
@@ -46,36 +49,63 @@ export default function LessonNotes({ courseId, lessonId, currentUser, isLightBg
   const inputBorder = isLightBg ? '#cbd5e1' : 'rgba(255, 255, 255, 0.12)';
   const badgeBg = isLightBg ? '#f1f5f9' : 'rgba(255, 255, 255, 0.06)';
 
-  // Carrega todas as anotações privadas do aluno nesta aula
-  const fetchNotes = useCallback(async () => {
+  useEffect(() => {
+    serverPaginatedRef.current = null;
+    setServerMeta({ paginated: null, total: 0, totalPages: 1 });
+    setCurrentPage(1);
+  }, [courseId, lessonId]);
+
+  const fetchNotes = useCallback(async (pageToFetch = currentPage) => {
     if (!courseId || !lessonId) return;
     setLoading(true);
     const token = localStorage.getItem('auth_token');
     try {
-      const res = await fetch(`/api/v1/courses/${courseId}/lessons/${lessonId}/notes`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
-      });
+      const res = await fetch(
+        `/api/v1/courses/${courseId}/lessons/${lessonId}/notes?page=${pageToFetch}&limit=${NOTES_PER_PAGE}`,
+        { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+      );
       if (res.ok) {
         const data = await res.json();
-        const loadedNotes = Array.isArray(data) ? data : (data.content ? [data] : []);
-        setNotes(loadedNotes);
-        window.dispatchEvent(new CustomEvent('lesson-notes-count-updated', { detail: { lessonId, count: loadedNotes.length } }));
+        if (data && Array.isArray(data.items)) {
+          serverPaginatedRef.current = true;
+          const totalCount = Number(data.total ?? data.items.length);
+          const serverTotalPages = Math.max(1, Number(data.total_pages ?? 1));
+          setServerMeta({ paginated: true, total: totalCount, totalPages: serverTotalPages });
+          setNotes(data.items);
+          window.dispatchEvent(new CustomEvent('lesson-notes-count-updated', { detail: { lessonId, count: totalCount } }));
+        } else {
+          serverPaginatedRef.current = false;
+          const loadedNotes = Array.isArray(data) ? data : (data?.content ? [data] : []);
+          setServerMeta({
+            paginated: false,
+            total: loadedNotes.length,
+            totalPages: Math.max(1, Math.ceil(loadedNotes.length / NOTES_PER_PAGE))
+          });
+          setNotes(loadedNotes);
+          window.dispatchEvent(new CustomEvent('lesson-notes-count-updated', { detail: { lessonId, count: loadedNotes.length } }));
+        }
       }
     } catch (err) {
       console.error('Erro ao buscar anotações:', err);
     } finally {
       setLoading(false);
     }
-  }, [courseId, lessonId]);
+  }, [courseId, lessonId, currentPage]);
 
   useEffect(() => {
-    fetchNotes();
-  }, [fetchNotes]);
+    if (serverPaginatedRef.current === false) return;
+    fetchNotes(currentPage);
+  }, [fetchNotes, currentPage]);
 
-  // Paginação: 20 anotações por página
-  const totalPages = Math.max(1, Math.ceil(notes.length / NOTES_PER_PAGE));
+  const isServerPaginated = serverMeta.paginated === true;
+  const totalNotesCount = isServerPaginated ? serverMeta.total : notes.length;
+  const totalPages = isServerPaginated
+    ? serverMeta.totalPages
+    : Math.max(1, Math.ceil(notes.length / NOTES_PER_PAGE));
   const startIndex = (currentPage - 1) * NOTES_PER_PAGE;
-  const paginatedNotes = notes.slice(startIndex, startIndex + NOTES_PER_PAGE);
+  const paginatedNotes = isServerPaginated
+    ? notes
+    : notes.slice(startIndex, startIndex + NOTES_PER_PAGE);
 
   useEffect(() => {
     if (currentPage > totalPages) {
@@ -83,7 +113,6 @@ export default function LessonNotes({ courseId, lessonId, currentUser, isLightBg
     }
   }, [currentPage, totalPages]);
 
-  // Criar nova anotação como badge
   const handleCreateNote = async () => {
     const trimmed = newContent.trim();
     if (!trimmed || creating) return;
@@ -102,9 +131,25 @@ export default function LessonNotes({ courseId, lessonId, currentUser, isLightBg
 
       if (res.ok) {
         const createdNote = await res.json();
-        setNotes(prev => [createdNote, ...prev]);
         setNewContent('');
-        setCurrentPage(1); // Exibe o novo badge na primeira página
+        if (serverPaginatedRef.current === true) {
+          const nextTotal = serverMeta.total + 1;
+          const nextTotalPages = Math.max(1, Math.ceil(nextTotal / NOTES_PER_PAGE));
+          setServerMeta({ paginated: true, total: nextTotal, totalPages: nextTotalPages });
+          window.dispatchEvent(new CustomEvent('lesson-notes-count-updated', { detail: { lessonId, count: nextTotal } }));
+          if (currentPage !== 1) {
+            setCurrentPage(1);
+          } else {
+            setNotes((prev) => [createdNote, ...prev].slice(0, NOTES_PER_PAGE));
+          }
+        } else {
+          setNotes((prev) => {
+            const next = [createdNote, ...prev];
+            window.dispatchEvent(new CustomEvent('lesson-notes-count-updated', { detail: { lessonId, count: next.length } }));
+            return next;
+          });
+          setCurrentPage(1);
+        }
         addToast('Anotação salva com sucesso!', 'success');
       } else {
         const err = await res.json().catch(() => ({}));
@@ -139,7 +184,7 @@ export default function LessonNotes({ courseId, lessonId, currentUser, isLightBg
 
       if (res.ok) {
         const updated = await res.json();
-        setNotes(prev => prev.map(n => (n.id === noteId ? updated : n)));
+        setNotes((prev) => prev.map((n) => (n.id === noteId ? updated : n)));
         setEditingId(null);
         setEditingContent('');
         addToast('Anotação atualizada com sucesso!', 'success');
@@ -158,7 +203,7 @@ export default function LessonNotes({ courseId, lessonId, currentUser, isLightBg
     const noteId = deleteModalState.noteId;
     if (!noteId) return;
 
-    setDeleteModalState(prev => ({ ...prev, loading: true }));
+    setDeleteModalState((prev) => ({ ...prev, loading: true }));
     const token = localStorage.getItem('auth_token');
     try {
       const res = await fetch(`/api/v1/courses/${courseId}/lessons/${lessonId}/notes/${noteId}`, {
@@ -167,8 +212,22 @@ export default function LessonNotes({ courseId, lessonId, currentUser, isLightBg
       });
 
       if (res.ok) {
-        setNotes(prev => prev.filter(n => n.id !== noteId));
         setDeleteModalState({ isOpen: false, noteId: null, loading: false });
+        if (serverPaginatedRef.current === true) {
+          const nextTotal = Math.max(0, serverMeta.total - 1);
+          window.dispatchEvent(new CustomEvent('lesson-notes-count-updated', { detail: { lessonId, count: nextTotal } }));
+          if (notes.length <= 1 && currentPage > 1) {
+            setCurrentPage(currentPage - 1);
+          } else {
+            await fetchNotes(currentPage);
+          }
+        } else {
+          setNotes((prev) => {
+            const next = prev.filter((n) => n.id !== noteId);
+            window.dispatchEvent(new CustomEvent('lesson-notes-count-updated', { detail: { lessonId, count: next.length } }));
+            return next;
+          });
+        }
         addToast('Anotação excluída com sucesso!', 'success');
       } else {
         const err = await res.json().catch(() => ({}));
@@ -176,7 +235,7 @@ export default function LessonNotes({ courseId, lessonId, currentUser, isLightBg
       }
     } catch (err) {
       addToast(err.message || 'Erro ao excluir anotação.', 'error');
-      setDeleteModalState(prev => ({ ...prev, loading: false }));
+      setDeleteModalState((prev) => ({ ...prev, loading: false }));
     }
   };
 
@@ -216,7 +275,7 @@ export default function LessonNotes({ courseId, lessonId, currentUser, isLightBg
                 style={{ fontSize: '11px', fontWeight: 600, backgroundColor: isLightBg ? '#e0e7ff' : 'rgba(99, 102, 241, 0.2)', color: isLightBg ? '#4338ca' : '#a5b4fc', padding: '2px 8px', borderRadius: '10px' }}
                 data-testid="notes-count-badge"
               >
-                {notes.length} {notes.length === 1 ? 'anotação' : 'anotações'}
+                {totalNotesCount} {totalNotesCount === 1 ? 'anotação' : 'anotações'}
               </span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', color: '#10b981', marginTop: '2px', fontWeight: 500 }}>
@@ -286,7 +345,7 @@ export default function LessonNotes({ courseId, lessonId, currentUser, isLightBg
             <Loader2 size={24} className="spin-animation" style={{ margin: '0 auto 8px' }} />
             <p style={{ margin: 0, fontSize: '13px' }}>Carregando suas anotações...</p>
           </div>
-        ) : notes.length === 0 ? (
+        ) : totalNotesCount === 0 ? (
           <div
             style={{ padding: '24px 16px', textAlign: 'center', backgroundColor: boxBg, border: isLightBg ? '1px dashed #cbd5e1' : '1px dashed rgba(255, 255, 255, 0.12)', borderRadius: '8px', color: subTextColor }}
             data-testid="notes-empty-state"
@@ -300,106 +359,29 @@ export default function LessonNotes({ courseId, lessonId, currentUser, isLightBg
             </p>
           </div>
         ) : (
-          paginatedNotes.map((note) => {
-            const isEditing = editingId === note.id;
-
-            return (
-              <div
-                key={note.id}
-                style={{ backgroundColor: cardBg, border: cardBorder, borderRadius: '10px', padding: '14px 16px', backdropFilter: isLightBg ? 'none' : 'blur(8px)' }}
-                data-testid={`lesson-note-badge-${note.id}`}
-              >
-                {/* Cabeçalho do Badge */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', backgroundColor: badgeBg, color: subTextColor, fontSize: '11px', fontWeight: 600, padding: '3px 8px', borderRadius: '6px' }}
-                      data-testid={`note-time-badge-${note.id}`}
-                    >
-                      <Clock size={11} style={{ color: '#38bdf8' }} />
-                      <span>{formatToBrasilia(note.created_at || note.updated_at)}</span>
-                    </span>
-                    {note.updated_at && note.updated_at !== note.created_at && (
-                      <span style={{ fontSize: '10.5px', color: subTextColor, fontStyle: 'italic' }}>
-                        (editado)
-                      </span>
-                    )}
-                  </div>
-
-                  {!isEditing && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <button
-                        type="button"
-                        onClick={() => handleStartEdit(note)}
-                        title="Editar Anotação"
-                        style={{ background: 'none', border: 'none', color: subTextColor, cursor: 'pointer', padding: '4px 6px', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11.5px' }}
-                        data-testid={`edit-note-btn-${note.id}`}
-                      >
-                        <Edit2 size={13} />
-                        <span>Editar</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleOpenDeleteModal(note.id)}
-                        title="Excluir Anotação"
-                        style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', padding: '4px 6px', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11.5px' }}
-                        data-testid={`delete-note-btn-${note.id}`}
-                      >
-                        <Trash2 size={13} />
-                        <span>Excluir</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {/* Conteúdo */}
-                {isEditing ? (
-                  <div style={{ marginTop: '8px' }}>
-                    <textarea
-                      rows={3}
-                      value={editingContent}
-                      onChange={(e) => setEditingContent(e.target.value)}
-                      onKeyDown={(e) => handleEditKeyDown(e, note.id)}
-                      style={{ width: '100%', padding: '10px 12px', fontSize: '13px', color: textColor, lineHeight: '1.5', backgroundColor: inputBg, border: '1px solid #3b82f6', borderRadius: '6px', resize: 'vertical', boxSizing: 'border-box', outline: 'none', fontFamily: 'inherit' }}
-                      data-testid={`edit-note-textarea-${note.id}`}
-                    />
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '8px' }}>
-                      <button
-                        type="button"
-                        onClick={handleCancelEdit}
-                        disabled={savingEdit}
-                        className="secondary-btn"
-                        style={{ fontSize: '12px', padding: '5px 12px' }}
-                        data-testid={`cancel-edit-btn-${note.id}`}
-                      >
-                        <X size={12} style={{ marginRight: '4px' }} />
-                        Cancelar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSaveEdit(note.id)}
-                        disabled={savingEdit || !editingContent.trim()}
-                        className="primary-btn"
-                        style={{ fontSize: '12px', padding: '5px 12px' }}
-                        data-testid={`save-edit-btn-${note.id}`}
-                      >
-                        {savingEdit ? <Loader2 size={12} className="spin-animation" style={{ marginRight: '4px' }} /> : <Check size={12} style={{ marginRight: '4px' }} />}
-                        Salvar
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div
-                    style={{ fontSize: '13.5px', color: textColor, lineHeight: '1.6', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
-                    data-testid={`note-content-${note.id}`}
-                  >
-                    {note.content}
-                  </div>
-                )}
-              </div>
-            );
-          })
+          paginatedNotes.map((note) => (
+            <LessonNoteCard
+              key={note.id}
+              note={note}
+              isEditing={editingId === note.id}
+              editingContent={editingContent}
+              savingEdit={savingEdit}
+              onStartEdit={handleStartEdit}
+              onCancelEdit={handleCancelEdit}
+              onSaveEdit={handleSaveEdit}
+              onEditingContentChange={setEditingContent}
+              onEditKeyDown={handleEditKeyDown}
+              onOpenDeleteModal={handleOpenDeleteModal}
+              formatToBrasilia={formatToBrasilia}
+              isLightBg={isLightBg}
+              textColor={textColor}
+              subTextColor={subTextColor}
+              cardBg={cardBg}
+              cardBorder={cardBorder}
+              inputBg={inputBg}
+              badgeBg={badgeBg}
+            />
+          ))
         )}
       </div>
 
@@ -421,7 +403,7 @@ export default function LessonNotes({ courseId, lessonId, currentUser, isLightBg
           data-testid="notes-pagination"
         >
           <span style={{ fontSize: '12.5px', color: subTextColor }}>
-            Exibindo {startIndex + 1}–{Math.min(startIndex + NOTES_PER_PAGE, notes.length)} de {notes.length} anotações
+            Exibindo {startIndex + 1}–{Math.min(startIndex + NOTES_PER_PAGE, totalNotesCount)} de {totalNotesCount} anotações
           </span>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

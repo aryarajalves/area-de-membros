@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.logger import logger
 from app.core.security import get_password_hash
-from app.core.file_validation import validate_file_magic_bytes
+from app.core.file_validation import read_upload_with_limit, validate_file_magic_bytes
+from app.core.path_security import SAFE_FILE_HEADERS, safe_resolve_file
 from app.services.auth_security_service import invalidate_user_sessions
 from app.models.user import User
 from app.schemas.user import UserResponse, UserProfileUpdate, UserPlaybackRateUpdate
@@ -115,13 +116,8 @@ async def upload_avatar(
             detail="Formato de imagem inválido. Use apenas JPG, PNG ou WEBP."
         )
 
-    content = await file.read()
+    content = await read_upload_with_limit(file, 5 * 1024 * 1024, "5 MB")
     validate_file_magic_bytes(content, filename)
-    if len(content) > 5 * 1024 * 1024:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="A foto excede o limite máximo permitido de 5 MB."
-        )
 
     unique_name = f"avatar_{uuid.uuid4().hex[:12]}{ext}"
     content_type_map = {
@@ -170,11 +166,8 @@ def get_avatar_file(filename: str):
         "uploads",
         "avatars"
     )
-    safe_filename = os.path.basename(filename)
-    file_path = os.path.join(base_upload_dir, safe_filename)
-    if not os.path.exists(file_path):
-        raise HTTPException(status_code=404, detail="Avatar não encontrado")
-    return FileResponse(file_path)
+    file_path = safe_resolve_file(base_upload_dir, filename, not_found_detail="Avatar não encontrado")
+    return FileResponse(str(file_path), headers=SAFE_FILE_HEADERS)
 
 
 @router.patch(

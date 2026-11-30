@@ -1,8 +1,14 @@
 import React, { useState } from 'react';
-import { ChevronLeft, ChevronRight, Maximize2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Maximize2, Loader2 } from 'lucide-react';
+import { useCarouselImagePreload } from './useCarouselImagePreload';
 
 export default function FeedMediaCarousel({ mediaUrls = [], onOpenLightbox }) {
   const [currentIndex, setCurrentIndex] = useState(0);
+  const { isCurrentLoading, markUrlLoaded, markUrlError } = useCarouselImagePreload(
+    mediaUrls,
+    currentIndex,
+    true
+  );
 
   if (!mediaUrls || mediaUrls.length === 0) return null;
 
@@ -36,8 +42,29 @@ export default function FeedMediaCarousel({ mediaUrls = [], onOpenLightbox }) {
           src={currentUrl}
           alt={`Slide ${currentIndex + 1}`}
           className="feed-carousel-image"
-          loading="lazy"
+          decoding="async"
+          onLoad={() => markUrlLoaded(currentUrl)}
+          onError={() => markUrlError(currentUrl)}
         />
+
+        {isCurrentLoading && (
+          <div
+            data-testid="feed-carousel-loading"
+            style={{
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: 'rgba(10, 15, 29, 0.38)',
+              backdropFilter: 'blur(2px)',
+              pointerEvents: 'none',
+              zIndex: 2,
+            }}
+          >
+            <Loader2 size={26} className="animate-spin" color="#38bdf8" />
+          </div>
+        )}
 
         {/* Badge contador de slides */}
         <div className="feed-carousel-counter" data-testid="feed-carousel-counter">

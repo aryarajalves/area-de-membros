@@ -54,4 +54,24 @@ describe('IntroductionMediaEmbed Component', () => {
     fireEvent.click(screen.getByLabelText('Fechar zoom'));
     expect(screen.queryByTestId('intro-lightbox-backdrop')).not.toBeInTheDocument();
   });
+
+  it('bloqueia iframe e imagem com protocolo inseguro (javascript: / host não autorizado)', () => {
+    const { container } = render(
+      <IntroductionMediaEmbed
+        mediaType="youtube"
+        videoEmbedUrl="javascript:alert(1)"
+        title="Malicioso"
+      />
+    );
+    expect(container.firstChild).toBeNull();
+
+    const { container: c2 } = render(
+      <IntroductionMediaEmbed
+        mediaType="image"
+        mediaUrl="javascript:alert(1)"
+        title="Img Maliciosa"
+      />
+    );
+    expect(c2.firstChild).toBeNull();
+  });
 });

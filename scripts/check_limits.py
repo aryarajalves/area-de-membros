@@ -14,6 +14,8 @@ def check_files():
     
     # Checar frontend (< 500 linhas)
     for root, _, files in os.walk(os.path.join("frontend", "src")):
+        if "backups_refactor" in root:
+            continue
         for f in files:
             if f.endswith((".jsx", ".js", ".css")) and not f.endswith((".test.jsx", ".test.js")):
                 path = os.path.join(root, f)

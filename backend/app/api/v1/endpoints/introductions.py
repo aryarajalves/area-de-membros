@@ -7,6 +7,7 @@ from sqlalchemy import desc, or_
 
 from app.core.database import get_db
 from app.core.logger import logger
+from app.core.path_security import SAFE_FILE_HEADERS, safe_resolve_file
 from app.models.user import User
 from app.models.introduction import IntroductionPost, IntroductionComment, IntroductionLike
 from app.schemas.introduction import (
@@ -164,7 +165,8 @@ def list_introductions(
             )
             .order_by(
                 desc(IntroductionPost.is_pinned),
-                desc(IntroductionPost.created_at)
+                desc(IntroductionPost.created_at),
+                desc(IntroductionPost.id)
             )
             .offset(skip)
             .limit(limit)
@@ -195,10 +197,8 @@ def get_introduction_media(filename: str):
     """
     Serve arquivo de mídia de apresentação salvo localmente em uploads/introductions.
     """
-    file_path = os.path.join(INTRO_MEDIA_DIR, filename)
-    if not os.path.exists(file_path):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Arquivo não encontrado.")
-    return FileResponse(file_path)
+    file_path = safe_resolve_file(INTRO_MEDIA_DIR, filename)
+    return FileResponse(str(file_path), headers=SAFE_FILE_HEADERS)
 
 
 @router.post("", response_model=IntroductionPostOut, status_code=status.HTTP_201_CREATED)

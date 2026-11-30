@@ -138,4 +138,35 @@ describe('TutorExportChatModal Component', () => {
     expect(mockPrintWindow.document.close).toHaveBeenCalled();
     expect(handleClose).toHaveBeenCalled();
   });
+
+  it('escapa HTML malicioso na exportação PDF e zera opener', () => {
+    const mockPrintWindow = {
+      opener: window,
+      document: { open: vi.fn(), write: vi.fn(), close: vi.fn() },
+    };
+    window.open = vi.fn().mockReturnValue(mockPrintWindow);
+
+    const xssMessages = [
+      { id: 1, role: 'user', content: '<img src=x onerror=alert(1)>', created_at: '2026-11-06T10:00:00Z' },
+    ];
+
+    renderWithToast(
+      <TutorExportChatModal
+        isOpen={true}
+        onClose={vi.fn()}
+        messages={xssMessages}
+        tutorName="<script>evil()</script>"
+        lessonTitle="<svg onload=alert(1)>"
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('btn-export-pdf'));
+
+    expect(mockPrintWindow.opener).toBeNull();
+    const writtenHtml = mockPrintWindow.document.write.mock.calls[0][0];
+    expect(writtenHtml).not.toContain('<img src=x onerror=alert(1)>');
+    expect(writtenHtml).not.toContain('<script>evil()</script>');
+    expect(writtenHtml).not.toContain('<svg onload=alert(1)>');
+    expect(writtenHtml).toContain('&lt;img src=x onerror=alert(1)&gt;');
+  });
 });

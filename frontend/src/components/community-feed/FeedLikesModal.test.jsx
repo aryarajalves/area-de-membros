@@ -40,4 +40,37 @@ describe('FeedLikesModal', () => {
       expect(screen.getByText('Nenhuma curtida nesta publicação ainda.')).toBeInTheDocument();
     });
   });
+
+  it('consome paginação real do servidor e navega para página 2', async () => {
+    vi.mocked(communityApi.fetchFeedPostLikes)
+      .mockResolvedValueOnce({
+        items: [{ user_id: 1, name: 'Curtiu Pag 1', avatar_url: null, role: 'aluno', created_at: '2026-11-10T12:00:00Z' }],
+        total: 25,
+        page: 1,
+        limit: 20,
+        total_pages: 2,
+      })
+      .mockResolvedValueOnce({
+        items: [{ user_id: 21, name: 'Curtiu Pag 2', avatar_url: null, role: 'aluno', created_at: '2026-11-10T11:00:00Z' }],
+        total: 25,
+        page: 2,
+        limit: 20,
+        total_pages: 2,
+      });
+
+    render(<FeedLikesModal isOpen={true} postId={105} onClose={() => {}} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Curtiu Pag 1')).toBeInTheDocument();
+      expect(screen.getByText('25')).toBeInTheDocument();
+      expect(screen.getByTestId('feed-likes-pagination')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('feed-likes-next-btn'));
+
+    await waitFor(() => {
+      expect(communityApi.fetchFeedPostLikes).toHaveBeenCalledWith(105, 2);
+      expect(screen.getByText('Curtiu Pag 2')).toBeInTheDocument();
+    });
+  });
 });

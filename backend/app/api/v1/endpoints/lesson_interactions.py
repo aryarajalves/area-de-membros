@@ -1,6 +1,6 @@
 import json
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, Query, status, BackgroundTasks
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from datetime import datetime, timezone
@@ -16,11 +16,13 @@ from app.schemas.course import (
     LessonProgressUpdate, LessonProgressResponse, CourseProgressResponse,
     LessonRatingUpdate, LessonRatingResponse,
     LessonReportCreate, LessonReportUpdate, LessonReportResponse, LessonReportsCountResponse,
-    LessonNoteCreate, LessonNoteUpdate, LessonNoteResponse
+    PaginatedLessonReportsResponse,
+    LessonNoteCreate, LessonNoteUpdate, LessonNoteResponse, PaginatedLessonNotesResponse
 )
 from app.api.v1.endpoints.users import get_current_user, require_admin_or_superadmin
 from app.core.logger import logger
 from app.services.webhook_service import check_and_dispatch_progress_events
+from app.services.lesson_reports_service import list_paginated_lesson_reports
 
 router = APIRouter(prefix="/courses", tags=["Interações e Progresso"])
 
@@ -516,43 +518,28 @@ def get_reports_summary(
 
 @router.get(
     "/reports",
-    response_model=List[LessonReportResponse],
+    response_model=PaginatedLessonReportsResponse,
     summary="Listar Problemas Reportados",
-    description="Lista todos os relatórios de problemas técnicos ou de conteúdo enviados pelos alunos nas aulas."
+    description="Lista os relatórios de problemas técnicos ou de conteúdo enviados pelos alunos nas aulas com filtros e paginação no banco."
 )
 def list_reported_issues(
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
+    status: Optional[str] = Query(None),
+    issue_type: Optional[str] = Query(None),
+    search: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Lista todos os problemas reportados nas aulas com dados completos de curso, aula e aluno."""
-    reports = db.query(LessonReport).order_by(LessonReport.created_at.desc()).all()
-    results = []
-    for rep in reports:
-        user_name = rep.user.name if rep.user else None
-        user_email = rep.user.email if rep.user else None
-        user_role = rep.user.role if rep.user else None
-        lesson_title = rep.lesson.title if rep.lesson else None
-        course_id = rep.lesson.module.course_id if (rep.lesson and rep.lesson.module) else None
-        course_title = rep.lesson.module.course.title if (rep.lesson and rep.lesson.module and rep.lesson.module.course) else None
-        module_id = rep.lesson.module_id if rep.lesson else None
-
-        results.append(LessonReportResponse(
-            id=rep.id,
-            lesson_id=rep.lesson_id,
-            user_id=rep.user_id,
-            issue_type=rep.issue_type,
-            description=rep.description,
-            status=rep.status,
-            created_at=rep.created_at,
-            user_name=user_name,
-            user_email=user_email,
-            user_role=user_role,
-            lesson_title=lesson_title,
-            course_id=course_id,
-            course_title=course_title,
-            module_id=module_id
-        ))
-    return results
+    """Lista os problemas reportados nas aulas paginados no banco com filtros e contadores globais."""
+    return list_paginated_lesson_reports(
+        db=db,
+        page=page,
+        limit=limit,
+        status_filter=status,
+        issue_type=issue_type,
+        search=search,
+    )
 
 
 @router.patch(
@@ -684,29 +671,45 @@ def delete_reported_issue(
 
 @router.get(
     "/{course_id}/lessons/{lesson_id}/notes",
-    response_model=List[LessonNoteResponse],
+    response_model=PaginatedLessonNotesResponse,
     summary="Listar Anotações Pessoais da Aula",
-    description="Retorna todas as notas e apontamentos privados criados pelo aluno logado na respectiva aula."
+    description="Retorna as notas e apontamentos privados criados pelo aluno logado na respectiva aula com paginação no banco."
 )
 def list_lesson_notes(
     course_id: int,
     lesson_id: int,
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Lista todas as anotações privadas do usuário para a aula especificada."""
+    """Lista as anotações privadas paginadas do usuário para a aula especificada."""
     verify_course_access(db, current_user, course_id)
 
     lesson = db.query(Lesson).filter(Lesson.id == lesson_id).first()
     if not lesson:
         raise HTTPException(status_code=404, detail="Aula não encontrada.")
 
-    notes = db.query(LessonNote).filter(
+    base_query = db.query(LessonNote).filter(
         LessonNote.lesson_id == lesson_id,
         LessonNote.user_id == current_user.id
-    ).order_by(LessonNote.created_at.desc()).all()
+    )
+    total = base_query.count()
+    total_pages = max(1, (total + limit - 1) // limit)
+    notes = (
+        base_query.order_by(LessonNote.created_at.desc(), LessonNote.id.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
+        .all()
+    )
 
-    return notes
+    return PaginatedLessonNotesResponse(
+        items=notes,
+        total=total,
+        page=page,
+        limit=limit,
+        total_pages=total_pages,
+    )
 
 
 @router.post(

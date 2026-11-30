@@ -3,12 +3,15 @@ Endpoints de API para Gerenciamento de Backups (S3 / Backblaze B2).
 Exclusivo para Super Administradores.
 """
 import re
+from math import ceil
 from datetime import datetime, timezone
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, status, Response
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.file_validation import read_upload_with_limit
 from app.models.user import User
 from app.models.backup import BackupHistory, BackupSchedule
 from app.api.v1.endpoints.users import require_superadmin
@@ -19,6 +22,7 @@ from app.schemas.backup import (
     BackupScheduleResponse,
     BackupHistoryResponse,
     BackupDashboardStats,
+    PaginatedBackupsResponse,
 )
 from app.schemas.user import BulkDeleteRequest
 from app.services.storage import check_b2_connection, download_backup_file, delete_backup_file, rename_backup_file
@@ -64,10 +68,16 @@ def get_dashboard_stats(
     b2_info = check_b2_connection()
 
     last_backup = db.query(BackupHistory).filter(BackupHistory.status == "success").order_by(BackupHistory.id.desc()).first()
-    backups = db.query(BackupHistory).filter(BackupHistory.status == "success").all()
-
-    total_bytes = sum(b.file_size_bytes for b in backups)
-    current_count = len(backups)
+    agg_row = (
+        db.query(
+            func.count(BackupHistory.id),
+            func.coalesce(func.sum(BackupHistory.file_size_bytes), 0),
+        )
+        .filter(BackupHistory.status == "success")
+        .first()
+    )
+    current_count = int(agg_row[0] or 0) if agg_row else 0
+    total_bytes = int(agg_row[1] or 0) if agg_row else 0
 
     frequency_label = get_frequency_label(schedule.frequency) if schedule else "A cada 6 hora(s)"
     retention_max = schedule.retention_max if schedule else 30
@@ -100,19 +110,43 @@ def get_dashboard_stats(
         b2_bucket=b2_info["bucket"],
     )
 
-@router.get("/list", response_model=List[BackupHistoryResponse])
+@router.get("/list", response_model=PaginatedBackupsResponse)
 def list_backups(
+    page: int = Query(1, ge=1, description="Página atual"),
+    limit: int = Query(20, ge=1, le=100, description="Itens por página (máx 100)"),
+    backup_type: Optional[str] = Query(None, description="Filtrar por tipo ('all', 'automatic', 'manual', 'imported')"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_superadmin)
 ):
-    backups = db.query(BackupHistory).order_by(BackupHistory.id.desc()).all()
-    results = []
+    query = db.query(BackupHistory)
+    if backup_type and backup_type != "all":
+        query = query.filter(BackupHistory.backup_type == backup_type)
+
+    total = query.count()
+    total_pages = max(1, ceil(total / limit))
+    safe_page = max(1, min(page, total_pages))
+
+    backups = (
+        query
+        .order_by(BackupHistory.created_at.desc(), BackupHistory.id.desc())
+        .offset((safe_page - 1) * limit)
+        .limit(limit)
+        .all()
+    )
+    items = []
     for b in backups:
         dto = BackupHistoryResponse.model_validate(b)
         dto.file_size_formatted = format_file_size(b.file_size_bytes)
         dto.created_at = to_utc_aware(dto.created_at)
-        results.append(dto)
-    return results
+        items.append(dto)
+
+    return PaginatedBackupsResponse(
+        items=items,
+        total=total,
+        page=safe_page,
+        limit=limit,
+        total_pages=total_pages,
+    )
 
 @router.post("/manual", response_model=BackupHistoryResponse, status_code=status.HTTP_201_CREATED)
 def trigger_manual_backup(
@@ -146,9 +180,7 @@ async def import_external_backup(
             detail="Formato inválido. Apenas arquivos .dump, .dump.gz e .sql são aceitos."
         )
 
-    content = await file.read()
-    if len(content) == 0:
-        raise HTTPException(status_code=400, detail="O arquivo enviado está vazio.")
+    content = await read_upload_with_limit(file, 500 * 1024 * 1024, "500 MB", chunk_size=1024 * 1024)
 
     try:
         history = create_backup_record(

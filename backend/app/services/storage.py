@@ -6,10 +6,15 @@ import os
 import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
+from typing import Optional
+
 from app.core.config import settings
 from app.core.logger import logger
 
-def get_s3_client():
+VIDEO_PROXY_MAX_RANGE_CHUNK_BYTES = 4 * 1024 * 1024  # 4 MB por resposta parcial 206
+
+
+def get_s3_client(read_timeout: int = 10):
     """Retorna o cliente S3 configurado para o Backblaze B2."""
     endpoint = settings.EFFECTIVE_B2_ENDPOINT_URL
     if not endpoint or not settings.B2_KEY_ID or not settings.B2_APPLICATION_KEY:
@@ -28,7 +33,7 @@ def get_s3_client():
                 signature_version="s3v4",
                 s3={"addressing_style": "virtual"},
                 connect_timeout=5,
-                read_timeout=10,
+                read_timeout=read_timeout,
                 retries={"max_attempts": 2}
             ),
         )
@@ -284,19 +289,78 @@ def head_media_object(media_url: str):
         return None
 
 
-def fetch_media_object(media_url: str, range_header: str = None):
+def normalize_streaming_range_header(
+    range_header: Optional[str],
+    max_chunk_bytes: Optional[int] = None,
+) -> Optional[str]:
+    """
+    Normaliza o cabeçalho HTTP Range e limita requisições abertas (ex.: bytes=0-)
+    ou muito grandes a blocos de até `max_chunk_bytes` para evitar conexões longas e timeouts.
+    """
+    if not range_header or not isinstance(range_header, str):
+        return None
+    clean = range_header.strip()
+    if not clean.lower().startswith("bytes="):
+        return None
+
+    spec = clean[6:].split(",", 1)[0].strip()
+    if not spec or "-" not in spec:
+        return None
+
+    if not max_chunk_bytes or max_chunk_bytes <= 0:
+        return f"bytes={spec}"
+
+    start_str, end_str = spec.split("-", 1)
+    start_str = start_str.strip()
+    end_str = end_str.strip()
+
+    # Range de sufixo (ex.: bytes=-1024)
+    if not start_str:
+        if end_str.isdigit():
+            return f"bytes=-{end_str}"
+        return None
+
+    if not start_str.isdigit():
+        return None
+    start = int(start_str)
+
+    # Range aberto (ex.: bytes=0-) -> fatia em até max_chunk_bytes
+    if not end_str:
+        end = start + max_chunk_bytes - 1
+        return f"bytes={start}-{end}"
+
+    if not end_str.isdigit():
+        return None
+    end = int(end_str)
+    if end < start:
+        return None
+
+    if (end - start + 1) > max_chunk_bytes:
+        end = start + max_chunk_bytes - 1
+    return f"bytes={start}-{end}"
+
+
+def fetch_media_object(
+    media_url: str,
+    range_header: str = None,
+    max_chunk_bytes: Optional[int] = None,
+):
     """Baixa o stream de uma mídia armazenada no Backblaze B2 (com suporte a Byte-Range) para entrega via proxy."""
     s3_key = _resolve_b2_s3_key(media_url)
     if not s3_key:
         return None
-    s3 = get_s3_client()
+    s3 = get_s3_client(read_timeout=60)
     if not s3 or not settings.B2_BUCKET_NAME:
         return None
 
     try:
         get_kwargs = {"Bucket": settings.B2_BUCKET_NAME, "Key": s3_key}
-        if range_header and isinstance(range_header, str) and range_header.strip().lower().startswith("bytes="):
-            get_kwargs["Range"] = range_header.strip()
+        effective_range = normalize_streaming_range_header(
+            range_header,
+            max_chunk_bytes=max_chunk_bytes,
+        )
+        if effective_range:
+            get_kwargs["Range"] = effective_range
 
         obj = s3.get_object(**get_kwargs)
         content_range = obj.get("ContentRange")
@@ -306,7 +370,7 @@ def fetch_media_object(media_url: str, range_header: str = None):
             "content_length": obj.get("ContentLength"),
             "content_range": content_range,
             "accept_ranges": obj.get("AcceptRanges") or "bytes",
-            "status_code": 206 if (range_header and content_range) else 200,
+            "status_code": 206 if (effective_range and content_range) else 200,
         }
     except Exception as e:
         logger.error(f"Erro ao buscar mídia {media_url} no Backblaze B2: {e}")

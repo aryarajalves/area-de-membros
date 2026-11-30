@@ -15,7 +15,7 @@ export function isExternalVideoUrl(rawSrc) {
 export function buildVideoProxyUrl(rawSrc) {
   if (!rawSrc || typeof rawSrc !== 'string') return rawSrc;
   const trimmed = rawSrc.trim();
-  if (!trimmed || trimmed.startsWith('/api/v1/courses/video-proxy') || trimmed.startsWith('/cdn-videos/')) {
+  if (!trimmed || trimmed.startsWith('/api/v1/courses/video-proxy')) {
     return trimmed;
   }
   return `/api/v1/courses/video-proxy?video_url=${encodeURIComponent(trimmed)}`;
@@ -188,7 +188,8 @@ export function useVideoRetry({
         currentTime,
         retryAttempt: attempt,
       });
-      if (retryCountRef.current < MAX_AUTO_RETRIES && videoRef.current) {
+      const isActivelyDownloading = videoRef.current?.networkState === 2;
+      if (!isActivelyDownloading && retryCountRef.current < MAX_AUTO_RETRIES && videoRef.current) {
         retryCountRef.current += 1;
         snapshotResumeState(true);
         videoRef.current.load();

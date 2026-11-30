@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, Loader2, UserCheck, UserPlus, Users } from 'lucide-react';
+import { X, Loader2, UserCheck, UserPlus, Users, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { fetchUserFollowers, fetchUserFollowing, toggleFollowUser } from './communityFeedApi';
 import './community-feed-follow.css';
@@ -15,25 +15,36 @@ export default function FeedFollowListModal({
   const { addToast } = useToast();
   const [activeTab, setActiveTab] = useState(initialTab);
   const [users, setUsers] = useState([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [actionLoadingId, setActionLoadingId] = useState(null);
 
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
+      setPage(1);
     }
-  }, [isOpen, initialTab]);
+  }, [isOpen, initialTab, targetUserId]);
 
-  const loadList = async (tab, userId) => {
+  const loadList = async (tab, userId, targetPage = 1) => {
     if (!userId) return;
     setIsLoading(true);
     try {
-      if (tab === 'followers') {
-        const data = await fetchUserFollowers(userId);
-        setUsers(data);
+      const data = tab === 'followers'
+        ? (targetPage === 1 ? await fetchUserFollowers(userId) : await fetchUserFollowers(userId, targetPage))
+        : (targetPage === 1 ? await fetchUserFollowing(userId) : await fetchUserFollowing(userId, targetPage));
+
+      if (data && Array.isArray(data.items)) {
+        setUsers(data.items);
+        setTotalCount(Number(data.total ?? data.items.length));
+        setTotalPages(Math.max(1, Number(data.total_pages ?? 1)));
       } else {
-        const data = await fetchUserFollowing(userId);
-        setUsers(data);
+        const list = Array.isArray(data) ? data : [];
+        setUsers(list);
+        setTotalCount(list.length);
+        setTotalPages(1);
       }
     } catch (err) {
       addToast(err.message || 'Erro ao carregar lista.', 'error');
@@ -44,9 +55,9 @@ export default function FeedFollowListModal({
 
   useEffect(() => {
     if (isOpen && targetUserId) {
-      loadList(activeTab, targetUserId);
+      loadList(activeTab, targetUserId, page);
     }
-  }, [isOpen, targetUserId, activeTab]);
+  }, [isOpen, targetUserId, activeTab, page]);
 
   if (!isOpen) return null;
 
@@ -87,7 +98,7 @@ export default function FeedFollowListModal({
             <button
               type="button"
               className={`feed-follow-tab-btn ${activeTab === 'followers' ? 'active' : ''}`}
-              onClick={() => setActiveTab('followers')}
+              onClick={() => { setActiveTab('followers'); setPage(1); }}
               data-testid="feed-follow-tab-followers"
             >
               Seguidores
@@ -95,7 +106,7 @@ export default function FeedFollowListModal({
             <button
               type="button"
               className={`feed-follow-tab-btn ${activeTab === 'following' ? 'active' : ''}`}
-              onClick={() => setActiveTab('following')}
+              onClick={() => { setActiveTab('following'); setPage(1); }}
               data-testid="feed-follow-tab-following"
             >
               Seguindo
@@ -199,6 +210,66 @@ export default function FeedFollowListModal({
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {totalPages > 1 && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingTop: '12px',
+                marginTop: '12px',
+                borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                fontSize: '0.78rem',
+                color: '#94a3b8',
+              }}
+              data-testid="feed-follow-pagination"
+            >
+              <span>Página {page} de {totalPages} ({totalCount})</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <button
+                  type="button"
+                  disabled={page <= 1 || isLoading}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  data-testid="feed-follow-prev-btn"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '4px 10px',
+                    borderRadius: '6px',
+                    border: '1px solid rgba(255, 255, 255, 0.14)',
+                    background: 'transparent',
+                    color: '#e2e8f0',
+                    cursor: page <= 1 ? 'not-allowed' : 'pointer',
+                    opacity: page <= 1 ? 0.45 : 1,
+                  }}
+                >
+                  <ChevronLeft size={14} /> Anterior
+                </button>
+                <button
+                  type="button"
+                  disabled={page >= totalPages || isLoading}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  data-testid="feed-follow-next-btn"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '4px 10px',
+                    borderRadius: '6px',
+                    border: '1px solid rgba(255, 255, 255, 0.14)',
+                    background: 'transparent',
+                    color: '#e2e8f0',
+                    cursor: page >= totalPages ? 'not-allowed' : 'pointer',
+                    opacity: page >= totalPages ? 0.45 : 1,
+                  }}
+                >
+                  Próxima <ChevronRight size={14} />
+                </button>
+              </div>
             </div>
           )}
         </div>

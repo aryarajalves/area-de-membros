@@ -1,5 +1,6 @@
 import React from 'react';
 import ChatInternalLinkBadge from './ChatInternalLinkBadge';
+import { getSafeHttpUrl } from '../../utils/urlSecurity';
 
 /**
  * Converte URLs internas (internal://...) para rotas web correspondentes.
@@ -107,6 +108,8 @@ export function handleInternalNavigation(url) {
     }
 
     const webUrl = getInternalLinkWebUrl(url);
+    const isSafeTarget = webUrl.startsWith('/') || Boolean(getSafeHttpUrl(webUrl));
+    if (!isSafeTarget) return;
     try {
       window.open(webUrl, '_blank', 'noopener,noreferrer');
     } catch {
@@ -223,8 +226,11 @@ export function validateMentionsForSend(text, user) {
  * abram com https:// em vez de tentar rota relativa interna.
  */
 export function resolveButtonUrl(url, actionType = 'url') {
-  if (!url) return '#';
+  if (!url || typeof url !== 'string') return '#';
   const trimmed = url.trim();
+  if (!trimmed || /^(javascript|data|vbscript|file):/i.test(trimmed)) {
+    return '#';
+  }
   if (actionType === 'url') {
     if (
       trimmed.startsWith('http://') ||

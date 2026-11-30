@@ -9,6 +9,7 @@ import {
   deleteStory,
   fetchStoryViews,
 } from './communityStoriesApi';
+import StoryViewersPanel from './StoryViewersPanel';
 import './community-feed-story-viewer.css';
 
 const REACTIONS = [
@@ -36,6 +37,9 @@ export default function StoryViewerModal({
   const [replyText, setReplyText] = useState('');
   const [isSendingReply, setIsSendingReply] = useState(false);
   const [viewers, setViewers] = useState([]);
+  const [viewersPage, setViewersPage] = useState(1);
+  const [viewersTotal, setViewersTotal] = useState(0);
+  const [viewersTotalPages, setViewersTotalPages] = useState(1);
   const [isViewersOpen, setIsViewersOpen] = useState(false);
   const [isLoadingViewers, setIsLoadingViewers] = useState(false);
 
@@ -165,19 +169,35 @@ export default function StoryViewerModal({
     }
   };
 
+  const loadStoryViewers = async (storyId, targetPage = 1) => {
+    setIsLoadingViewers(true);
+    try {
+      const data = targetPage === 1 ? await fetchStoryViews(storyId) : await fetchStoryViews(storyId, targetPage);
+      if (data && Array.isArray(data.items)) {
+        setViewers(data.items);
+        setViewersTotal(Number(data.total ?? data.items.length));
+        setViewersTotalPages(Math.max(1, Number(data.total_pages ?? 1)));
+      } else {
+        const list = Array.isArray(data) ? data : [];
+        setViewers(list);
+        setViewersTotal(list.length);
+        setViewersTotalPages(1);
+      }
+      setViewersPage(targetPage);
+    } catch {
+      setViewers([]);
+      setViewersTotal(0);
+      setViewersTotalPages(1);
+    } finally {
+      setIsLoadingViewers(false);
+    }
+  };
+
   const handleOpenViewers = async () => {
     if (!currentStory) return;
     setIsPaused(true);
     setIsViewersOpen(true);
-    setIsLoadingViewers(true);
-    try {
-      const data = await fetchStoryViews(currentStory.id);
-      setViewers(data || []);
-    } catch {
-      setViewers([]);
-    } finally {
-      setIsLoadingViewers(false);
-    }
+    await loadStoryViewers(currentStory.id, 1);
   };
 
   const isOwnerOrAdmin =
@@ -385,55 +405,19 @@ export default function StoryViewerModal({
             </div>
 
             {/* Painel de Visualizadores */}
-            {isViewersOpen && (
-              <div className="story-viewers-panel" data-testid="story-viewers-panel">
-                <div className="story-viewers-header">
-                  <span className="story-viewers-title">Visualizadores ({viewers.length})</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsViewersOpen(false);
-                      setIsPaused(false);
-                    }}
-                    style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer' }}
-                  >
-                    <X size={18} />
-                  </button>
-                </div>
-
-                {isLoadingViewers ? (
-                  <div style={{ padding: '20px', textAlign: 'center', color: '#94a3b8' }}>
-                    <Loader2 size={20} className="feed-spinner" />
-                  </div>
-                ) : viewers.length === 0 ? (
-                  <div style={{ padding: '20px', textAlign: 'center', color: '#94a3b8', fontSize: '0.85rem' }}>
-                    Nenhuma visualização registrada ainda.
-                  </div>
-                ) : (
-                  <div className="story-viewers-list">
-                    {viewers.map((v) => (
-                      <div key={v.id} className="story-viewer-item">
-                        <div className="story-viewer-avatar">
-                          {v.avatar_url ? (
-                            <img src={v.avatar_url} alt={v.name} />
-                          ) : (
-                            <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#38bdf8', fontWeight: 700 }}>
-                              {v.name?.charAt(0).toUpperCase()}
-                            </div>
-                          )}
-                        </div>
-                        <div style={{ display: 'flex', flexDirection: 'column' }}>
-                          <span className="story-viewer-name">{v.name}</span>
-                          <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
-                            {new Date(v.viewed_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+            <StoryViewersPanel
+              isOpen={isViewersOpen}
+              viewers={viewers}
+              total={viewersTotal}
+              page={viewersPage}
+              totalPages={viewersTotalPages}
+              isLoading={isLoadingViewers}
+              onPageChange={(nextPage) => currentStory && loadStoryViewers(currentStory.id, nextPage)}
+              onClose={() => {
+                setIsViewersOpen(false);
+                setIsPaused(false);
+              }}
+            />
           </>
         )}
       </div>

@@ -353,5 +353,131 @@ describe('LessonReportsManagement Component', () => {
       expect(screen.getByTestId('pagination-summary')).toHaveTextContent('Exibindo 21–25 de 25 relatos');
     });
   });
+
+  it('consumes server-side pagination, filters and page 2 navigation', async () => {
+    const fetchMock = vi.fn().mockImplementation((url) => {
+      if (url.includes('status=resolved')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            items: [
+              {
+                id: 90,
+                lesson_id: 200,
+                user_id: 5,
+                issue_type: 'audio',
+                description: 'Áudio corrigido no servidor',
+                status: 'resolved',
+                created_at: '2026-09-30T13:00:00Z',
+                user_name: 'Paula Teste',
+                user_email: 'paula@teste.com',
+                user_role: 'aluno',
+                lesson_title: 'Aula 90',
+                course_id: 1,
+                course_title: 'Curso Geral'
+              }
+            ],
+            total: 1,
+            page: 1,
+            limit: 20,
+            total_pages: 1,
+            pending_count: 24,
+            resolved_count: 1,
+            total_reports: 25
+          })
+        });
+      }
+      if (url.includes('page=2')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            items: [
+              {
+                id: 21,
+                lesson_id: 121,
+                user_id: 21,
+                issue_type: 'video',
+                description: 'Relato página 2 do servidor',
+                status: 'open',
+                created_at: '2026-09-30T13:00:00Z',
+                user_name: 'Aluno Pag 2',
+                user_email: 'p2@teste.com',
+                user_role: 'aluno',
+                lesson_title: 'Aula 21',
+                course_id: 1,
+                course_title: 'Curso Geral'
+              }
+            ],
+            total: 25,
+            page: 2,
+            limit: 20,
+            total_pages: 2,
+            pending_count: 24,
+            resolved_count: 1,
+            total_reports: 25
+          })
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({
+          items: [
+            {
+              id: 1,
+              lesson_id: 101,
+              user_id: 1,
+              issue_type: 'video',
+              description: 'Relato página 1 do servidor',
+              status: 'open',
+              created_at: '2026-09-30T13:00:00Z',
+              user_name: 'Aluno Pag 1',
+              user_email: 'p1@teste.com',
+              user_role: 'aluno',
+              lesson_title: 'Aula 1',
+              course_id: 1,
+              course_title: 'Curso Geral'
+            }
+          ],
+          total: 25,
+          page: 1,
+          limit: 20,
+          total_pages: 2,
+          pending_count: 24,
+          resolved_count: 1,
+          total_reports: 25
+        })
+      });
+    });
+    global.fetch = fetchMock;
+
+    render(
+      <ToastProvider>
+        <LessonReportsManagement onUpdateSummary={vi.fn()} />
+      </ToastProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Relato página 1 do servidor')).toBeInTheDocument();
+      expect(screen.getByTestId('stat-total-reports')).toHaveTextContent('25');
+      expect(screen.getByTestId('stat-pending-reports')).toHaveTextContent('24');
+      expect(screen.getByTestId('stat-resolved-reports')).toHaveTextContent('1');
+    });
+
+    fireEvent.click(screen.getByTestId('pagination-next-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Relato página 2 do servidor')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByTestId('filter-status'), { target: { value: 'resolved' } });
+
+    await waitFor(() => {
+      expect(screen.getByText('Áudio corrigido no servidor')).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('status=resolved'),
+        expect.anything()
+      );
+    });
+  });
 });
 

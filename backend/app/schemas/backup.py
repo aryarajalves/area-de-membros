@@ -51,3 +51,11 @@ class BackupDashboardStats(BaseModel):
     b2_connected: bool = False
     b2_status: str = "Não Configurado"
     b2_bucket: str = "—"
+
+
+class PaginatedBackupsResponse(BaseModel):
+    items: List[BackupHistoryResponse]
+    total: int
+    page: int
+    limit: int
+    total_pages: int

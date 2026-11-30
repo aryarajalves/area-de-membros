@@ -321,7 +321,7 @@ def get_integration_logs(
     logs = (
         db.query(WebhookLog)
         .filter(WebhookLog.webhook_id == id)
-        .order_by(desc(WebhookLog.created_at))
+        .order_by(desc(WebhookLog.created_at), desc(WebhookLog.id))
         .limit(limit)
         .all()
     )

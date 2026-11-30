@@ -1,42 +1,78 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Users, Search, Loader2, RefreshCw, MessageSquare, Mail } from 'lucide-react';
+import { Users, Search, Loader2, RefreshCw } from 'lucide-react';
 import HistoryPaginationBar from '../common/HistoryPaginationBar';
+import OnlineUserRow from './OnlineUserRow';
 
 const ONLINE_USERS_PER_PAGE = 10;
 
-function getInitials(name = '') {
-  const parts = String(name).trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'U';
-  if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
 export default function OnlineUsersModal({ isOpen, onClose, onStartDm, onStatsSynced }) {
   const [users, setUsers] = useState([]);
+  const [serverMeta, setServerMeta] = useState({
+    paginated: null,
+    total: 0,
+    totalPages: 1,
+    summary: { total_online: 0, superadmins_online: 0, admins_online: 0, students_online: 0 },
+  });
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('all'); // 'all' | 'aluno' | 'team'
   const [currentPage, setCurrentPage] = useState(1);
 
-  const fetchOnlineUsers = useCallback(async () => {
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search), 250);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  const fetchOnlineUsers = useCallback(async (forceRefresh = false) => {
+    if (!forceRefresh && serverMeta.paginated === false) return;
     setLoading(true);
     try {
       const token = localStorage.getItem('auth_token') || localStorage.getItem('token');
-      const res = await fetch('/api/v1/presence/online-users', {
+      const params = new URLSearchParams({
+        page: String(currentPage),
+        limit: String(ONLINE_USERS_PER_PAGE),
+        role: roleFilter,
+      });
+      if (debouncedSearch.trim()) {
+        params.set('search', debouncedSearch.trim());
+      }
+      const res = await fetch(`/api/v1/presence/online-users?${params.toString()}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (res.ok) {
         const data = await res.json();
-        const safeList = Array.isArray(data) ? data : [];
-        setUsers(safeList);
-        if (onStatsSynced) {
-          onStatsSynced({
-            total_online: safeList.length,
-            superadmins_online: safeList.filter((u) => u.role === 'superadmin').length,
-            admins_online: safeList.filter((u) => u.role === 'admin').length,
-            students_online: safeList.filter((u) => u.role === 'aluno' || u.role === 'user').length,
+        if (Array.isArray(data)) {
+          const computedSummary = {
+            total_online: data.length,
+            superadmins_online: data.filter((u) => u.role === 'superadmin').length,
+            admins_online: data.filter((u) => u.role === 'admin').length,
+            students_online: data.filter((u) => u.role === 'aluno' || u.role === 'user').length,
+          };
+          setUsers(data);
+          setServerMeta({
+            paginated: false,
+            total: data.length,
+            totalPages: 1,
+            summary: computedSummary,
           });
+          if (onStatsSynced) onStatsSynced(computedSummary);
+        } else {
+          const summary = data.summary || {
+            total_online: data.total ?? 0,
+            superadmins_online: 0,
+            admins_online: 0,
+            students_online: 0,
+          };
+          setUsers(data.items || []);
+          setServerMeta({
+            paginated: true,
+            total: data.total ?? 0,
+            totalPages: data.total_pages ?? 1,
+            summary,
+          });
+          if (onStatsSynced) onStatsSynced(summary);
         }
       }
     } catch {
@@ -44,37 +80,56 @@ export default function OnlineUsersModal({ isOpen, onClose, onStartDm, onStatsSy
     } finally {
       setLoading(false);
     }
-  }, [onStatsSynced]);
+  }, [currentPage, roleFilter, debouncedSearch, onStatsSynced, serverMeta.paginated]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setServerMeta((prev) => ({ ...prev, paginated: null }));
+      setSearch('');
+      setDebouncedSearch('');
+      setRoleFilter('all');
+      setCurrentPage(1);
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
-    setSearch('');
-    setRoleFilter('all');
-    setCurrentPage(1);
     fetchOnlineUsers();
   }, [isOpen, fetchOnlineUsers]);
 
   if (!isOpen) return null;
 
-  const filteredUsers = users.filter((u) => {
-    if (roleFilter === 'aluno' && u.role !== 'aluno') return false;
-    if (roleFilter === 'team' && !['admin', 'superadmin'].includes(u.role)) return false;
-    if (search.trim()) {
-      const term = search.trim().toLowerCase();
-      return (u.name || '').toLowerCase().includes(term) || (u.email || '').toLowerCase().includes(term);
-    }
-    return true;
-  });
+  const filteredUsers = serverMeta.paginated
+    ? users
+    : users.filter((u) => {
+        if (roleFilter === 'aluno' && u.role !== 'aluno') return false;
+        if (roleFilter === 'team' && !['admin', 'superadmin'].includes(u.role)) return false;
+        if (search.trim()) {
+          const term = search.trim().toLowerCase();
+          return (u.name || '').toLowerCase().includes(term) || (u.email || '').toLowerCase().includes(term);
+        }
+        return true;
+      });
 
-  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / ONLINE_USERS_PER_PAGE));
+  const totalCount = serverMeta.paginated ? serverMeta.total : filteredUsers.length;
+  const totalPages = serverMeta.paginated
+    ? serverMeta.totalPages
+    : Math.max(1, Math.ceil(filteredUsers.length / ONLINE_USERS_PER_PAGE));
   const safePage = Math.min(currentPage, totalPages);
-  const paginatedUsers = filteredUsers.slice(
-    (safePage - 1) * ONLINE_USERS_PER_PAGE,
-    safePage * ONLINE_USERS_PER_PAGE
-  );
+  const paginatedUsers = serverMeta.paginated
+    ? filteredUsers
+    : filteredUsers.slice(
+        (safePage - 1) * ONLINE_USERS_PER_PAGE,
+        safePage * ONLINE_USERS_PER_PAGE
+      );
 
-  const studentsCount = users.filter((u) => u.role === 'aluno').length;
-  const teamCount = users.filter((u) => ['admin', 'superadmin'].includes(u.role)).length;
+  const totalOnlineAll = serverMeta.paginated ? serverMeta.summary.total_online : users.length;
+  const studentsCount = serverMeta.paginated
+    ? serverMeta.summary.students_online
+    : users.filter((u) => u.role === 'aluno').length;
+  const teamCount = serverMeta.paginated
+    ? (serverMeta.summary.admins_online + serverMeta.summary.superadmins_online)
+    : users.filter((u) => ['admin', 'superadmin'].includes(u.role)).length;
 
   const modalContent = (
     <div
@@ -147,7 +202,7 @@ export default function OnlineUsersModal({ isOpen, onClose, onStartDm, onStatsSy
 
           <button
             type="button"
-            onClick={fetchOnlineUsers}
+            onClick={() => fetchOnlineUsers(true)}
             disabled={loading}
             title="Atualizar lista"
             data-testid="refresh-online-users-btn"
@@ -204,7 +259,7 @@ export default function OnlineUsersModal({ isOpen, onClose, onStartDm, onStatsSy
 
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             {[
-              { id: 'all', label: `Todos (${users.length})` },
+              { id: 'all', label: `Todos (${totalOnlineAll})` },
               { id: 'aluno', label: `Alunos (${studentsCount})` },
               { id: 'team', label: `Equipe (${teamCount})` },
             ].map((tab) => {
@@ -272,146 +327,16 @@ export default function OnlineUsersModal({ isOpen, onClose, onStartDm, onStatsSy
             </div>
           ) : (
             paginatedUsers.map((u) => (
-              <div
-                key={u.id}
-                data-testid={`online-user-item-${u.id}`}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '12px',
-                  padding: '11px 14px',
-                  borderRadius: '11px',
-                  backgroundColor: 'rgba(30, 41, 59, 0.45)',
-                  border: '1px solid rgba(255, 255, 255, 0.08)',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
-                  <div style={{ position: 'relative', flexShrink: 0 }}>
-                    {u.avatar_url ? (
-                      <img
-                        src={u.avatar_url}
-                        alt={u.name}
-                        style={{ width: '38px', height: '38px', borderRadius: '50%', objectFit: 'cover', display: 'block' }}
-                      />
-                    ) : (
-                      <div
-                        style={{
-                          width: '38px',
-                          height: '38px',
-                          borderRadius: '50%',
-                          backgroundColor: '#0284c7',
-                          color: '#fff',
-                          fontWeight: 700,
-                          fontSize: '13px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        {getInitials(u.name)}
-                      </div>
-                    )}
-                    <span
-                      style={{
-                        position: 'absolute',
-                        bottom: 0,
-                        right: 0,
-                        width: '10px',
-                        height: '10px',
-                        borderRadius: '50%',
-                        backgroundColor: '#10b981',
-                        border: '2px solid #0f172a',
-                        boxShadow: '0 0 6px #10b981',
-                      }}
-                    />
-                  </div>
-
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                      <span
-                        style={{
-                          fontSize: '14px',
-                          fontWeight: 600,
-                          color: '#f8fafc',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {u.name}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: '10px',
-                          fontWeight: 700,
-                          padding: '1px 6px',
-                          borderRadius: '4px',
-                          backgroundColor: ['admin', 'superadmin'].includes(u.role)
-                            ? 'rgba(56, 189, 248, 0.15)'
-                            : 'rgba(16, 185, 129, 0.15)',
-                          color: ['admin', 'superadmin'].includes(u.role) ? '#38bdf8' : '#34d399',
-                          border: ['admin', 'superadmin'].includes(u.role)
-                            ? '1px solid rgba(56, 189, 248, 0.35)'
-                            : '1px solid rgba(16, 185, 129, 0.35)',
-                        }}
-                      >
-                        {u.role === 'superadmin' ? 'Super Admin' : u.role === 'admin' ? 'Admin' : 'Aluno'}
-                      </span>
-                    </div>
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        marginTop: '2px',
-                        fontSize: '12px',
-                        color: '#94a3b8',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      <Mail size={11} color="#64748b" />
-                      <span>{u.email}</span>
-                    </div>
-                  </div>
-                </div>
-
-                {onStartDm && (
-                  <button
-                    type="button"
-                    onClick={() => onStartDm(u)}
-                    data-testid={`online-user-dm-btn-${u.id}`}
-                    style={{
-                      padding: '6px 11px',
-                      borderRadius: '8px',
-                      border: '1px solid rgba(56, 189, 248, 0.35)',
-                      backgroundColor: 'rgba(56, 189, 248, 0.12)',
-                      color: '#38bdf8',
-                      fontSize: '12px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <MessageSquare size={13} />
-                    <span>DM</span>
-                  </button>
-                )}
-              </div>
+              <OnlineUserRow key={u.id} user={u} onStartDm={onStartDm} />
             ))
           )}
         </div>
 
-        {!loading && filteredUsers.length > ONLINE_USERS_PER_PAGE && (
+        {!loading && totalCount > ONLINE_USERS_PER_PAGE && (
           <div style={{ padding: '0 22px 10px', flexShrink: 0 }}>
             <HistoryPaginationBar
               currentPage={safePage}
-              totalItems={filteredUsers.length}
+              totalItems={totalCount}
               pageSize={ONLINE_USERS_PER_PAGE}
               onPageChange={setCurrentPage}
               itemName="contatos"

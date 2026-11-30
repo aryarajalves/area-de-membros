@@ -1,11 +1,39 @@
 # Área de Membros - Plataforma de Cursos e Treinamentos
-> **Versão Oficial: `v1.4.3`** | **Docker Hub: `backend-1.4.3` / `frontend-1.4.3`**
+> **Versão Oficial: `v1.4.6`** | **Docker Hub: `backend-1.4.6` / `frontend-1.4.6`**
 
 Plataforma de alta performance para **Área de Membros e Gestão de Cursos Online**, construída com arquitetura moderna, responsiva e escalável utilizando **FastAPI (Backend em Python)**, **React + Vite (Frontend)**, banco de dados relacional **PostgreSQL**, armazenamento em nuvem no **Backblaze B2 (compatível com S3)** e orquestração completa via **Docker**.
 
 ---
 
 ## ✨ Principais Funcionalidades
+
+### 🚀 Novidades da Versão v1.4.6 (Cache Completo de Transcrição Multi-Partes, Paginação em Escala e Blindagem de Segurança)
+- **Validação Estrita de Cache Multi-Partes (`ai_multipart_transcription_service.py`):** O reutilizamento de cache de transcrição em aulas multi-partes agora exige simultaneamente texto salvo, capítulos gerados e `segments` do Whisper com minutagem real; quando qualquer um desses dados falta, o Whisper é reexecutado e todos os dados (`transcript_text`, `segments`, `chapters`, `audio_duration_seconds` e `duration`) são persistidos no banco, evitando capítulos extrapolados além da duração do vídeo.
+- **Paginação Real em Escala e 17 Índices Compostos (Ondas 1–3):** Paginação determinística no banco (`page`/`limit` com teto máximo e desempate por `id`) aplicada em usuários, convites, membros do chat, comentários, relatos, anotações, histórico de alunos, eventos, funis, insights/curtidas/seguidores do feed, stories, moderação e backups, com 17 índices compostos auto-migrados no startup (`startup_migrations.py`).
+- **Blindagem Completa de Segurança de Inputs (Ondas 1–3):** Proteção anti-Path Traversal centralizada (`path_security.py`), validação anti-SSRF em webhooks/funis/alertas/transcrição (`url_security.py`), leitura de uploads em chunks com validação de magic bytes e bloqueio de `.svg`/`.html` perigosos, blindagem do Tutor IA (verificação de matrícula/aula, rate limit por `user_id`, `max_tokens` e lock de concorrência), escape anti-XSS e validação de URLs/embeds no frontend (`urlSecurity.js`), limites `max_length` em schemas Pydantic e CSP `sandbox` no resumo HTML da IA.
+- **Feed & Chat:** Insights da publicação com data/horário de Brasília paginado (15 itens), pré-carregamento dos slides adjacentes do carrossel (`useCarouselImagePreload.js`) e alternância entre `Marcar tudo como lido` / `Marcar para não lidos` nos canais do chat.
+- **Publicação `1.4.6` no Docker Hub:** Imagens `aryalvesfernandes/area-de-membros:backend-1.4.6` e `aryalvesfernandes/area-de-membros:frontend-1.4.6` compiladas com todas as melhorias de cache multi-partes e streaming estável.
+
+### 🚀 Novidades da Versão v1.4.5 (Streaming Proxy 4 MB, Cache /cdn-media/ e Estabilização do Player)
+- **🌐 Entrega de Mídias no Mesmo Domínio com Cache em Disco (`/cdn-media/`):**
+  - Middleware de reescrita automática (`same_domain_media_rewrite_middleware` + `SAME_DOMAIN_MEDIA_PROXY_ENABLED=true`) que roteia imagens, capas, avatares, áudios e vídeos por `/cdn-media/` e `/cdn-videos/` quando o acesso ocorre por domínio alternativo (ex.: `.com.br` na Hostinger), preservando Cloudflare direto no domínio da CDN.
+  - Endpoint `GET /api/v1/courses/media-proxy/{s3_path}` no backend com proteção anti-SSRF/traversal e zona `proxy_cache` em disco (`media_cache`) no Nginx.
+- **🎬 Streaming de Vídeo em Blocos de 4 MB e Player Sem Loop de Buffering:**
+  - Fatiamento automático de `Range: bytes=X-` em blocos de **4 MB** (`206 Partial Content`) com `read_timeout=60s` no cliente S3/B2, além da correção no Nginx garantindo `set $backend_upstream` antes de `rewrite ... break;`.
+  - Watchdog de 8s em `useVideoRetry.js` não reinicia `video.load()` enquanto o navegador ainda está baixando (`NETWORK_LOADING`), eliminando carregamentos infinitos.
+- **🐳 Novas Imagens Oficiais de Produção (Docker Hub):**
+  - `aryalvesfernandes/area-de-membros:backend-1.4.5` e `aryalvesfernandes/area-de-membros:frontend-1.4.5`.
+
+### 🚀 Novidades da Versão v1.4.4 (Streaming Corporativo Resiliente, Países/DDI Pesquisável e Suporte Drag & Drop Maximizável)
+- **🛡️ Player Resiliente contra Bloqueios de Wi-Fi Corporativo:**
+  - Sonda automática de conectividade (`GET /api/v1/courses/video-stream-probe`) com aviso orientado de rede corporativa/VPN e botão de troca rápida **`Usar Rota Segura`**.
+  - Entrega no mesmo domínio principal via rota `/cdn-videos/` no Nginx (`VIDEO_CDN_URL="/cdn-videos"`) e fallback automático por proxy streaming no backend (`GET /api/v1/courses/video-proxy`) com suporte completo a **Byte-Range (`206 Partial Content`)**.
+- **🌍 Lista Expandida de Países/DDI (+971 Emirados Árabes Unidos e +100 países) com Busca por Digitação:**
+  - Dropdown pesquisável sem exigência de acentos no Cadastro, Meu Perfil e Filtros de Usuários, permitindo localizar instantaneamente países por nome, sigla ISO, apelido (ex: `dubai`, `uae`) ou código DDI.
+- **📎 Respostas no Suporte com Drag & Drop, Legenda Maximizável e Compressão WebP:**
+  - Arrastar e soltar (`Drag & Drop`) ou colar (`Ctrl+V`) imagens/vídeos explicativos abre o modal de pré-visualização com botão **`Maximizar / Recolher`** para legendas longas e compressão automática em WebP sem travar o envio.
+- **🐳 Novas Imagens Oficiais de Produção (Docker Hub):**
+  - `aryalvesfernandes/area-de-membros:backend-1.4.4` e `aryalvesfernandes/area-de-membros:frontend-1.4.4`.
 
 ### 🚀 Novidades da Versão v1.4.3 (Sentry, Progresso por Parte em Aulas Multi-Partes e Escalabilidade)
 - **🔎 Monitoramento Sentry Integrado (Backend, Worker e Frontend):**

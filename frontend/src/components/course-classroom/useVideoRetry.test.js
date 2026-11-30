@@ -275,4 +275,34 @@ describe('useVideoRetry', () => {
     });
     expect(loadMock).toHaveBeenCalledTimes(1);
   });
+
+  it('converte URL /cdn-videos/... para /api/v1/courses/video-proxy?video_url=... ao ativar fallback de proxy', () => {
+    const cdnVideoPath = '/cdn-videos/AreaDeMembros/videos/vid_d15ff5f5ebc344.mp4';
+    const { result } = setupHook({ src: cdnVideoPath });
+
+    act(() => {
+      result.current.switchToProxyFallback();
+    });
+
+    expect(result.current.isUsingProxyFallback).toBe(true);
+    expect(result.current.activeSrc).toBe(
+      `/api/v1/courses/video-proxy?video_url=${encodeURIComponent(cdnVideoPath)}`
+    );
+  });
+
+  it('não chama video.load() após 8s quando o navegador ainda está baixando (NETWORK_LOADING = 2), mas ativa isStalledTooLong', () => {
+    const { result, videoRef, loadMock } = setupHook({
+      isPlaying: false,
+      isBuffering: true,
+      currentTime: 0,
+    });
+    videoRef.current.networkState = 2;
+
+    act(() => {
+      vi.advanceTimersByTime(8000);
+    });
+
+    expect(result.current.isStalledTooLong).toBe(true);
+    expect(loadMock).not.toHaveBeenCalled();
+  });
 });

@@ -48,3 +48,11 @@ def test_mark_all_chat_and_dms_as_read():
     res_all = client.post("/api/v1/chat/mark-all-read?scope=all", headers={"Authorization": f"Bearer {token}"})
     assert res_all.status_code == 200
     assert res_all.json()["total_unread"] == 0
+
+    # Ao marcar tudo como não lido, as bolinhas/contadores voltam a aparecer
+    res_unread = client.post("/api/v1/chat/mark-all-unread?scope=all", headers={"Authorization": f"Bearer {token}"})
+    assert res_unread.status_code == 200, res_unread.text
+    data_unread = res_unread.json()
+    assert data_unread["dm_unread"] >= 1
+    assert data_unread["channel_unread"] >= 1
+    assert data_unread["total_unread"] >= 2

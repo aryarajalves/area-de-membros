@@ -190,8 +190,9 @@ def test_comments_flow(student_user_1, student_user_2, regular_student_user):
     # Get comments
     get_comm_res = client.get(f"/api/v1/community/feed/{post_id}/comments", headers=headers_1)
     assert get_comm_res.status_code == 200
-    assert len(get_comm_res.json()) >= 1
-    assert get_comm_res.json()[0]["id"] == comment_id
+    comm_items = get_comm_res.json()["items"]
+    assert len(comm_items) >= 1
+    assert comm_items[0]["id"] == comment_id
 
     # Aluno regular não pode apagar comentários no feed (403)
     headers_student = {"Authorization": f"Bearer {regular_student_user['token']}"}
@@ -309,7 +310,7 @@ def test_get_post_likes_list(student_user_1, student_user_2):
     # Consulta quem curtiu
     likes_res = client.get(f"/api/v1/community/feed/{post_id}/likes", headers=headers_1)
     assert likes_res.status_code == 200
-    likes_list = likes_res.json()
+    likes_list = likes_res.json()["items"]
     assert len(likes_list) == 1
     assert likes_list[0]["user_id"] == student_user_2["id"]
     assert "name" in likes_list[0]
@@ -423,13 +424,13 @@ def test_follow_unfollow_system(student_user_1, student_user_2):
     # 4. Checa lista de seguidores de Usuário 2
     followers_res = client.get(f"/api/v1/community/feed/users/{student_user_2['id']}/followers", headers=headers_1)
     assert followers_res.status_code == 200
-    followers = followers_res.json()
+    followers = followers_res.json()["items"]
     assert any(f["id"] == student_user_1["id"] for f in followers)
 
     # 5. Checa lista de pessoas que Usuário 1 está seguindo
     following_res = client.get(f"/api/v1/community/feed/users/{student_user_1['id']}/following", headers=headers_1)
     assert following_res.status_code == 200
-    following = following_res.json()
+    following = following_res.json()["items"]
     assert any(f["id"] == student_user_2["id"] for f in following)
 
     # 6. Perfil de Usuário 2 visto por Usuário 1 mostra is_following = True

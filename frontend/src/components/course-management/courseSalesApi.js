@@ -27,9 +27,16 @@ export async function recordCourseSalesClick(courseId) {
   }
 }
 
-export async function fetchCourseSalesClicks(courseId) {
+export async function fetchCourseSalesClicks(courseId, { page = 1, limit = 6, search = '' } = {}) {
   const token = localStorage.getItem('auth_token');
-  const res = await fetch(`/api/v1/courses/${courseId}/sales-clicks`, {
+  const params = new URLSearchParams({
+    page: String(page),
+    limit: String(limit),
+  });
+  if (search && search.trim()) {
+    params.set('search', search.trim());
+  }
+  const res = await fetch(`/api/v1/courses/${courseId}/sales-clicks?${params.toString()}`, {
     headers: {
       Authorization: `Bearer ${token}`
     }

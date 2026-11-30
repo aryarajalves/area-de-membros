@@ -1,10 +1,11 @@
 import os
 from typing import List, Optional
-from fastapi import APIRouter, Depends, status, BackgroundTasks, HTTPException, UploadFile, File, Form
+from fastapi import APIRouter, Depends, Query, status, BackgroundTasks, HTTPException, UploadFile, File, Form
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.path_security import SAFE_FILE_HEADERS, safe_resolve_file
 from app.models.user import User
 from app.api.v1.endpoints.users import get_current_user, require_admin_or_superadmin
 from app.schemas.funnel import (
@@ -242,11 +243,8 @@ async def upload_funnel_media(
 def get_funnel_local_media(filename: str):
     """Serve arquivos de mídia de funil salvos localmente."""
     from app.services.funnel_media_service import FUNNEL_MEDIA_DIR
-    safe_name = os.path.basename(filename)
-    path = os.path.join(FUNNEL_MEDIA_DIR, safe_name)
-    if not os.path.exists(path):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Arquivo de mídia não encontrado.")
-    return FileResponse(path)
+    path = safe_resolve_file(FUNNEL_MEDIA_DIR, filename, not_found_detail="Arquivo de mídia não encontrado.")
+    return FileResponse(str(path), headers=SAFE_FILE_HEADERS)
 
 
 @router.post("/check-triggers", summary="Verificar e Disparar Gatilhos Pendentes")
@@ -273,14 +271,25 @@ def get_funnel_executions_endpoint(
     funnel_id: int,
     student_id: Optional[int] = None,
     status: Optional[str] = None,
+    search: Optional[str] = Query(None),
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin_or_superadmin),
 ):
     """
-    Retorna o histórico de todas as vezes que o funil foi disparado, com nós visitados,
+    Retorna o histórico paginado de todas as vezes que o funil foi disparado, com nós visitados,
     contatos, status e estrutura visual dos nós.
     """
-    return get_funnel_executions(db, funnel_id, student_id=student_id, status_filter=status)
+    return get_funnel_executions(
+        db,
+        funnel_id,
+        student_id=student_id,
+        status_filter=status,
+        search=search,
+        page=page,
+        limit=limit,
+    )
 
 
 @router.get("/contacts/{student_id}/active-funnels", response_model=List[ContactActiveFunnelItem], summary="Listar Funis em Andamento do Contato")

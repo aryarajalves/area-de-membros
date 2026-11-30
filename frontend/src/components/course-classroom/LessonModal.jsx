@@ -71,7 +71,16 @@ export default function LessonModal({
       setPassingScorePct(editingLesson.passing_score_pct !== undefined && editingLesson.passing_score_pct !== null ? editingLesson.passing_score_pct : 70);
 
       if (editingLesson.videos && editingLesson.videos.length > 0) {
-        setVideos(editingLesson.videos);
+        const mainDesc = (editingLesson.description || '').trim();
+        setVideos(
+          editingLesson.videos.map((v, idx) => ({
+            ...v,
+            description:
+              idx > 0 && !v.is_transcribed && (v.description || '').trim() === mainDesc
+                ? ''
+                : (v.description || '')
+          }))
+        );
       } else if (editingLesson.video_url) {
         setVideos([{
           language: 'pt',
@@ -145,18 +154,26 @@ export default function LessonModal({
       return;
     }
 
+    const mainDescClean = description.trim();
     const validVideos = videos
       .filter((v) => v.video_url && v.video_url.trim())
-      .map((v, idx) => ({
-        language: v.language || 'pt',
-        language_label: v.language_label || `Parte ${idx + 1}`,
-        title: v.title ? v.title.trim() : null,
-        description: v.description ? v.description.trim() : null,
-        video_url: v.video_url.trim(),
-        video_type: v.video_type || 'upload',
-        order_index: v.order_index !== undefined && v.order_index !== null ? v.order_index : idx,
-        duration: v.duration || null
-      }));
+      .map((v, idx) => {
+        const partDescClean = v.description ? v.description.trim() : '';
+        const isolatedPartDesc =
+          idx > 0
+            ? (partDescClean && partDescClean !== mainDescClean ? partDescClean : '')
+            : (partDescClean || null);
+        return {
+          language: v.language || 'pt',
+          language_label: v.language_label || `Parte ${idx + 1}`,
+          title: v.title ? v.title.trim() : null,
+          description: isolatedPartDesc,
+          video_url: v.video_url.trim(),
+          video_type: v.video_type || 'upload',
+          order_index: v.order_index !== undefined && v.order_index !== null ? v.order_index : idx,
+          duration: v.duration || null
+        };
+      });
 
     const validAttachments = attachments
       .filter((att) => att.file_url && att.file_url.trim())

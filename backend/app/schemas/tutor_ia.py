@@ -147,3 +147,8 @@ class AiTutorSuggestionResponse(BaseModel):
     created_at: str
 
     model_config = {"from_attributes": True}
+
+
+class RagSimulateSearchRequest(BaseModel):
+    query: str = Field(..., min_length=1, max_length=1000)
+    course_id: Optional[int] = Field(None, ge=1)

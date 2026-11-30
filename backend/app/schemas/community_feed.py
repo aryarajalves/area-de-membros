@@ -132,8 +132,25 @@ class CommunityLikeUserOut(BaseModel):
     bio: Optional[str] = None
     is_following: bool = False
     is_me: bool = False
+    created_at: Optional[datetime] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class PaginatedCommunityLikesResponse(BaseModel):
+    items: List[CommunityLikeUserOut] = []
+    total: int = 0
+    page: int = 1
+    limit: int = 20
+    total_pages: int = 1
+
+
+class PaginatedCommunityCommentsResponse(BaseModel):
+    items: List[CommunityCommentOut] = []
+    total: int = 0
+    page: int = 1
+    limit: int = 20
+    total_pages: int = 1
 
 
 class CommunityMentionCandidate(BaseModel):
@@ -228,6 +245,14 @@ class FollowUserItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class PaginatedFollowUsersResponse(BaseModel):
+    items: List[FollowUserItem] = []
+    total: int = 0
+    page: int = 1
+    limit: int = 20
+    total_pages: int = 1
+
+
 class PostViewerOut(BaseModel):
     user_id: int
     name: str
@@ -247,4 +272,10 @@ class PostInsightsOut(BaseModel):
     total_interactions: int
     engagement_rate: float
     recent_viewers: List[PostViewerOut] = []
+    viewers_total: int = 0
+    viewers_page: int = 1
+    viewers_limit: int = 15
+    viewers_total_pages: int = 1
+    viewers_has_next: bool = False
+    viewers_has_prev: bool = False
     created_at: datetime

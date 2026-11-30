@@ -162,4 +162,70 @@ describe('ChatMembersSidebar Component', () => {
 
     expect(handleClose).toHaveBeenCalledTimes(1);
   });
+
+  it('exibe controles de paginação para alunos e navega para a página 2', async () => {
+    const fetchMock = vi.fn().mockImplementation((url) => {
+      if (String(url).includes('students_page=2')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            channel_type: 'general',
+            total_members: 25,
+            superadmins: [],
+            admins: [],
+            students: [
+              { id: 21, name: 'Aluno Pagina 2', email: 'p2@exemplo.com', role: 'aluno', is_online: false },
+            ],
+            students_total: 25,
+            students_page: 2,
+            students_limit: 20,
+            students_total_pages: 2,
+            students_has_next: false,
+            students_has_prev: true,
+          }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({
+          channel_type: 'general',
+          total_members: 25,
+          superadmins: [],
+          admins: [],
+          students: [
+            { id: 10, name: 'Aluno Pagina 1', email: 'p1@exemplo.com', role: 'aluno', is_online: true },
+          ],
+          students_total: 25,
+          students_page: 1,
+          students_limit: 20,
+          students_total_pages: 2,
+          students_has_next: true,
+          students_has_prev: false,
+        }),
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <ChatMembersSidebar
+        isOpen={true}
+        channel={mockChannel}
+        currentUser={mockCurrentUser}
+        onClose={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Aluno Pagina 1')).toBeInTheDocument();
+      expect(screen.getByTestId('members-pagination-info')).toHaveTextContent('Pág. 1 / 2');
+    });
+
+    const nextBtn = screen.getByTestId('members-pagination-next');
+    fireEvent.click(nextBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText('Aluno Pagina 2')).toBeInTheDocument();
+      expect(screen.getByTestId('members-pagination-info')).toHaveTextContent('Pág. 2 / 2');
+    });
+  });
 });

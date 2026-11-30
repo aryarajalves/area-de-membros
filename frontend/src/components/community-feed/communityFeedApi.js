@@ -104,8 +104,8 @@ export const toggleLikeFeedPost = async (postId) => {
   return res.json();
 };
 
-export const fetchFeedPostLikes = async (postId) => {
-  const res = await fetch(`${API_BASE}/feed/${postId}/likes`, {
+export const fetchFeedPostLikes = async (postId, page = 1, limit = 20) => {
+  const res = await fetch(`${API_BASE}/feed/${postId}/likes?page=${page}&limit=${limit}`, {
     headers: getHeaders(),
   });
   if (!res.ok) {
@@ -127,8 +127,8 @@ export const togglePinFeedPost = async (postId) => {
   return res.json();
 };
 
-export const fetchFeedPostComments = async (postId) => {
-  const res = await fetch(`${API_BASE}/feed/${postId}/comments`, {
+export const fetchFeedPostComments = async (postId, page = 1, limit = 20) => {
+  const res = await fetch(`${API_BASE}/feed/${postId}/comments?page=${page}&limit=${limit}`, {
     headers: getHeaders(),
   });
   if (!res.ok) {
@@ -334,8 +334,8 @@ export const toggleFollowUser = async (userId) => {
   return res.json();
 };
 
-export const fetchUserFollowers = async (userId) => {
-  const res = await fetch(`${API_BASE}/feed/users/${userId}/followers`, {
+export const fetchUserFollowers = async (userId, page = 1, limit = 20) => {
+  const res = await fetch(`${API_BASE}/feed/users/${userId}/followers?page=${page}&limit=${limit}`, {
     headers: getHeaders(),
   });
   if (!res.ok) {
@@ -345,8 +345,8 @@ export const fetchUserFollowers = async (userId) => {
   return res.json();
 };
 
-export const fetchUserFollowing = async (userId) => {
-  const res = await fetch(`${API_BASE}/feed/users/${userId}/following`, {
+export const fetchUserFollowing = async (userId, page = 1, limit = 20) => {
+  const res = await fetch(`${API_BASE}/feed/users/${userId}/following?page=${page}&limit=${limit}`, {
     headers: getHeaders(),
   });
   if (!res.ok) {
@@ -367,8 +367,12 @@ export const recordFeedPostView = async (postId) => {
   return res.json();
 };
 
-export const fetchFeedPostInsights = async (postId) => {
-  const res = await fetch(`${API_BASE}/feed/${postId}/insights`, {
+export const fetchFeedPostInsights = async (postId, page = 1, limit = 15) => {
+  const params = new URLSearchParams({
+    page: String(page),
+    limit: String(limit),
+  });
+  const res = await fetch(`${API_BASE}/feed/${postId}/insights?${params.toString()}`, {
     headers: getHeaders(),
   });
   if (!res.ok) {
@@ -434,8 +438,9 @@ export const reportFeedPost = async (postId, { reason, description = '' }) => {
   return res.json();
 };
 
-export const fetchAdminFeedReports = async (status = 'pending') => {
-  const res = await fetch(`${API_BASE}/feed/admin/reports?status=${encodeURIComponent(status)}`, {
+export const fetchAdminFeedReports = async (status = 'pending', page = 1, limit = 20) => {
+  const params = new URLSearchParams({ status, page: String(page), limit: String(limit) });
+  const res = await fetch(`${API_BASE}/feed/admin/reports?${params.toString()}`, {
     headers: getHeaders(),
   });
   if (!res.ok) {

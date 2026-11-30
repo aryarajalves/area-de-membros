@@ -52,15 +52,24 @@ export default function CourseSalesHistoryModal({
 }) {
   const [loading, setLoading] = useState(false);
   const [clicks, setClicks] = useState([]);
+  const [serverMeta, setServerMeta] = useState({ paginated: false, totalClicks: 0, totalLeads: 0, totalPages: 1 });
   const [error, setError] = useState(null);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search), 250);
+    return () => clearTimeout(t);
+  }, [search]);
 
   useEffect(() => {
     if (!isOpen || !course?.id) {
       setClicks([]);
+      setServerMeta({ paginated: false, totalClicks: 0, totalLeads: 0, totalPages: 1 });
       setError(null);
       setSearch('');
+      setDebouncedSearch('');
       setCurrentPage(1);
       return;
     }
@@ -69,10 +78,17 @@ export default function CourseSalesHistoryModal({
     setLoading(true);
     setError(null);
 
-    fetchCourseSalesClicks(course.id)
+    fetchCourseSalesClicks(course.id, { page: currentPage, limit: ITEMS_PER_PAGE, search: debouncedSearch })
       .then((data) => {
         if (isMounted) {
           setClicks(data.clicks || []);
+          const hasServerPagination = typeof data.total === 'number' && typeof data.total_pages === 'number';
+          setServerMeta({
+            paginated: hasServerPagination,
+            totalClicks: data.total_clicks ?? (data.clicks || []).length,
+            totalLeads: hasServerPagination ? data.total : 0,
+            totalPages: hasServerPagination ? data.total_pages : 1,
+          });
         }
       })
       .catch((err) => {
@@ -89,31 +105,35 @@ export default function CourseSalesHistoryModal({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, course?.id]);
+  }, [isOpen, course?.id, currentPage, debouncedSearch]);
 
   // Agrupa os cliques por lead/contato e ordena pelo mais recente
   const groupedLeads = useMemo(() => {
     return groupClicksByLead(clicks);
   }, [clicks]);
 
-  // Filtra contatos pelo termo de busca
+  // Se o servidor já paginou e filtrou, usa diretamente; senão fallback para mocks antigos em testes
   const filteredLeads = useMemo(() => {
-    if (!search.trim()) return groupedLeads;
+    if (serverMeta.paginated || !search.trim()) return groupedLeads;
     const term = search.toLowerCase();
     return groupedLeads.filter((lead) => {
       const userName = lead.user?.name?.toLowerCase() || '';
       const userEmail = lead.user?.email?.toLowerCase() || '';
       return userName.includes(term) || userEmail.includes(term);
     });
-  }, [groupedLeads, search]);
+  }, [groupedLeads, search, serverMeta.paginated]);
 
-  // Total de páginas e corte dos itens paginados
-  const totalPages = Math.max(1, Math.ceil(filteredLeads.length / ITEMS_PER_PAGE));
+  const totalLeadsCount = serverMeta.paginated ? serverMeta.totalLeads : filteredLeads.length;
+  const totalClicksCount = serverMeta.paginated ? serverMeta.totalClicks : clicks.length;
+  const totalPages = serverMeta.paginated
+    ? serverMeta.totalPages
+    : Math.max(1, Math.ceil(filteredLeads.length / ITEMS_PER_PAGE));
 
   const paginatedLeads = useMemo(() => {
+    if (serverMeta.paginated) return filteredLeads;
     const start = (currentPage - 1) * ITEMS_PER_PAGE;
     return filteredLeads.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredLeads, currentPage]);
+  }, [filteredLeads, currentPage, serverMeta.paginated]);
 
   const handleSearchChange = (e) => {
     setSearch(e.target.value);
@@ -138,8 +158,8 @@ export default function CourseSalesHistoryModal({
   const cardItemBorder = isLightBg ? '1px solid #e2e8f0' : '1px solid rgba(255, 255, 255, 0.06)';
 
   const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-  const showingStart = filteredLeads.length === 0 ? 0 : startIndex + 1;
-  const showingEnd = Math.min(startIndex + ITEMS_PER_PAGE, filteredLeads.length);
+  const showingStart = totalLeadsCount === 0 ? 0 : startIndex + 1;
+  const showingEnd = Math.min(startIndex + ITEMS_PER_PAGE, totalLeadsCount);
 
   return (
     <div
@@ -250,7 +270,7 @@ export default function CourseSalesHistoryModal({
             >
               <MousePointerClick size={14} />
               <span>
-                {clicks.length} {clicks.length === 1 ? 'clique registrado' : 'cliques registrados'} ({groupedLeads.length} {groupedLeads.length === 1 ? 'contato' : 'contatos'})
+                {totalClicksCount} {totalClicksCount === 1 ? 'clique registrado' : 'cliques registrados'} ({totalLeadsCount} {totalLeadsCount === 1 ? 'contato' : 'contatos'})
               </span>
             </div>
 
@@ -259,7 +279,7 @@ export default function CourseSalesHistoryModal({
             </span>
           </div>
 
-          {clicks.length > 0 && (
+          {(totalClicksCount > 0 || search.trim().length > 0) && (
             <div style={{ position: 'relative' }}>
               <Search size={15} color={subTextColor} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
               <input
@@ -305,7 +325,7 @@ export default function CourseSalesHistoryModal({
               <AlertCircle size={32} />
               <span style={{ fontSize: '13.5px' }}>{error}</span>
             </div>
-          ) : clicks.length === 0 ? (
+          ) : totalClicksCount === 0 && !search.trim() ? (
             <div
               style={{
                 padding: '45px 20px',
@@ -348,7 +368,7 @@ export default function CourseSalesHistoryModal({
         </div>
 
         {/* Barra de Paginação (se houver mais de uma página ou múltiplos leads) */}
-        {filteredLeads.length > 0 && totalPages > 1 && (
+        {totalLeadsCount > 0 && totalPages > 1 && (
           <div
             data-testid="sales-history-pagination"
             style={{
@@ -362,7 +382,7 @@ export default function CourseSalesHistoryModal({
             }}
           >
             <span>
-              Mostrando {showingStart}–{showingEnd} de {filteredLeads.length} {filteredLeads.length === 1 ? 'contato' : 'contatos'}
+              Mostrando {showingStart}–{showingEnd} de {totalLeadsCount} {totalLeadsCount === 1 ? 'contato' : 'contatos'}
             </span>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

@@ -42,7 +42,7 @@ services:
   # ----------------------------------------------------------------------------
   area_aulas_backend:
     # Imagem oficial do Backend da Área de Membros
-    image: ${BACKEND_IMAGE:-aryalvesfernandes/area-de-membros:backend-1.4.3}
+    image: ${BACKEND_IMAGE:-aryalvesfernandes/area-de-membros:backend-1.4.6}
     # Define o hostname do container no Swarm
     hostname: "{{.Service.Name}}.{{.Task.Slot}}"
     # Volumes do Backend (Uploads locais de arquivos e socket Docker para logs)
@@ -86,6 +86,11 @@ services:
       - SECRET_KEY=${SECRET_KEY}
       - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES:-1440}
       - SECURITY_PASSWORD_PEPPER=${SECURITY_PASSWORD_PEPPER}
+      - ARGON2_MEMORY_COST_KIB=${ARGON2_MEMORY_COST_KIB:-19456}
+      - ARGON2_TIME_COST=${ARGON2_TIME_COST:-2}
+      - ARGON2_PARALLELISM=${ARGON2_PARALLELISM:-1}
+      - PASSWORD_HASH_MAX_CONCURRENCY=${PASSWORD_HASH_MAX_CONCURRENCY:-20}
+      - PASSWORD_HASH_ACQUIRE_TIMEOUT_SECONDS=${PASSWORD_HASH_ACQUIRE_TIMEOUT_SECONDS:-10}
 
       #########################################################
       # Credenciais Iniciais do Super Administrador ##########
@@ -153,7 +158,7 @@ services:
   # ----------------------------------------------------------------------------
   area_aulas_worker:
     # Utiliza a imagem do Backend com execução isolada das rotinas agendadas
-    image: ${BACKEND_IMAGE:-aryalvesfernandes/area-de-membros:backend-1.4.3}
+    image: ${BACKEND_IMAGE:-aryalvesfernandes/area-de-membros:backend-1.4.6}
     # Define o hostname do container no Swarm
     hostname: "{{.Service.Name}}.{{.Task.Slot}}"
     # Comando de inicialização do Worker de rotinas periódicas
@@ -193,6 +198,11 @@ services:
       - SECRET_KEY=${SECRET_KEY}
       - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES:-1440}
       - SECURITY_PASSWORD_PEPPER=${SECURITY_PASSWORD_PEPPER}
+      - ARGON2_MEMORY_COST_KIB=${ARGON2_MEMORY_COST_KIB:-19456}
+      - ARGON2_TIME_COST=${ARGON2_TIME_COST:-2}
+      - ARGON2_PARALLELISM=${ARGON2_PARALLELISM:-1}
+      - PASSWORD_HASH_MAX_CONCURRENCY=${PASSWORD_HASH_MAX_CONCURRENCY:-20}
+      - PASSWORD_HASH_ACQUIRE_TIMEOUT_SECONDS=${PASSWORD_HASH_ACQUIRE_TIMEOUT_SECONDS:-10}
 
       #########################################################
       # Credenciais Iniciais do Super Administrador ##########
@@ -240,7 +250,7 @@ services:
   # ----------------------------------------------------------------------------
   area_aulas_frontend:
     # Imagem da aplicação Frontend (Nginx servindo dist/)
-    image: ${FRONTEND_IMAGE:-aryalvesfernandes/area-de-membros:frontend-1.4.3}
+    image: ${FRONTEND_IMAGE:-aryalvesfernandes/area-de-membros:frontend-1.4.6}
     # Define o hostname do container no Swarm
     hostname: "{{.Service.Name}}.{{.Task.Slot}}"
     # Redes do Swarm

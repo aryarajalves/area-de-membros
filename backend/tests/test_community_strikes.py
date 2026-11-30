@@ -157,7 +157,7 @@ def test_three_strikes_auto_ban_and_appeal_flow(strikes_setup):
     # 7. Admin lista recursos pendentes
     pending_res = client.get("/api/v1/community/admin/strikes/appeals", headers=admin_headers)
     assert pending_res.status_code == 200
-    appeals_list = pending_res.json()
+    appeals_list = pending_res.json()["items"]
     assert any(a["id"] == strike3_id for a in appeals_list)
 
     # 8. Admin APROVA o recurso -> Strike 3 é revogado e o aluno é DESBANIDO automaticamente (volta para 2/3)

@@ -21,10 +21,12 @@ export default function LessonAiTranscriptionTab({
   currentUser,
   isLightBg = false,
   selectedLang = 'pt',
+  activeVideoId = null,
   activePartNumber = 1,
-  isCurrentPartUntranscribed = false
+  isCurrentPartUntranscribed = false,
+  onLessonUpdated
 }) {
-  const cacheKey = lesson?.id ? `${lesson.id}:${selectedLang}` : null;
+  const cacheKey = lesson?.id ? `${lesson.id}:${activeVideoId || 0}:${selectedLang}` : null;
   const cachedData = cacheKey ? transcriptionMemoryCache.get(cacheKey) : null;
   const [data, setData] = useState(cachedData || null);
   const [loading, setLoading] = useState(!cachedData);
@@ -51,27 +53,34 @@ export default function LessonAiTranscriptionTab({
 
   const fetchTranscription = useCallback(async (isInitial = false) => {
     if (!lesson?.id || !courseId || !moduleId) return;
-    const key = `${lesson.id}:${selectedLang}`;
+    const key = `${lesson.id}:${activeVideoId || 0}:${selectedLang}`;
     const hasCache = transcriptionMemoryCache.has(key);
     try {
       if (isInitial && !hasCache) setLoading(true);
+      const videoParam = activeVideoId ? `&video_id=${encodeURIComponent(activeVideoId)}` : '';
       const res = await fetch(
-        `/api/v1/courses/${courseId}/modules/${moduleId}/lessons/${lesson.id}/transcription?lang=${encodeURIComponent(selectedLang)}`,
+        `/api/v1/courses/${courseId}/modules/${moduleId}/lessons/${lesson.id}/transcription?lang=${encodeURIComponent(selectedLang)}${videoParam}`,
         { headers: getAuthHeaders() }
       );
       if (res.ok) {
         const json = await res.json();
         transcriptionMemoryCache.set(key, json);
         setData(json);
-        if (Array.isArray(json?.chapters) && json.chapters.length > 0) {
-          window.dispatchEvent(new CustomEvent('video-chapters-loaded', { detail: { chapters: json.chapters } }));
-        }
+        window.dispatchEvent(new CustomEvent('video-chapters-loaded', {
+          detail: { chapters: Array.isArray(json?.chapters) ? json.chapters : [] }
+        }));
         const isDone = (json?.status === 'completed' || json?.status === 'ready') && Boolean(json?.full_transcript || json?.summary_markdown || json?.summary_html);
         window.dispatchEvent(new CustomEvent('lesson-transcription-status-updated', {
           detail: { lessonId: lesson.id, status: json?.status, isCompleted: isDone }
         }));
-        if (json?.status === 'completed' && ((json?.lesson_title && json.lesson_title !== lesson?.title) || (json?.lesson_description && json.lesson_description !== lesson?.description))) {
-          window.dispatchEvent(new CustomEvent('lesson-title-updated', { detail: { lessonId: lesson.id, newTitle: json.lesson_title, newDescription: json.lesson_description } }));
+        if (isDone && activeVideoId && onLessonUpdated && Array.isArray(lesson?.videos)) {
+          const targetVid = lesson.videos.find((v) => v.id === activeVideoId);
+          if (targetVid && targetVid.is_transcribed === false) {
+            onLessonUpdated({
+              ...lesson,
+              videos: lesson.videos.map((v) => (v.id === activeVideoId ? { ...v, is_transcribed: true } : v))
+            });
+          }
         }
       }
     } catch (err) {
@@ -79,7 +88,7 @@ export default function LessonAiTranscriptionTab({
     } finally {
       setLoading(false);
     }
-  }, [courseId, moduleId, lesson?.id, selectedLang]);
+  }, [courseId, moduleId, lesson, activeVideoId, selectedLang, onLessonUpdated]);
 
   useEffect(() => {
     const existing = cacheKey ? transcriptionMemoryCache.get(cacheKey) : null;
@@ -90,7 +99,7 @@ export default function LessonAiTranscriptionTab({
     } else {
       fetchTranscription(true);
     }
-  }, [fetchTranscription, lesson?.id]);
+  }, [fetchTranscription, cacheKey]);
 
   // Polling silencioso a cada 3s enquanto o status for 'processing' (sem recarregar tela inteira)
   useEffect(() => {
@@ -102,18 +111,26 @@ export default function LessonAiTranscriptionTab({
     }
   }, [data?.status, fetchTranscription]);
 
-  const handleTriggerTranscription = async () => {
+  const handleTriggerTranscription = async (forceRetranscribe = false) => {
     if (!isManager) return;
     try {
       setTranscribing(true);
-      addToast('Processamento iniciado! A IA está transcrevendo e elaborando o resumo...', 'info');
+      addToast(
+        activeVideoId && (lesson?.videos?.length || 0) > 1
+          ? `Processando Parte ${activePartNumber}! A IA está gerando a transcrição, resumo e capítulos desta parte...`
+          : 'Processamento iniciado! A IA está transcrevendo e elaborando o resumo...',
+        'info'
+      );
 
       const res = await fetch(
         `/api/v1/courses/${courseId}/modules/${moduleId}/lessons/${lesson.id}/transcribe`,
         {
           method: 'POST',
           headers: getAuthHeaders(),
-          body: JSON.stringify({})
+          body: JSON.stringify({
+            video_id: activeVideoId || null,
+            force_retranscribe: Boolean(forceRetranscribe)
+          })
         }
       );
 
@@ -178,7 +195,7 @@ export default function LessonAiTranscriptionTab({
   const handleUpdateChapters = (updatedChapters) => {
     setData((prev) => {
       const next = { ...prev, chapters: updatedChapters };
-      if (lesson?.id) transcriptionMemoryCache.set(lesson.id, next);
+      if (cacheKey) transcriptionMemoryCache.set(cacheKey, next);
       return next;
     });
     window.dispatchEvent(new CustomEvent('video-chapters-loaded', { detail: { chapters: updatedChapters } }));
@@ -186,17 +203,7 @@ export default function LessonAiTranscriptionTab({
 
   if (loading) {
     return (
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          minHeight: '260px',
-          color: subTextColor,
-          gap: '10px'
-        }}
-        data-testid="ai-transcription-loading"
-      >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '260px', color: subTextColor, gap: '10px' }} data-testid="ai-transcription-loading">
         <Loader2 size={20} className="animate-spin" />
         <span style={{ fontSize: '14px' }}>Carregando dados da aula...</span>
       </div>
@@ -206,38 +213,24 @@ export default function LessonAiTranscriptionTab({
   const isCompleted = data?.status === 'completed' && (data?.full_transcript || data?.summary_markdown || data?.summary_html);
   const isProcessing = transcribing || data?.status === 'processing';
 
-  // Se falhou: exibe erro técnico exclusivamente para Administradores e Super Admins (alunos veem estado neutro)
   if (data?.status === 'failed' && !isProcessing && isManager) {
     return (
       <LessonAiTranscriptionErrorState
         errorMessage={data?.error_message}
         updatedAt={data?.updated_at}
         createdAt={data?.created_at}
-        onRetry={handleTriggerTranscription}
+        onRetry={() => handleTriggerTranscription(false)}
         isRetrying={transcribing}
         isLightBg={isLightBg}
       />
     );
   }
 
-  // Se não foi gerado ainda (ou se a parte atual ainda não foi transcrita)
   if ((!isCompleted || isCurrentPartUntranscribed) && !isProcessing) {
     return (
       <div
         data-testid="ai-transcription-empty"
-        style={{
-          marginTop: '20px',
-          padding: '36px 24px',
-          borderRadius: '12px',
-          border: `1px dashed ${borderColor}`,
-          backgroundColor: cardBg,
-          textAlign: 'center',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '12px'
-        }}
+        style={{ marginTop: '20px', padding: '36px 24px', borderRadius: '12px', border: `1px dashed ${borderColor}`, backgroundColor: cardBg, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '12px' }}
       >
         <div style={{ width: '52px', height: '52px', borderRadius: '50%', backgroundColor: 'rgba(59, 130, 246, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#3b82f6' }}>
           <Sparkles size={26} />
@@ -248,7 +241,7 @@ export default function LessonAiTranscriptionTab({
         <p style={{ fontSize: '13.5px', color: subTextColor, maxWidth: '480px', margin: 0, lineHeight: 1.6 }}>
           {isCurrentPartUntranscribed
             ? (isManager
-              ? `A Parte ${activePartNumber} ainda não foi transcrita. Clique abaixo para processar apenas as partes novas e atualizar o resumo da aula.`
+              ? `A Parte ${activePartNumber} ainda não foi transcrita. Clique abaixo para transcrever e gerar o resumo e capítulos exclusivos da Parte ${activePartNumber}.`
               : `A transcrição e o resumo da Parte ${activePartNumber} ainda não foram gerados pelo instrutor.`)
             : (isManager
               ? 'Transforme o vídeo desta aula em texto integral com o Whisper da OpenAI e gere um documento inteligente com os principais destaques pedagógicos.'
@@ -259,23 +252,9 @@ export default function LessonAiTranscriptionTab({
           <button
             type="button"
             data-testid="btn-trigger-ai-transcription"
-            onClick={handleTriggerTranscription}
+            onClick={() => handleTriggerTranscription(false)}
             disabled={isProcessing}
-            style={{
-              marginTop: '10px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '10px 20px',
-              backgroundColor: '#3b82f6',
-              color: '#ffffff',
-              border: 'none',
-              borderRadius: '8px',
-              fontWeight: 600,
-              fontSize: '13.5px',
-              cursor: 'pointer',
-              boxShadow: '0 4px 14px rgba(59, 130, 246, 0.3)'
-            }}
+            style={{ marginTop: '10px', display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 20px', backgroundColor: '#3b82f6', color: '#ffffff', border: 'none', borderRadius: '8px', fontWeight: 600, fontSize: '13.5px', cursor: 'pointer', boxShadow: '0 4px 14px rgba(59, 130, 246, 0.3)' }}
           >
             <Sparkles size={16} />
             <span>Gerar Transcrição com IA</span>
@@ -424,6 +403,7 @@ export default function LessonAiTranscriptionTab({
           courseId={courseId}
           moduleId={moduleId}
           lessonId={lesson?.id}
+          activeVideoId={activeVideoId}
           onUpdateChapters={handleUpdateChapters}
         />
       )}
@@ -491,7 +471,7 @@ export default function LessonAiTranscriptionTab({
         loading={transcribing}
         isLightBg={isLightBg}
         onClose={() => setShowRetriggerConfirmModal(false)}
-        onConfirm={async () => { setShowRetriggerConfirmModal(false); await handleTriggerTranscription(); }}
+        onConfirm={async () => { setShowRetriggerConfirmModal(false); await handleTriggerTranscription(true); }}
       />
     </div>
   );

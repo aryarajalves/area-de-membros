@@ -70,5 +70,9 @@ backend/app/uploads/community/
 backend/app/uploads/community_stories/
 backend/app/uploads/community_feed/
 backend/app/uploads/*.json
+backend/app/uploads/support/
+backend/app/uploads/introductions/
+backend/app/uploads/chat_media/
+backend/app/uploads/funnel_media/
 backend/uploads/
 

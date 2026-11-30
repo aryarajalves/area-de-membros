@@ -98,3 +98,39 @@ def test_support_my_courses_includes_modules_and_create_topic_with_multi_media_a
     assert items[0]["module_title"] == "Módulo 1 - Comece por aqui"
     assert items[0]["lesson_title"] == "Aula 2 - Desvendando o Mapa Astral"
     assert len(items[0]["image_urls"]) == 2
+
+
+def test_support_upload_media_accepts_video_and_blocks_invalid_extension():
+    db = TestingSessionLocal()
+    try:
+        instructor = db.query(User).filter(User.email == "support_media_instr@example.com").first()
+        if not instructor:
+            instructor = User(
+                email="support_media_instr@example.com",
+                name="Instrutor Mídia Suporte",
+                hashed_password=get_password_hash("SenhaForte123!"),
+                role="admin",
+                is_active=True,
+            )
+            db.add(instructor)
+            db.commit()
+            db.refresh(instructor)
+        headers = {"Authorization": f"Bearer {create_access_token({'sub': str(instructor.id), 'role': 'admin'})}"}
+    finally:
+        db.close()
+
+    res_vid = client.post(
+        "/api/v1/support/upload-image",
+        headers=headers,
+        files={"file": ("tutorial_ajuda.mp4", b"\x00\x00\x00\x18ftypmp42mock", "video/mp4")},
+    )
+    assert res_vid.status_code == 200
+    assert res_vid.json()["image_url"].endswith(".mp4")
+
+    res_bad = client.post(
+        "/api/v1/support/upload-image",
+        headers=headers,
+        files={"file": ("malware.exe", b"MZ", "application/octet-stream")},
+    )
+    assert res_bad.status_code == 400
+

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   AlertTriangle, CheckCircle2, Search, RefreshCw
 } from 'lucide-react';
@@ -21,13 +21,28 @@ export default function LessonReportsManagement({ onUpdateSummary, bgColor = '#0
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filterType, setFilterType] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
+  const [serverMeta, setServerMeta] = useState({
+    paginated: null,
+    total: 0,
+    totalPages: 1,
+    pendingCount: 0,
+    resolvedCount: 0,
+    totalReports: 0
+  });
+  const serverPaginatedRef = useRef(null);
   const [actionLoadingId, setActionLoadingId] = useState(null);
   const [deleteModalState, setDeleteModalState] = useState({ isOpen: false, id: null, title: '' });
   const [resolveModalState, setResolveModalState] = useState({ isOpen: false, report: null });
   const { addToast } = useToast();
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchTerm), 250);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
 
   const isLightBg = ['#f8fafc', '#ffffff', '#f1f5f9'].includes((bgColor || '').toLowerCase());
   const textColor = isLightBg ? '#1e293b' : '#f8fafc';
@@ -40,13 +55,44 @@ export default function LessonReportsManagement({ onUpdateSummary, bgColor = '#0
   const fetchReports = useCallback(async () => {
     setLoading(true);
     const token = localStorage.getItem('auth_token');
+    const params = new URLSearchParams({
+      page: String(currentPage),
+      limit: String(ITEMS_PER_PAGE)
+    });
+    if (filterStatus && filterStatus !== 'all') params.set('status', filterStatus);
+    if (filterType && filterType !== 'all') params.set('issue_type', filterType);
+    if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim());
+
     try {
-      const res = await fetch('/api/v1/courses/reports', {
+      const res = await fetch(`/api/v1/courses/reports?${params.toString()}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
       if (res.ok) {
         const data = await res.json();
-        setReports(data || []);
+        if (data && Array.isArray(data.items)) {
+          serverPaginatedRef.current = true;
+          setServerMeta({
+            paginated: true,
+            total: Number(data.total ?? data.items.length),
+            totalPages: Math.max(1, Number(data.total_pages ?? 1)),
+            pendingCount: Number(data.pending_count ?? 0),
+            resolvedCount: Number(data.resolved_count ?? 0),
+            totalReports: Number(data.total_reports ?? data.total ?? data.items.length)
+          });
+          setReports(data.items);
+        } else {
+          serverPaginatedRef.current = false;
+          const loaded = Array.isArray(data) ? data : [];
+          setServerMeta({
+            paginated: false,
+            total: loaded.length,
+            totalPages: Math.max(1, Math.ceil(loaded.length / ITEMS_PER_PAGE)),
+            pendingCount: loaded.filter(r => r.status === 'open').length,
+            resolvedCount: loaded.filter(r => r.status === 'resolved').length,
+            totalReports: loaded.length
+          });
+          setReports(loaded);
+        }
       } else {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.detail || 'Erro ao carregar relatos.');
@@ -56,24 +102,29 @@ export default function LessonReportsManagement({ onUpdateSummary, bgColor = '#0
     } finally {
       setLoading(false);
     }
-  }, [addToast]);
+  }, [addToast, currentPage, filterStatus, filterType, debouncedSearch]);
 
   useEffect(() => {
+    if (serverPaginatedRef.current === false) return;
     fetchReports();
   }, [fetchReports]);
 
+  const isServerPaginated = serverMeta.paginated === true;
+
   // Estatísticas
   const stats = useMemo(() => {
+    if (isServerPaginated) {
+      return {
+        total: serverMeta.totalReports,
+        pending: serverMeta.pendingCount,
+        resolved: serverMeta.resolvedCount
+      };
+    }
     const total = reports.length;
     const pending = reports.filter(r => r.status === 'open').length;
     const resolved = reports.filter(r => r.status === 'resolved').length;
     return { total, pending, resolved };
-  }, [reports]);
-
-  // Resetar página ao alterar filtros ou busca
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm, filterType, filterStatus]);
+  }, [isServerPaginated, serverMeta, reports]);
 
   // Alternar status (open <-> resolved)
   const handleToggleStatus = async (report) => {
@@ -90,7 +141,11 @@ export default function LessonReportsManagement({ onUpdateSummary, bgColor = '#0
         body: JSON.stringify({ status: newStatus })
       });
       if (res.ok) {
-        setReports(prev => prev.map(r => r.id === report.id ? { ...r, status: newStatus } : r));
+        if (serverPaginatedRef.current === true) {
+          await fetchReports();
+        } else {
+          setReports(prev => prev.map(r => r.id === report.id ? { ...r, status: newStatus } : r));
+        }
         addToast(
           newStatus === 'resolved'
             ? 'Relato marcado como resolvido! Notificação enviada ao aluno na DM.'
@@ -122,7 +177,15 @@ export default function LessonReportsManagement({ onUpdateSummary, bgColor = '#0
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
       if (res.ok) {
-        setReports(prev => prev.filter(r => r.id !== reportId));
+        if (serverPaginatedRef.current === true) {
+          if (reports.length <= 1 && currentPage > 1) {
+            setCurrentPage(currentPage - 1);
+          } else {
+            await fetchReports();
+          }
+        } else {
+          setReports(prev => prev.filter(r => r.id !== reportId));
+        }
         addToast('Relato excluído com sucesso.', 'success');
         if (onUpdateSummary) onUpdateSummary();
       } else {
@@ -171,8 +234,9 @@ export default function LessonReportsManagement({ onUpdateSummary, bgColor = '#0
     }));
   };
 
-  // Relatos filtrados
+  // Relatos filtrados (em modo legado; em modo servidor a filtragem ocorre no banco)
   const filteredReports = useMemo(() => {
+    if (isServerPaginated) return reports;
     return reports.filter(r => {
       const matchesSearch =
         searchTerm === '' ||
@@ -187,13 +251,16 @@ export default function LessonReportsManagement({ onUpdateSummary, bgColor = '#0
 
       return matchesSearch && matchesType && matchesStatus;
     });
-  }, [reports, searchTerm, filterType, filterStatus]);
+  }, [isServerPaginated, reports, searchTerm, filterType, filterStatus]);
+
+  const totalItems = isServerPaginated ? serverMeta.total : filteredReports.length;
 
   // Relatos paginados (20 por página)
   const paginatedReports = useMemo(() => {
+    if (isServerPaginated) return reports;
     const start = (currentPage - 1) * ITEMS_PER_PAGE;
     return filteredReports.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredReports, currentPage]);
+  }, [isServerPaginated, reports, filteredReports, currentPage]);
 
   return (
     <div
@@ -281,7 +348,7 @@ export default function LessonReportsManagement({ onUpdateSummary, bgColor = '#0
               type="text"
               placeholder="Buscar por aluno, e-mail, aula ou problema..."
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
               className="form-control-modern"
               style={{ paddingLeft: '36px', fontSize: '13px' }}
               data-testid="search-reports-input"
@@ -291,7 +358,7 @@ export default function LessonReportsManagement({ onUpdateSummary, bgColor = '#0
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <select
               value={filterType}
-              onChange={(e) => setFilterType(e.target.value)}
+              onChange={(e) => { setFilterType(e.target.value); setCurrentPage(1); }}
               className="form-control-modern"
               style={{ fontSize: '13px', width: 'auto', minWidth: '160px' }}
               data-testid="filter-issue-type"
@@ -306,7 +373,7 @@ export default function LessonReportsManagement({ onUpdateSummary, bgColor = '#0
 
             <select
               value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
+              onChange={(e) => { setFilterStatus(e.target.value); setCurrentPage(1); }}
               className="form-control-modern"
               style={{ fontSize: '13px', width: 'auto', minWidth: '140px' }}
               data-testid="filter-status"
@@ -325,7 +392,7 @@ export default function LessonReportsManagement({ onUpdateSummary, bgColor = '#0
           <RefreshCw size={28} className="spin-animation" style={{ margin: '0 auto 12px' }} />
           <p style={{ margin: 0, fontSize: '14px' }}>Carregando relatos das aulas...</p>
         </div>
-      ) : filteredReports.length === 0 ? (
+      ) : totalItems === 0 ? (
         <div className="table-card" style={{ textAlign: 'center', padding: '60px 24px', backgroundColor: cardBg, borderRadius: '10px', border: cardBorder, color: subTextColor }} data-testid="empty-reports-state">
           <CheckCircle2 size={42} color="#10b981" style={{ margin: '0 auto 12px', opacity: 0.8 }} />
           <h3 style={{ fontSize: '16px', fontWeight: 600, color: textColor, margin: '0 0 4px 0' }}>
@@ -365,7 +432,7 @@ export default function LessonReportsManagement({ onUpdateSummary, bgColor = '#0
           {/* Paginação (20 por página) */}
           <LessonReportsPagination
             currentPage={currentPage}
-            totalItems={filteredReports.length}
+            totalItems={totalItems}
             itemsPerPage={ITEMS_PER_PAGE}
             onPageChange={setCurrentPage}
             isLightBg={isLightBg}

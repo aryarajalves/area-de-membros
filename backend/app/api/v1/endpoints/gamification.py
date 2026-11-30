@@ -251,7 +251,7 @@ def get_user_point_history(
     records = (
         db.query(GamificationPoint)
         .filter(GamificationPoint.user_id == current_user.id)
-        .order_by(desc(GamificationPoint.created_at))
+        .order_by(desc(GamificationPoint.created_at), desc(GamificationPoint.id))
         .limit(limit)
         .all()
     )

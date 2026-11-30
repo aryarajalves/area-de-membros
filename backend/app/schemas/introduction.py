@@ -25,9 +25,9 @@ class IntroductionPostCreate(BaseModel):
     content: str = Field(..., min_length=5, max_length=20000, description="Texto de apresentação")
 
     # Mídias e Vídeos
-    media_type: Optional[str] = Field("none", description="Tipo de mídia: none, image, video, youtube, vimeo, loom")
-    media_url: Optional[str] = Field(None, description="URL da foto ou vídeo no storage")
-    video_embed_url: Optional[str] = Field(None, description="URL de vídeo do YouTube, Vimeo ou Loom")
+    media_type: Optional[str] = Field("none", max_length=30, description="Tipo de mídia: none, image, video, youtube, vimeo, loom")
+    media_url: Optional[str] = Field(None, max_length=2048, description="URL da foto ou vídeo no storage")
+    video_embed_url: Optional[str] = Field(None, max_length=2048, description="URL de vídeo do YouTube, Vimeo ou Loom")
 
     # Redes Sociais e Networking
     instagram: Optional[str] = Field(None, max_length=100)
@@ -40,28 +40,28 @@ class IntroductionPostCreate(BaseModel):
     location: Optional[str] = Field(None, max_length=100)
 
     # Matchmaking de Parcerias
-    seeking: Optional[str] = Field(None, description="O que busca na comunidade")
-    offering: Optional[str] = Field(None, description="Como posso ajudar / O que domino")
+    seeking: Optional[str] = Field(None, max_length=2000, description="O que busca na comunidade")
+    offering: Optional[str] = Field(None, max_length=2000, description="Como posso ajudar / O que domino")
 
 
 class IntroductionPostUpdate(BaseModel):
     title: Optional[str] = Field(None, min_length=2, max_length=255)
     content: Optional[str] = Field(None, min_length=5, max_length=20000)
 
-    media_type: Optional[str] = None
-    media_url: Optional[str] = None
-    video_embed_url: Optional[str] = None
+    media_type: Optional[str] = Field(None, max_length=30)
+    media_url: Optional[str] = Field(None, max_length=2048)
+    video_embed_url: Optional[str] = Field(None, max_length=2048)
 
-    instagram: Optional[str] = None
-    linkedin: Optional[str] = None
-    whatsapp: Optional[str] = None
-    website: Optional[str] = None
+    instagram: Optional[str] = Field(None, max_length=100)
+    linkedin: Optional[str] = Field(None, max_length=255)
+    whatsapp: Optional[str] = Field(None, max_length=50)
+    website: Optional[str] = Field(None, max_length=255)
 
-    niche: Optional[str] = None
-    location: Optional[str] = None
+    niche: Optional[str] = Field(None, max_length=100)
+    location: Optional[str] = Field(None, max_length=100)
 
-    seeking: Optional[str] = None
-    offering: Optional[str] = None
+    seeking: Optional[str] = Field(None, max_length=2000)
+    offering: Optional[str] = Field(None, max_length=2000)
     is_pinned: Optional[bool] = None
     is_example: Optional[bool] = None
 

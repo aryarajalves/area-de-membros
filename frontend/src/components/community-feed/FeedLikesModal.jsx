@@ -1,19 +1,39 @@
 import React, { useEffect, useState } from 'react';
-import { Heart, X, Loader2 } from 'lucide-react';
+import { Heart, X, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { fetchFeedPostLikes } from './communityFeedApi';
 
 export default function FeedLikesModal({ isOpen, postId, onClose }) {
   const [likes, setLikes] = useState([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    if (isOpen && postId) {
+      setPage(1);
+    }
+  }, [isOpen, postId]);
 
   useEffect(() => {
     if (!isOpen || !postId) return;
     let isMounted = true;
     setIsLoading(true);
 
-    fetchFeedPostLikes(postId)
+    const req = page === 1 ? fetchFeedPostLikes(postId) : fetchFeedPostLikes(postId, page);
+    req
       .then((data) => {
-        if (isMounted) setLikes(data || []);
+        if (!isMounted) return;
+        if (data && Array.isArray(data.items)) {
+          setLikes(data.items);
+          setTotal(Number(data.total ?? data.items.length));
+          setTotalPages(Math.max(1, Number(data.total_pages ?? 1)));
+        } else {
+          const list = Array.isArray(data) ? data : [];
+          setLikes(list);
+          setTotal(list.length);
+          setTotalPages(1);
+        }
       })
       .catch(() => {})
       .finally(() => {
@@ -23,7 +43,7 @@ export default function FeedLikesModal({ isOpen, postId, onClose }) {
     return () => {
       isMounted = false;
     };
-  }, [isOpen, postId]);
+  }, [isOpen, postId, page]);
 
   if (!isOpen) return null;
 
@@ -57,7 +77,7 @@ export default function FeedLikesModal({ isOpen, postId, onClose }) {
           <div className="feed-likes-title-wrapper">
             <Heart size={18} className="feed-likes-heart-icon" />
             <h3 className="feed-likes-modal-title">Quem Curtiu</h3>
-            <span className="feed-likes-count-pill">{likes.length}</span>
+            <span className="feed-likes-count-pill">{total}</span>
           </div>
 
           <button
@@ -109,6 +129,66 @@ export default function FeedLikesModal({ isOpen, postId, onClose }) {
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {totalPages > 1 && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingTop: '12px',
+                marginTop: '12px',
+                borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                fontSize: '0.78rem',
+                color: '#94a3b8',
+              }}
+              data-testid="feed-likes-pagination"
+            >
+              <span>Página {page} de {totalPages}</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <button
+                  type="button"
+                  disabled={page <= 1 || isLoading}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  data-testid="feed-likes-prev-btn"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '4px 10px',
+                    borderRadius: '6px',
+                    border: '1px solid rgba(255, 255, 255, 0.14)',
+                    background: 'transparent',
+                    color: '#e2e8f0',
+                    cursor: page <= 1 ? 'not-allowed' : 'pointer',
+                    opacity: page <= 1 ? 0.45 : 1,
+                  }}
+                >
+                  <ChevronLeft size={14} /> Anterior
+                </button>
+                <button
+                  type="button"
+                  disabled={page >= totalPages || isLoading}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  data-testid="feed-likes-next-btn"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '4px 10px',
+                    borderRadius: '6px',
+                    border: '1px solid rgba(255, 255, 255, 0.14)',
+                    background: 'transparent',
+                    color: '#e2e8f0',
+                    cursor: page >= totalPages ? 'not-allowed' : 'pointer',
+                    opacity: page >= totalPages ? 0.45 : 1,
+                  }}
+                >
+                  Próxima <ChevronRight size={14} />
+                </button>
+              </div>
             </div>
           )}
         </div>

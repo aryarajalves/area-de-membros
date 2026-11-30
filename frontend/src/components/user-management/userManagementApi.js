@@ -76,3 +76,40 @@ export const createUserManualApi = async (userData, token) => {
   if (!res.ok) throw new Error(data.detail || 'Erro ao criar usuário.');
   return data;
 };
+
+export const createInviteApi = async (payload, token) => {
+  const authToken = getStoredToken(token);
+  const res = await fetch('/api/v1/auth/invites', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+    body: JSON.stringify(payload),
+  });
+  let data = {};
+  const responseText = await res.text();
+  try { data = JSON.parse(responseText); } catch { data = { detail: 'Erro interno no servidor ao processar o convite.' }; }
+  if (!res.ok) throw new Error(data.detail || 'Erro ao gerar convite.');
+  return data;
+};
+
+export const updateUserRoleApi = async (userId, payload, token) => {
+  const authToken = getStoredToken(token);
+  const res = await fetch(`/api/v1/auth/users/${userId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.detail || 'Erro ao atualizar perfil.');
+  return data;
+};
+
+export const requestPasswordResetApi = async (userId, token) => {
+  const authToken = getStoredToken(token);
+  const res = await fetch(`/api/v1/auth/users/${userId}/reset-password-request`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${authToken}` },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.detail || 'Erro ao gerar link de redefinição.');
+  return data;
+};

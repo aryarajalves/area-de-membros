@@ -158,3 +158,69 @@ def test_list_chat_members_unauthorized():
     """Valida que acesso sem token JWT é bloqueado com 401 Unauthorized."""
     res = client.get("/api/v1/chat/members")
     assert res.status_code == 401
+
+
+def test_list_chat_members_students_pagination_ordering_and_search(chat_members_seed):
+    """Valida paginação de 20 alunos por página, ordenação (online primeiro + A-Z) e busca."""
+    from unittest.mock import patch
+
+    db = TestingSessionLocal()
+    created_emails = []
+    online_user_id = None
+    try:
+        for i in range(1, 26):
+            email = f"pag_aluno_{i:02d}@test.com"
+            created_emails.append(email)
+            existing = db.query(User).filter(User.email == email).first()
+            if not existing:
+                u = User(
+                    email=email,
+                    name=f"Pag Aluno {i:02d}",
+                    hashed_password=get_password_hash("pass123"),
+                    role="aluno",
+                    is_active=True,
+                )
+                db.add(u)
+                db.commit()
+                db.refresh(u)
+                if i == 25:
+                    online_user_id = u.id
+            else:
+                if i == 25:
+                    online_user_id = existing.id
+    finally:
+        db.close()
+
+    headers = get_headers(settings.SUPERADMIN_EMAIL, settings.SUPERADMIN_PASSWORD)
+
+    with patch("app.services.chat_ws_manager.chat_manager.get_online_user_ids", return_value={online_user_id}):
+        # Página 1 com limite 20
+        res_p1 = client.get("/api/v1/chat/members?channel_type=general&students_page=1&students_limit=20", headers=headers)
+        assert res_p1.status_code == 200, res_p1.text
+        p1 = res_p1.json()
+        assert len(p1["students"]) == 20
+        assert p1["students_page"] == 1
+        assert p1["students_limit"] == 20
+        assert p1["students_total"] >= 27
+        assert p1["students_total_pages"] >= 2
+        assert p1["students_has_next"] is True
+        assert p1["students_has_prev"] is False
+        # O aluno online (Pag Aluno 25) deve vir antes dos offline na página 1
+        assert p1["students"][0]["id"] == online_user_id
+        assert p1["students"][0]["is_online"] is True
+
+        # Página 2
+        res_p2 = client.get("/api/v1/chat/members?channel_type=general&students_page=2&students_limit=20", headers=headers)
+        assert res_p2.status_code == 200, res_p2.text
+        p2 = res_p2.json()
+        assert p2["students_page"] == 2
+        assert p2["students_has_prev"] is True
+        assert len(p2["students"]) >= 7
+
+        # Busca por 'Pag Aluno 25' em toda a base
+        res_search = client.get("/api/v1/chat/members?channel_type=general&search=Pag%20Aluno%2025", headers=headers)
+        assert res_search.status_code == 200, res_search.text
+        sdata = res_search.json()
+        assert sdata["students_total"] == 1
+        assert len(sdata["students"]) == 1
+        assert sdata["students"][0]["email"] == "pag_aluno_25@test.com"

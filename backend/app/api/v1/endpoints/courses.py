@@ -15,12 +15,14 @@ from app.schemas.course import (
     CourseCreate, CourseUpdate, CourseResponse, CourseDetailResponse,
     ModuleCreate, ModuleUpdate, ModuleResponse, ModuleDetailResponse, LessonCreate, LessonUpdate, LessonResponse,
     LessonVideoCreate, LessonVideoResponse, LessonAttachmentCreate, LessonAttachmentUpdate, LessonAttachmentResponse,
-    CommentCreate, CommentResponse, CommentLikeToggleResponse, PlatformThemeUpdate, PlatformThemeResponse
+    CommentCreate, CommentResponse, CommentLikeToggleResponse, PaginatedLessonCommentsResponse,
+    PlatformThemeUpdate, PlatformThemeResponse
 )
 from app.api.v1.endpoints.users import get_current_user, require_admin_or_superadmin
 from app.services.storage import upload_media_file, delete_media_file
 from app.services.course_bundle_service import sync_course_bundles, attach_bundles_to_courses, get_effective_user_course_ids
 from app.services.drip_content import apply_drip_content_to_course_modules
+from app.services.lesson_comments_service import list_paginated_lesson_comments
 
 router = APIRouter(prefix="/courses", tags=["Courses"])
 
@@ -480,6 +482,33 @@ async def generate_module_ai_overview(
 # AULAS (LESSONS)
 # ============================================================================
 
+
+def _sync_lesson_video_parts(db: Session, lesson: Lesson, videos_in, old_cache: dict = None):
+    """Persiste partes de vídeo isolando descrições de partes adicionais (order_index > 0)."""
+    cache = old_cache or {}
+    main_desc_clean = (lesson.description or "").strip()
+    for idx, v in enumerate(videos_in):
+        cached_entry = cache.get(v.video_url)
+        cached_txt = cached_entry[0] if isinstance(cached_entry, tuple) else cached_entry
+        cached_sum = cached_entry[1] if isinstance(cached_entry, tuple) else None
+        part_order = v.order_index if v.order_index is not None else idx
+        raw_desc = v.description.strip() if v.description else ""
+        if part_order == 0:
+            part_desc = raw_desc or lesson.description
+        elif raw_desc and (cached_txt or raw_desc != main_desc_clean):
+            part_desc = raw_desc
+        else:
+            part_desc = None
+        db.add(LessonVideo(
+            lesson_id=lesson.id, order_index=part_order, duration=v.duration,
+            language=v.language or "pt", language_label=v.language_label or f"Parte {idx + 1}",
+            title=v.title.strip() if v.title else f"Parte {idx + 1}", description=part_desc,
+            video_url=v.video_url, video_type=v.video_type or "upload",
+            transcript_text=cached_txt, transcribed_video_url=v.video_url if cached_txt else None,
+            summary_data_json=cached_sum if cached_txt else None
+        ))
+
+
 @router.post(
     "/{course_id}/modules/{module_id}/lessons",
     response_model=LessonResponse,
@@ -530,18 +559,7 @@ def create_lesson(
 
     # Persiste os vídeos / partes da aula
     if lesson_in.videos:
-        for idx, v in enumerate(lesson_in.videos):
-            db.add(LessonVideo(
-                lesson_id=new_lesson.id,
-                order_index=v.order_index if v.order_index is not None else idx,
-                duration=v.duration,
-                language=v.language or "pt",
-                language_label=v.language_label or f"Parte {idx + 1}",
-                title=v.title.strip() if v.title else f"Parte {idx + 1}",
-                description=v.description if v.description is not None else new_lesson.description,
-                video_url=v.video_url,
-                video_type=v.video_type or "upload"
-            ))
+        _sync_lesson_video_parts(db, new_lesson, lesson_in.videos)
         db.commit()
         db.refresh(new_lesson)
     elif new_lesson.video_url:
@@ -620,24 +638,10 @@ def update_lesson(
     if lesson_in.release_date is not None: lesson.release_date = lesson_in.release_date
 
     if lesson_in.videos is not None:
-        # Preserva cache de transcrição das partes cuja video_url não mudou
-        old_cache = {v.video_url: v.transcript_text for v in lesson.videos if v.transcript_text and v.transcribed_video_url == v.video_url}
+        # Preserva cache de transcrição e resumo das partes cuja video_url não mudou
+        old_cache = {v.video_url: (v.transcript_text, v.summary_data_json) for v in lesson.videos if v.transcript_text and v.transcribed_video_url == v.video_url}
         db.query(LessonVideo).filter(LessonVideo.lesson_id == lesson_id).delete()
-        for idx, v in enumerate(lesson_in.videos):
-            cached_txt = old_cache.get(v.video_url)
-            db.add(LessonVideo(
-                lesson_id=lesson_id,
-                order_index=v.order_index if v.order_index is not None else idx,
-                duration=v.duration,
-                language=v.language or "pt",
-                language_label=v.language_label or f"Parte {idx + 1}",
-                title=v.title.strip() if v.title else f"Parte {idx + 1}",
-                description=v.description if v.description is not None else lesson.description,
-                video_url=v.video_url,
-                video_type=v.video_type or "upload",
-                transcript_text=cached_txt,
-                transcribed_video_url=v.video_url if cached_txt else None
-            ))
+        _sync_lesson_video_parts(db, lesson, lesson_in.videos, old_cache)
         if lesson_in.videos:
             lesson.video_url = lesson_in.videos[0].video_url
             lesson.video_type = lesson_in.videos[0].video_type or "upload"
@@ -649,11 +653,11 @@ def update_lesson(
         if lesson_in.video_url is not None:
             lesson.video_url = lesson_in.video_url
             for v in lesson.videos:
-                if v.language == "pt" or len(lesson.videos) == 1:
+                if (v.order_index or 0) == 0 and (v.language == "pt" or len(lesson.videos) == 1):
                     v.video_url = lesson_in.video_url
         if lesson_in.title is not None or lesson_in.description is not None:
             for v in lesson.videos:
-                if v.language == "pt" or len(lesson.videos) == 1:
+                if (v.order_index or 0) == 0 and (v.language == "pt" or len(lesson.videos) == 1):
                     if lesson_in.title is not None:
                         v.title = lesson.title
                     if lesson_in.description is not None:
@@ -799,7 +803,7 @@ def update_lesson_attachment(
 
 @router.get(
     "/{course_id}/modules/{module_id}/lessons/{lesson_id}/comments",
-    response_model=List[CommentResponse],
+    response_model=PaginatedLessonCommentsResponse,
     tags=["Comentários da Aula"],
     summary="Listar Comentários da Aula"
 )
@@ -807,50 +811,24 @@ def list_lesson_comments(
     course_id: int,
     module_id: int,
     lesson_id: int,
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
+    target_comment_id: Optional[int] = Query(None, ge=1),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Lista todos os comentários raiz de uma aula específica com suas respectivas respostas."""
+    """Lista comentários raiz da aula paginados no banco com suas respectivas respostas e curtidas."""
     if current_user.role == "aluno":
         _verify_student_course_access(db, current_user.id, course_id)
 
-    comments = db.query(LessonComment).filter(
-        LessonComment.lesson_id == lesson_id,
-        LessonComment.parent_id.is_(None)
-    ).order_by(LessonComment.created_at.asc()).all()
-
-    # Mapeamento de curtidas para comentários e respostas
-    all_comment_ids = []
-    for c in comments:
-        all_comment_ids.append(c.id)
-        for r in (c.replies or []):
-            all_comment_ids.append(r.id)
-
-    user_liked_set = set()
-    likes_count_map = {}
-    if all_comment_ids:
-        user_likes = db.query(LessonCommentLike.comment_id).filter(
-            LessonCommentLike.comment_id.in_(all_comment_ids),
-            LessonCommentLike.user_id == current_user.id
-        ).all()
-        user_liked_set = {row[0] for row in user_likes}
-
-        counts = db.query(
-            LessonCommentLike.comment_id,
-            func.count(LessonCommentLike.id)
-        ).filter(
-            LessonCommentLike.comment_id.in_(all_comment_ids)
-        ).group_by(LessonCommentLike.comment_id).all()
-        likes_count_map = {row[0]: row[1] for row in counts}
-
-    for c in comments:
-        c.likes_count = likes_count_map.get(c.id, 0)
-        c.liked_by_me = c.id in user_liked_set
-        for r in (c.replies or []):
-            r.likes_count = likes_count_map.get(r.id, 0)
-            r.liked_by_me = r.id in user_liked_set
-
-    return comments
+    return list_paginated_lesson_comments(
+        db=db,
+        lesson_id=lesson_id,
+        current_user_id=current_user.id,
+        page=page,
+        limit=limit,
+        target_comment_id=target_comment_id,
+    )
 
 @router.post(
     "/{course_id}/modules/{module_id}/lessons/{lesson_id}/comments/{comment_id}/like",

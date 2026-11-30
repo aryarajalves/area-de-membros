@@ -130,6 +130,15 @@ export default function CustomVideoPlayer({
     return () => clearTimeout(timer);
   }, [src, fallbackDuration]);
 
+  // Proteção adicional caso o overlay de carregamento seja reativado por retry/proxy
+  useEffect(() => {
+    if (!isLoading) return undefined;
+    const safetyTimer = setTimeout(() => {
+      setIsLoading(false);
+    }, 400);
+    return () => clearTimeout(safetyTimer);
+  }, [isLoading, effectiveVideoSrc]);
+
   // Inicializa e atualiza duração ao carregar metadados do vídeo
   const handleLoadedMetadata = () => {
     setIsLoading(false);

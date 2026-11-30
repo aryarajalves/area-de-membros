@@ -1,31 +1,49 @@
 import React, { useState, useEffect } from 'react';
-import { Users, Search, Loader2, CheckCircle2, Mail, Phone, ChevronLeft, ChevronRight } from 'lucide-react';
-import { formatBrasiliaDate } from './googleCalendarHelper';
+import { Users, Search, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
+import EventAttendeeRow from './EventAttendeeRow';
 
 const ATTENDEES_PER_PAGE = 5;
 
-function getInitials(name = '') {
-  const parts = String(name).trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'U';
-  if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
 export default function EventAttendeesModal({ isOpen, event, onClose, addToast }) {
   const [attendees, setAttendees] = useState([]);
+  const [serverMeta, setServerMeta] = useState({ paginated: null, total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search), 250);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  useEffect(() => {
+    if (!isOpen || !event?.id) {
+      setServerMeta({ paginated: null, total: 0, totalPages: 1 });
+      setSearch('');
+      setDebouncedSearch('');
+      setCurrentPage(1);
+      return;
+    }
+  }, [isOpen, event?.id]);
+
+  useEffect(() => {
     if (!isOpen || !event?.id) return;
+    if (serverMeta.paginated === false) return;
     let isMounted = true;
 
     const fetchAttendees = async () => {
       setLoading(true);
       try {
         const token = localStorage.getItem('auth_token');
-        const res = await fetch(`/api/v1/events/${event.id}/attendees`, {
+        const params = new URLSearchParams({
+          page: String(currentPage),
+          limit: String(ATTENDEES_PER_PAGE),
+        });
+        if (debouncedSearch.trim()) {
+          params.set('search', debouncedSearch.trim());
+        }
+        const res = await fetch(`/api/v1/events/${event.id}/attendees?${params.toString()}`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         const data = await res.json();
@@ -33,7 +51,17 @@ export default function EventAttendeesModal({ isOpen, event, onClose, addToast }
           throw new Error(data.detail || 'Erro ao carregar participantes do evento.');
         }
         if (isMounted) {
-          setAttendees(Array.isArray(data) ? data : []);
+          if (Array.isArray(data)) {
+            setAttendees(data);
+            setServerMeta({ paginated: false, total: data.length, totalPages: 1 });
+          } else {
+            setAttendees(data.items || []);
+            setServerMeta({
+              paginated: true,
+              total: data.total ?? 0,
+              totalPages: data.total_pages ?? 1,
+            });
+          }
         }
       } catch (err) {
         if (isMounted) {
@@ -46,33 +74,38 @@ export default function EventAttendeesModal({ isOpen, event, onClose, addToast }
       }
     };
 
-    setSearch('');
-    setCurrentPage(1);
     fetchAttendees();
     return () => {
       isMounted = false;
     };
-  }, [isOpen, event?.id, addToast]);
+  }, [isOpen, event?.id, currentPage, debouncedSearch, addToast]);
 
   if (!isOpen || !event) return null;
 
-  const filteredAttendees = search.trim()
-    ? attendees.filter((att) => {
-        const term = search.trim().toLowerCase();
-        return (
-          (att.name || '').toLowerCase().includes(term) ||
-          (att.email || '').toLowerCase().includes(term) ||
-          (att.phone || '').toLowerCase().includes(term)
-        );
-      })
-    : attendees;
+  const filteredAttendees = serverMeta.paginated
+    ? attendees
+    : search.trim()
+      ? attendees.filter((att) => {
+          const term = search.trim().toLowerCase();
+          return (
+            (att.name || '').toLowerCase().includes(term) ||
+            (att.email || '').toLowerCase().includes(term) ||
+            (att.phone || '').toLowerCase().includes(term)
+          );
+        })
+      : attendees;
 
-  const totalPages = Math.max(1, Math.ceil(filteredAttendees.length / ATTENDEES_PER_PAGE));
+  const totalCount = serverMeta.paginated ? serverMeta.total : filteredAttendees.length;
+  const totalPages = serverMeta.paginated
+    ? serverMeta.totalPages
+    : Math.max(1, Math.ceil(filteredAttendees.length / ATTENDEES_PER_PAGE));
   const safePage = Math.min(currentPage, totalPages);
-  const paginatedAttendees = filteredAttendees.slice(
-    (safePage - 1) * ATTENDEES_PER_PAGE,
-    safePage * ATTENDEES_PER_PAGE
-  );
+  const paginatedAttendees = serverMeta.paginated
+    ? filteredAttendees
+    : filteredAttendees.slice(
+        (safePage - 1) * ATTENDEES_PER_PAGE,
+        safePage * ATTENDEES_PER_PAGE
+      );
 
   return (
     <div
@@ -175,7 +208,7 @@ export default function EventAttendeesModal({ isOpen, event, onClose, addToast }
               flexShrink: 0,
             }}
           >
-            {attendees.length} {attendees.length === 1 ? 'confirmado' : 'confirmados'}
+            {totalCount} {totalCount === 1 ? 'confirmado' : 'confirmados'}
           </span>
         </div>
 
@@ -233,7 +266,7 @@ export default function EventAttendeesModal({ isOpen, event, onClose, addToast }
               <Loader2 size={28} className="spin-animation" style={{ margin: '0 auto 10px' }} />
               <p style={{ fontSize: '13.5px', margin: 0 }}>Carregando lista de participantes...</p>
             </div>
-          ) : filteredAttendees.length === 0 ? (
+          ) : paginatedAttendees.length === 0 ? (
             <div
               data-testid="empty-event-attendees"
               style={{
@@ -259,148 +292,7 @@ export default function EventAttendeesModal({ isOpen, event, onClose, addToast }
             </div>
           ) : (
             paginatedAttendees.map((att) => (
-              <div
-                key={att.user_id}
-                data-testid={`event-attendee-item-${att.user_id}`}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: '10px',
-                  padding: '12px 14px',
-                  borderRadius: '11px',
-                  backgroundColor: 'rgba(30, 41, 59, 0.45)',
-                  border: '1px solid rgba(255, 255, 255, 0.08)',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: '1 1 200px' }}>
-                  {att.avatar_url ? (
-                    <img
-                      src={att.avatar_url}
-                      alt={att.name}
-                      style={{
-                        width: '38px',
-                        height: '38px',
-                        borderRadius: '50%',
-                        objectFit: 'cover',
-                        flexShrink: 0,
-                      }}
-                    />
-                  ) : (
-                    <div
-                      style={{
-                        width: '38px',
-                        height: '38px',
-                        borderRadius: '50%',
-                        backgroundColor: '#0284c7',
-                        color: '#fff',
-                        fontWeight: 700,
-                        fontSize: '13px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                      }}
-                    >
-                      {getInitials(att.name)}
-                    </div>
-                  )}
-
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                      <span
-                        style={{
-                          fontSize: '14px',
-                          fontWeight: 600,
-                          color: '#f8fafc',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {att.name}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: '10px',
-                          fontWeight: 700,
-                          padding: '1px 6px',
-                          borderRadius: '4px',
-                          backgroundColor:
-                            att.role === 'superadmin' || att.role === 'admin'
-                              ? 'rgba(56, 189, 248, 0.15)'
-                              : 'rgba(16, 185, 129, 0.15)',
-                          color:
-                            att.role === 'superadmin' || att.role === 'admin'
-                              ? '#38bdf8'
-                              : '#34d399',
-                          border:
-                            att.role === 'superadmin' || att.role === 'admin'
-                              ? '1px solid rgba(56, 189, 248, 0.35)'
-                              : '1px solid rgba(16, 185, 129, 0.35)',
-                        }}
-                      >
-                        {att.role === 'superadmin'
-                          ? 'Super Admin'
-                          : att.role === 'admin'
-                            ? 'Admin'
-                            : 'Aluno'}
-                      </span>
-                    </div>
-
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '12px',
-                        flexWrap: 'wrap',
-                        marginTop: '3px',
-                        fontSize: '12px',
-                        color: '#94a3b8',
-                      }}
-                    >
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
-                        <Mail size={11} color="#64748b" style={{ flexShrink: 0 }} />
-                        <span>{att.email}</span>
-                      </span>
-                      {att.phone && (
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
-                          <Phone size={11} color="#64748b" style={{ flexShrink: 0 }} />
-                          <span>{att.phone}</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {att.confirmed_at && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'flex-end',
-                      flexShrink: 0,
-                      marginLeft: 'auto',
-                      fontSize: '11px',
-                      color: '#64748b',
-                    }}
-                  >
-                    <span
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        color: '#34d399',
-                        fontWeight: 600,
-                      }}
-                    >
-                      <CheckCircle2 size={12} /> Confirmado
-                    </span>
-                    <span>{formatBrasiliaDate(att.confirmed_at)}</span>
-                  </div>
-                )}
-              </div>
+              <EventAttendeeRow key={att.user_id} attendee={att} />
             ))
           )}
         </div>
@@ -413,13 +305,13 @@ export default function EventAttendeesModal({ isOpen, event, onClose, addToast }
             backgroundColor: 'rgba(15, 23, 42, 0.9)',
             display: 'flex',
             alignItems: 'center',
-            justifyContent: filteredAttendees.length > 0 ? 'space-between' : 'flex-end',
+            justifyContent: totalCount > 0 ? 'space-between' : 'flex-end',
             flexWrap: 'wrap',
             gap: '10px',
             flexShrink: 0,
           }}
         >
-          {filteredAttendees.length > 0 && (
+          {totalCount > 0 && (
             <div
               data-testid="attendees-pagination"
               style={{ display: 'flex', alignItems: 'center', gap: '8px' }}

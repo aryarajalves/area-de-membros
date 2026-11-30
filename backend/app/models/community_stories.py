@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, UniqueConstraint
+from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, UniqueConstraint, Index
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 
@@ -35,6 +35,7 @@ class CommunityStoryView(Base):
 
     __table_args__ = (
         UniqueConstraint("story_id", "user_id", name="uq_story_user_view"),
+        Index("ix_community_story_views_story_viewed", "story_id", "viewed_at", "id"),
     )
 
     story = relationship("CommunityStory", back_populates="views")

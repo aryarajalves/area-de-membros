@@ -60,6 +60,14 @@ class StoryViewItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class PaginatedStoryViewsResponse(BaseModel):
+    items: List[StoryViewItem] = []
+    total: int = 0
+    page: int = 1
+    limit: int = 20
+    total_pages: int = 1
+
+
 class StoryReactIn(BaseModel):
     reaction_type: str = Field(..., pattern="^(heart|fire|clap|laugh|rocket)$")
 

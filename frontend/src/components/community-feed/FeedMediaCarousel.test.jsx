@@ -1,7 +1,8 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import FeedMediaCarousel from './FeedMediaCarousel';
+import { clearCarouselPreloadCache } from './useCarouselImagePreload';
 
 describe('FeedMediaCarousel Component', () => {
   const mockImages = [
@@ -9,6 +10,10 @@ describe('FeedMediaCarousel Component', () => {
     '/uploads/slide2.jpg',
     '/uploads/slide3.jpg',
   ];
+
+  beforeEach(() => {
+    clearCarouselPreloadCache();
+  });
 
   it('renders carousel with first image, counter badge, and dots', () => {
     render(<FeedMediaCarousel mediaUrls={mockImages} />);
@@ -52,5 +57,37 @@ describe('FeedMediaCarousel Component', () => {
     fireEvent.click(zoomBtn);
 
     expect(onOpenLightbox).toHaveBeenCalledWith(0);
+  });
+
+  it('pré-carrega slides adjacentes ao montar e oculta o spinner ao concluir onLoad', () => {
+    const preloadedSrcs = [];
+    const OriginalImage = window.Image;
+    window.Image = class MockImage {
+      set src(val) {
+        this._src = val;
+        preloadedSrcs.push(val);
+      }
+      get src() {
+        return this._src;
+      }
+    };
+
+    try {
+      render(<FeedMediaCarousel mediaUrls={mockImages} />);
+
+      // Pré-carrega o slide atual e os vizinhos sem esperar clique
+      expect(preloadedSrcs).toContain('/uploads/slide1.jpg');
+      expect(preloadedSrcs).toContain('/uploads/slide2.jpg');
+      expect(preloadedSrcs).toContain('/uploads/slide3.jpg');
+
+      // Enquanto a imagem atual ainda não disparou onLoad, exibe o indicador de loading
+      expect(screen.getByTestId('feed-carousel-loading')).toBeInTheDocument();
+
+      // Ao disparar onLoad da imagem ativa, o spinner desaparece
+      fireEvent.load(screen.getByRole('img'));
+      expect(screen.queryByTestId('feed-carousel-loading')).not.toBeInTheDocument();
+    } finally {
+      window.Image = OriginalImage;
+    }
   });
 });

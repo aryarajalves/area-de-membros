@@ -153,3 +153,35 @@ def track_user_login_and_dispatch(user: User, db: Session) -> bool:
 
     return is_first_login
 
+
+def maybe_rehash_user_password(user: User, plain_password: str, db: Session) -> bool:
+    """
+    Atualiza silenciosamente o hash de senha legado (ex: 64 MiB ou bcrypt) para o perfil
+    atual do Argon2id (19 MiB) após um login válido, sem nunca falhar a autenticação em caso de carga.
+    """
+    from app.core.security import needs_password_rehash, get_password_hash, PasswordHashOverloadError
+
+    if not needs_password_rehash(user.hashed_password):
+        return False
+
+    try:
+        user.hashed_password = get_password_hash(plain_password)
+        db.commit()
+        logger.info(
+            f"[AUTH_SECURITY] Hash de senha do usuário #{user.id} migrado automaticamente para o perfil atual do Argon2id."
+        )
+        return True
+    except PasswordHashOverloadError:
+        logger.warning(
+            f"[AUTH_SECURITY] Rehash automático adiado para usuário #{user.id} por sobrecarga temporária no semáforo."
+        )
+        return False
+    except Exception as exc:
+        logger.warning(f"[AUTH_SECURITY] Falha ao realizar rehash automático da senha do usuário #{user.id}: {exc}")
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        return False
+
+

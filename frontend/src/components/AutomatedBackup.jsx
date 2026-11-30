@@ -49,6 +49,7 @@ export default function AutomatedBackup({ currentUser }) {
     handleDrag,
     handleDrop,
     filteredBackups,
+    totalBackupsCount,
     totalBackupPages,
     paginatedBackups,
     isAllPageSelected,
@@ -110,6 +111,7 @@ export default function AutomatedBackup({ currentUser }) {
           selectedBackupIds={selectedBackupIds}
           handleBulkDeleteBackups={handleBulkDeleteBackups}
           filteredBackups={filteredBackups}
+          totalBackupsCount={totalBackupsCount}
           isAllPageSelected={isAllPageSelected}
           handleToggleSelectAll={handleToggleSelectAll}
           paginatedBackups={paginatedBackups}

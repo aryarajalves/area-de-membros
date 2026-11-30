@@ -151,4 +151,44 @@ describe('FeedFollowListModal Component', () => {
     fireEvent.click(screen.getByTestId('feed-follow-list-close-btn'));
     expect(onClose).toHaveBeenCalled();
   });
+
+  it('consome paginação real em seguidores e busca página 2 no servidor', async () => {
+    feedApi.fetchUserFollowers
+      .mockResolvedValueOnce({
+        items: [{ id: 10, name: 'Seguidor P1', role: 'aluno', avatar_url: null, bio: null, is_following: false, is_me: false }],
+        total: 25,
+        page: 1,
+        limit: 20,
+        total_pages: 2,
+      })
+      .mockResolvedValueOnce({
+        items: [{ id: 25, name: 'Seguidor P2', role: 'aluno', avatar_url: null, bio: null, is_following: false, is_me: false }],
+        total: 25,
+        page: 2,
+        limit: 20,
+        total_pages: 2,
+      });
+
+    render(
+      <FeedFollowListModal
+        isOpen={true}
+        targetUserId={15}
+        targetUserName="Juliana Tech"
+        initialTab="followers"
+        onClose={() => {}}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Seguidor P1')).toBeInTheDocument();
+      expect(screen.getByTestId('feed-follow-pagination')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('feed-follow-next-btn'));
+
+    await waitFor(() => {
+      expect(feedApi.fetchUserFollowers).toHaveBeenCalledWith(15, 2);
+      expect(screen.getByText('Seguidor P2')).toBeInTheDocument();
+    });
+  });
 });

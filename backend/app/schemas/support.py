@@ -122,16 +122,16 @@ class SupportTopicListResponse(BaseModel):
 class SupportTopicCreate(BaseModel):
     course_id: int
     title: str = Field(..., min_length=3, max_length=200)
-    content: str = Field(..., min_length=5)
-    image_url: Optional[str] = None
-    image_urls: Optional[List[str]] = None
+    content: str = Field(..., min_length=5, max_length=20000)
+    image_url: Optional[str] = Field(None, max_length=2048)
+    image_urls: Optional[List[str]] = Field(None, max_length=10)
     module_id: Optional[int] = None
     lesson_id: Optional[int] = None
 
 
 class SupportReplyCreate(BaseModel):
-    content: str = Field(..., min_length=1)
-    image_url: Optional[str] = None
+    content: str = Field(..., min_length=1, max_length=20000)
+    image_url: Optional[str] = Field(None, max_length=2048)
 
 
 class SupportStatusUpdate(BaseModel):

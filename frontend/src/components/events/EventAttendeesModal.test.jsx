@@ -90,4 +90,50 @@ describe('EventAttendeesModal - Paginação', () => {
     expect(screen.getByTestId('attendees-next-page-btn')).toBeDisabled();
     expect(screen.getByTestId('event-attendee-item-1')).toHaveStyle({ flexWrap: 'wrap' });
   });
+
+  it('consome paginação real do backend e busca página 2 ao avançar', async () => {
+    global.fetch = vi.fn().mockImplementation((url) => {
+      if (String(url).includes('page=2')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            items: [
+              { user_id: 6, name: 'Participante Servidor 6', email: 'p6@teste.com', role: 'aluno', confirmed_at: '2026-11-19T18:56:00Z' },
+            ],
+            total: 6,
+            page: 2,
+            limit: 5,
+            total_pages: 2,
+          }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({
+          items: buildAttendees(5),
+          total: 6,
+          page: 1,
+          limit: 5,
+          total_pages: 2,
+        }),
+      });
+    });
+
+    render(
+      <EventAttendeesModal
+        isOpen={true}
+        event={{ id: 10, title: 'O fim de 2026' }}
+        onClose={vi.fn()}
+        addToast={vi.fn()}
+      />
+    );
+
+    expect(await screen.findByText('Participante 1')).toBeInTheDocument();
+    expect(screen.getByTestId('event-attendees-total-badge')).toHaveTextContent('6 confirmados');
+    expect(screen.getByTestId('attendees-page-indicator')).toHaveTextContent('Página 1 de 2');
+
+    fireEvent.click(screen.getByTestId('attendees-next-page-btn'));
+    expect(await screen.findByText('Participante Servidor 6')).toBeInTheDocument();
+    expect(screen.getByTestId('attendees-page-indicator')).toHaveTextContent('Página 2 de 2');
+  });
 });

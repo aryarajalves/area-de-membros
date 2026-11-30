@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.database import SessionLocal
 from app.core.encryption import decrypt_field
 from app.core.logger import logger
+from app.core.url_security import validate_safe_outbound_url
 from app.models.user import User
 from app.models.webhook import Webhook, WebhookLog
 from app.models.course import Course, UserCourse
@@ -68,13 +69,17 @@ def execute_webhook_request(
         error_message = None
 
         try:
-            with httpx.Client(timeout=10.0, follow_redirects=True) as client:
-                res = client.post(url, content=payload_bytes, headers=headers)
+            safe_url = validate_safe_outbound_url(url)
+            with httpx.Client(timeout=10.0, follow_redirects=False) as client:
+                res = client.post(safe_url, content=payload_bytes, headers=headers)
                 response_status = res.status_code
                 response_body = res.text[:2000] if res.text else ""
                 success = 200 <= res.status_code < 300
                 if not success:
                     error_message = f"HTTP {res.status_code}: {response_body[:200]}"
+        except ValueError as val_exc:
+            error_message = f"URL bloqueada por segurança: {val_exc}"
+            logger.warning(f"Webhook {webhook_id} bloqueado por SSRF: {val_exc}")
         except httpx.TimeoutException:
             error_message = "Timeout ao conectar ao endpoint do webhook (10s)."
             logger.error(f"Webhook {webhook_id} timeout: {url}")

@@ -42,3 +42,11 @@ class MyStrikesStatusOut(BaseModel):
 
 class StrikeAppealReviewIn(BaseModel):
     action: str = Field(..., pattern="^(approve|reject)$")
+
+
+class PaginatedStrikeAppealsResponse(BaseModel):
+    items: List[StrikeOut] = []
+    total: int = 0
+    page: int = 1
+    limit: int = 20
+    total_pages: int = 1

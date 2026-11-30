@@ -145,7 +145,12 @@ class FunnelExecutionsResponse(BaseModel):
     total_executions: int = 0
     running_count: int = 0
     completed_count: int = 0
+    total: int = 0
+    page: int = 1
+    limit: int = 20
+    total_pages: int = 1
     executions: List[FunnelExecutionItem] = []
+    items: List[FunnelExecutionItem] = []
 
 
 class ContactActiveFunnelItem(BaseModel):

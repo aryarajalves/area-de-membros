@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, UniqueConstraint
+from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, UniqueConstraint, Index
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 from app.core.database import Base
@@ -11,6 +11,9 @@ class ChatMessage(Base):
     além de envio de mídias, fixação de mensagens, curtidas e favoritos.
     """
     __tablename__ = "chat_messages"
+    __table_args__ = (
+        Index("ix_chat_messages_channel_course_id", "channel_type", "course_id", "id"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     channel_type = Column(String(30), default="general", nullable=False, index=True)  # 'general' | 'course' | 'dm'

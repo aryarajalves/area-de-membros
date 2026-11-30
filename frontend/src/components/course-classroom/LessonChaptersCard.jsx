@@ -13,6 +13,7 @@ export default function LessonChaptersCard({
   courseId,
   moduleId,
   lessonId,
+  activeVideoId = null,
   onUpdateChapters
 }) {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -195,6 +196,7 @@ export default function LessonChaptersCard({
           courseId={courseId}
           moduleId={moduleId}
           lessonId={lessonId}
+          activeVideoId={activeVideoId}
           isLightBg={isLightBg}
           onSaveSuccess={(updated) => {
             if (onUpdateChapters) onUpdateChapters(updated);

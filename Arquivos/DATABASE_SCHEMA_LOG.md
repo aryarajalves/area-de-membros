@@ -2,6 +2,40 @@
 
 Registro de migrações e atualizações estruturais do banco de dados (PostgreSQL/SQLite) do **Projeto Base**.
 
+### [30/11/2026] - Índices Compostos para Paginação e Ordenação Determinística (Onda 3)
+- **Objetivo:** Acelerar consultas paginadas com filtro e `ORDER BY ..., id` nas tabelas de maior crescimento do sistema (aulas, funis, comunidade, stories, suporte e chat).
+- **Índices Criados (17 índices compostos):**
+  - `lesson_comments`: `ix_lesson_comments_lesson_parent_created` `(lesson_id, parent_id, created_at, id)`
+  - `lesson_reports`: `ix_lesson_reports_status_created` `(status, created_at, id)`
+  - `lesson_notes`: `ix_lesson_notes_lesson_user_created` `(lesson_id, user_id, created_at, id)`
+  - `lesson_progress`: `ix_lesson_progress_user_completed` `(user_id, is_completed, completed_at, id)`
+  - `funnel_executions`: `ix_funnel_executions_funnel_status_started` `(funnel_id, status, started_at, id)`
+  - `community_posts`: `ix_community_posts_feed_order` `(is_scheduled, is_pinned, created_at, id)`
+  - `community_post_likes`: `ix_community_post_likes_post_created` `(post_id, created_at, id)`
+  - `community_post_comments`: `ix_community_post_comments_post_created` `(post_id, created_at, id)`
+  - `community_post_views`: `ix_community_post_views_post_created` `(post_id, created_at, id)`
+  - `community_post_reports`: `ix_community_post_reports_status_created` `(status, created_at, id)`
+  - `community_follows`: `ix_community_follows_following_created` `(following_id, created_at, id)` e `ix_community_follows_follower_created` `(follower_id, created_at, id)`
+  - `community_story_views`: `ix_community_story_views_story_viewed` `(story_id, viewed_at, id)`
+  - `community_strikes`: `ix_community_strikes_appeal_created` `(appeal_status, created_at, id)`
+  - `community_notifications`: `ix_community_notifications_user_read_created` `(user_id, is_read, created_at, id)`
+  - `support_topics`: `ix_support_topics_status_created` `(status, created_at, id)`
+  - `chat_messages`: `ix_chat_messages_channel_course_id` `(channel_type, course_id, id)`
+- **Script de Migração:** `backend/scripts/migrate_add_pagination_composite_indexes.py`
+- **Auto-migração no Startup:** Todos os 17 comandos `CREATE INDEX IF NOT EXISTS` incluídos em `backend/app/services/startup_migrations.py` (chamado pelo `lifespan` de `backend/app/main.py` para PostgreSQL e SQLite).
+
+---
+
+### [26/11/2026] - Resumo, Capítulos e Metadados de IA Isolados por Parte (`summary_data_json` em `lesson_videos`)
+- **Objetivo:** Armazenar individualmente o resumo executivo, documento HTML, pontos-chave, capítulos com minutagem própria (`00:00` até a duração da parte) e traduções de cada parte de vídeo (`lesson_videos`), garantindo que transcrever ou gerar descrição com IA na Parte 2 foque exclusivamente na Parte 2.
+- **Tabela Afetada:**
+  - `lesson_videos`:
+    - `summary_data_json`: TEXT NULL (JSON com `summary_html`, `summary_markdown`, `key_takeaways`, `chapters`, custos e `translations` exclusivos da parte)
+- **Script de Migração:** `backend/scripts/migrate_add_lesson_video_summary_json.py`
+- **Auto-migração no Startup:** Instrução `ALTER TABLE lesson_videos ADD COLUMN IF NOT EXISTS summary_data_json TEXT` incluída em `backend/app/services/startup_migrations.py` (chamado no `lifespan` de `backend/app/main.py`, PostgreSQL e SQLite).
+
+---
+
 ### [26/11/2026] - Progresso Individual por Parte em Aulas Multi-Partes (`completed_video_ids_json` em `lesson_progress`)
 - **Objetivo:** Permitir marcar individualmente cada parte de vídeo (`lesson_videos.id`) concluída pelo aluno em aulas divididas em múltiplas partes (ex: Parte 1 = 50%, Parte 2 = 100%), evitando conclusão prematura da aula na primeira parte.
 - **Tabela Afetada:**

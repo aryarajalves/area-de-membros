@@ -1,5 +1,8 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Users, Search, X, Crown, Shield, GraduationCap, MessageSquare, Loader2 } from 'lucide-react';
+import ChatMembersPagination from './ChatMembersPagination';
+
+const STUDENTS_PAGE_LIMIT = 20;
 
 export default function ChatMembersSidebar({
   isOpen = true,
@@ -11,33 +14,68 @@ export default function ChatMembersSidebar({
 }) {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [studentsPage, setStudentsPage] = useState(1);
+  const listContainerRef = useRef(null);
   const [data, setData] = useState({
     total_members: 0,
     superadmins: [],
     admins: [],
     students: [],
+    students_total: 0,
+    students_page: 1,
+    students_total_pages: 1,
+    students_has_next: false,
+    students_has_prev: false,
   });
 
   const getAuthToken = () => localStorage.getItem('auth_token') || localStorage.getItem('token');
 
+  // Reseta página ao trocar de canal
+  useEffect(() => {
+    setStudentsPage(1);
+  }, [channel?.type, channel?.course_id]);
+
+  // Debounce de busca para pesquisar em toda a base no backend sem flood de requisições
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   useEffect(() => {
     let isMounted = true;
+    const controller = new AbortController();
+
     const fetchMembers = async () => {
       const token = getAuthToken();
       if (!token) return;
       setLoading(true);
       try {
-        const chType = channel?.type || 'general';
-        const courseParam = channel?.course_id ? `&course_id=${channel.course_id}` : '';
-        const res = await fetch(`/api/v1/chat/members?channel_type=${chType}${courseParam}`, {
+        const params = new URLSearchParams();
+        params.set('channel_type', channel?.type || 'general');
+        if (channel?.course_id) {
+          params.set('course_id', String(channel.course_id));
+        }
+        params.set('students_page', String(studentsPage));
+        params.set('students_limit', String(STUDENTS_PAGE_LIMIT));
+        if (debouncedSearch) {
+          params.set('search', debouncedSearch);
+        }
+
+        const res = await fetch(`/api/v1/chat/members?${params.toString()}`, {
           headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
         });
         if (res.ok) {
           const json = await res.json();
           if (isMounted) setData(json);
         }
       } catch (err) {
-        console.error('Erro ao buscar membros do chat:', err);
+        if (err.name !== 'AbortError') {
+          console.error('Erro ao buscar membros do chat:', err);
+        }
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -46,8 +84,21 @@ export default function ChatMembersSidebar({
     fetchMembers();
     return () => {
       isMounted = false;
+      controller.abort();
     };
-  }, [channel?.type, channel?.course_id]);
+  }, [channel?.type, channel?.course_id, studentsPage, debouncedSearch]);
+
+  const handleSearchChange = (value) => {
+    setSearch(value);
+    setStudentsPage(1);
+  };
+
+  const handlePageChange = (newPage) => {
+    setStudentsPage(newPage);
+    if (listContainerRef.current) {
+      listContainerRef.current.scrollTop = 0;
+    }
+  };
 
   const filterUsers = (list = []) => {
     if (!search.trim()) return list;
@@ -220,8 +271,10 @@ export default function ChatMembersSidebar({
     );
   };
 
-  const renderSection = (title, items, roleType, badgeColor) => {
+  const renderSection = (title, items, roleType, badgeColor, totalCount = null, footer = null) => {
+    if ((!items || items.length === 0) && !footer) return null;
     if (!items || items.length === 0) return null;
+    const displayCount = totalCount !== null ? totalCount : items.length;
     return (
       <div style={{ marginBottom: '18px' }}>
         <div
@@ -248,12 +301,13 @@ export default function ChatMembersSidebar({
               color: badgeColor,
             }}
           >
-            {items.length}
+            {displayCount}
           </span>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
           {items.map((m) => renderMemberRow(m, roleType))}
         </div>
+        {footer}
       </div>
     );
   };
@@ -360,7 +414,7 @@ export default function ChatMembersSidebar({
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => handleSearchChange(e.target.value)}
             placeholder="Buscar participante..."
             data-testid="members-search-input"
             style={{
@@ -375,7 +429,7 @@ export default function ChatMembersSidebar({
           {search && (
             <button
               type="button"
-              onClick={() => setSearch('')}
+              onClick={() => handleSearchChange('')}
               style={{
                 backgroundColor: 'transparent',
                 border: 'none',
@@ -393,6 +447,7 @@ export default function ChatMembersSidebar({
 
       {/* Lista de Membros com Rolagem Fluida */}
       <div
+        ref={listContainerRef}
         style={{
           flex: 1,
           overflowY: 'auto',
@@ -408,7 +463,21 @@ export default function ChatMembersSidebar({
           <>
             {renderSection('Super Admin', filteredSuperadmins, 'superadmin', '#c084fc')}
             {renderSection('Administradores', filteredAdmins, 'admin', '#60a5fa')}
-            {renderSection('Alunos', filteredStudents, 'aluno', '#34d399')}
+            {renderSection(
+              'Alunos',
+              filteredStudents,
+              'aluno',
+              '#34d399',
+              search.trim() !== debouncedSearch ? filteredStudents.length : (data.students_total ?? filteredStudents.length),
+              <ChatMembersPagination
+                page={data.students_page || studentsPage}
+                totalPages={data.students_total_pages || 1}
+                hasPrev={Boolean(data.students_has_prev)}
+                hasNext={Boolean(data.students_has_next)}
+                loading={loading}
+                onPageChange={handlePageChange}
+              />
+            )}
 
             {filteredSuperadmins.length === 0 &&
               filteredAdmins.length === 0 &&

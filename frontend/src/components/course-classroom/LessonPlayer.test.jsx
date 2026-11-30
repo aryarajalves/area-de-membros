@@ -480,5 +480,106 @@ describe('LessonPlayer Component', () => {
     // Parte 2 não tem descrição e NÃO deve exibir a da Parte 1
     expect(screen.queryByText('Descrição exclusiva da Parte 1')).not.toBeInTheDocument();
   });
+
+  it('oculta descrição duplicada da Parte 1 e botão de IA na Parte 2 sem transcrição própria', async () => {
+    global.fetch = vi.fn().mockImplementation((url) => {
+      if (String(url).includes('/transcription')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            status: 'completed',
+            full_transcript: 'Transcrição longa o suficiente da Parte 1',
+            summary_markdown: 'Resumo da Parte 1'
+          })
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => ({}) });
+    });
+
+    const duplicatedDescLesson = {
+      ...mockLesson,
+      description: 'Descrição da Parte 1 salva no banco',
+      videos: [
+        { id: 10, language: 'pt', language_label: 'Português', title: 'Parte 1', description: 'Descrição da Parte 1 salva no banco', video_url: 'https://b2.com/p1.mp4', video_type: 'upload', is_transcribed: true },
+        { id: 11, language: 'pt', language_label: 'Português', title: 'Parte 2', description: 'Descrição da Parte 1 salva no banco', video_url: 'https://b2.com/p2.mp4', video_type: 'upload', is_transcribed: false }
+      ]
+    };
+
+    render(
+      <LessonPlayer
+        lesson={duplicatedDescLesson}
+        moduleTitle="Módulo 1"
+        courseId={1}
+        moduleId={1}
+        currentUser={{ id: 1, role: 'admin' }}
+      />
+    );
+
+    // Parte 1 com transcrição pronta exibe descrição e botão Gerar Título e Descrição com IA
+    await screen.findByTestId('btn-generate-lesson-metadata');
+    expect(screen.getByTestId('active-lesson-description')).toHaveTextContent('Descrição da Parte 1 salva no banco');
+
+    // Troca para a Parte 2 (não transcrita e com descrição duplicada herdada)
+    fireEvent.click(screen.getByTestId('lesson-part-btn-1'));
+
+    expect(screen.queryByTestId('active-lesson-description')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('btn-generate-lesson-metadata')).not.toBeInTheDocument();
+    expect(screen.getByText('Esta parte ainda não possui descrição nem transcrição própria.')).toBeInTheDocument();
+  });
+
+  it('busca transcrição e capítulos específicos da Parte 2 usando video_id ao alternar de parte', async () => {
+    const fetchCalls = [];
+    global.fetch = vi.fn().mockImplementation((url) => {
+      fetchCalls.push(String(url));
+      if (String(url).includes('video_id=22')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            status: 'completed',
+            full_transcript: 'Transcrição exclusiva da Parte 2 sobre Libra a Peixes',
+            summary_markdown: 'Resumo exclusivo da Parte 2',
+            chapters: [{ time: '00:00', seconds: 0, title: 'Sol em Libra' }]
+          })
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({
+          status: 'completed',
+          full_transcript: 'Transcrição exclusiva da Parte 1 sobre Áries a Virgem',
+          summary_markdown: 'Resumo exclusivo da Parte 1',
+          chapters: [{ time: '00:00', seconds: 0, title: 'Sol em Áries' }]
+        })
+      });
+    });
+
+    const twoPartsLesson = {
+      ...mockLesson,
+      description: 'Descrição da Parte 1',
+      videos: [
+        { id: 21, language: 'pt', language_label: 'Português', title: 'Parte 1', description: 'Descrição da Parte 1', video_url: 'https://b2.com/p1.mp4', video_type: 'upload', is_transcribed: true },
+        { id: 22, language: 'pt', language_label: 'Português', title: 'Parte 2', description: 'Descrição da Parte 2', video_url: 'https://b2.com/p2.mp4', video_type: 'upload', is_transcribed: true }
+      ]
+    };
+
+    render(
+      <LessonPlayer
+        lesson={twoPartsLesson}
+        moduleTitle="Módulo 1"
+        courseId={1}
+        moduleId={1}
+        currentUser={{ id: 1, role: 'admin' }}
+      />
+    );
+
+    // Abre a aba Transcrição & Resumo IA na Parte 1
+    fireEvent.click(screen.getByTestId('tab-lesson-transcription'));
+    expect(await screen.findByText('Resumo exclusivo da Parte 1')).toBeInTheDocument();
+
+    // Alterna para a Parte 2 -> deve buscar video_id=22 e exibir apenas o resumo da Parte 2
+    fireEvent.click(screen.getByTestId('lesson-part-btn-1'));
+    expect(await screen.findByText('Resumo exclusivo da Parte 2')).toBeInTheDocument();
+    expect(fetchCalls.some((u) => u.includes('video_id=22'))).toBe(true);
+  });
 });
 

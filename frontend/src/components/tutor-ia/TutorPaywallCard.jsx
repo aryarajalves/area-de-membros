@@ -1,5 +1,6 @@
 import React from 'react';
 import { Lock, Sparkles, CheckCircle2, ArrowRight } from 'lucide-react';
+import { getSafeHttpUrl } from '../../utils/urlSecurity';
 
 export default function TutorPaywallCard({
   checkoutUrl,
@@ -12,8 +13,9 @@ export default function TutorPaywallCard({
   });
 
   const handleCheckoutClick = () => {
-    if (checkoutUrl) {
-      window.open(checkoutUrl, '_blank', 'noopener,noreferrer');
+    const safeUrl = getSafeHttpUrl(checkoutUrl);
+    if (safeUrl) {
+      window.open(safeUrl, '_blank', 'noopener,noreferrer');
     }
   };
 

@@ -12,6 +12,7 @@ from sqlalchemy import text
 from app.core.config import settings
 from app.core.database import engine
 from app.core.logger import logger
+from app.core.url_security import validate_safe_outbound_url
 from app.models.infrastructure import SystemAlertConfig, SystemPeakMetric, SystemConnectionHistory
 
 BRASILIA_TZ = timezone(timedelta(hours=-3))
@@ -357,15 +358,18 @@ def get_database_pool_metrics(db: Session) -> Dict[str, Any]:
 
 def send_webhook_alert(webhook_url: str, payload: Dict[str, Any]) -> Dict[str, Any]:
     """Dispara uma notificação HTTP POST para o webhook informado."""
-    if not webhook_url or not webhook_url.startswith("http"):
-        return {"success": False, "message": "URL de webhook inválida."}
+    try:
+        safe_url = validate_safe_outbound_url(webhook_url)
+    except ValueError as val_exc:
+        return {"success": False, "message": str(val_exc)}
 
     try:
         resp = httpx.post(
-            webhook_url,
+            safe_url,
             json=payload,
             headers={"Content-Type": "application/json", "User-Agent": "AreaDeMembros-Monitoring/2.0"},
-            timeout=6.0
+            timeout=6.0,
+            follow_redirects=False,
         )
         if 200 <= resp.status_code < 300:
             return {"success": True, "message": "Notificação entregue com sucesso!", "status_code": resp.status_code}

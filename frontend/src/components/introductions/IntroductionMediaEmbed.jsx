@@ -1,5 +1,13 @@
 import React, { useState } from 'react';
 import { Video, Image as ImageIcon, ExternalLink, Play, Maximize2, X } from 'lucide-react';
+import { getSafeEmbedUrl, getSafeHttpUrl } from '../../utils/urlSecurity';
+
+function getSafeMediaSrc(url) {
+  if (!url || typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (trimmed.startsWith('/api/')) return trimmed;
+  return getSafeHttpUrl(trimmed);
+}
 
 export default function IntroductionMediaEmbed({
   mediaType = 'none',
@@ -16,14 +24,14 @@ export default function IntroductionMediaEmbed({
 
   // Embeds de Vídeo Externos (YouTube, Loom, Vimeo)
   if (['youtube', 'loom', 'vimeo'].includes(mediaType) || videoEmbedUrl) {
-    const embedSrc = videoEmbedUrl || mediaUrl;
-    if (!embedSrc) return null;
+    const safeEmbedSrc = getSafeEmbedUrl(videoEmbedUrl || mediaUrl);
+    if (!safeEmbedSrc) return null;
 
     return (
       <div className="intro-media-embed-container" data-testid="intro-media-embed-video">
         <div className="intro-media-responsive-video">
           <iframe
-            src={embedSrc}
+            src={safeEmbedSrc}
             title={title}
             frameBorder="0"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
@@ -35,12 +43,14 @@ export default function IntroductionMediaEmbed({
     );
   }
 
+  const safeMediaUrl = getSafeMediaSrc(mediaUrl);
+
   // Vídeo em arquivo direto (MP4, WebM)
-  if (mediaType === 'video' && mediaUrl) {
+  if (mediaType === 'video' && safeMediaUrl) {
     return (
       <div className="intro-media-embed-container" data-testid="intro-media-embed-local-video">
         <video
-          src={mediaUrl}
+          src={safeMediaUrl}
           controls
           preload="metadata"
           className="intro-native-video-player"
@@ -53,12 +63,12 @@ export default function IntroductionMediaEmbed({
   }
 
   // Foto / Imagem
-  if (mediaType === 'image' && mediaUrl) {
+  if (mediaType === 'image' && safeMediaUrl) {
     return (
       <>
         <div className="intro-media-image-wrapper" data-testid="intro-media-embed-image">
           <img
-            src={mediaUrl}
+            src={safeMediaUrl}
             alt={title}
             className="intro-media-preview-img"
             onClick={() => setZoomOpen(true)}
@@ -95,7 +105,7 @@ export default function IntroductionMediaEmbed({
               <X size={24} />
             </button>
             <img
-              src={mediaUrl}
+              src={safeMediaUrl}
               alt={title}
               className="intro-lightbox-full-img"
               onClick={(e) => e.stopPropagation()}

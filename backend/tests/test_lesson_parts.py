@@ -85,12 +85,20 @@ async def test_incremental_transcription_skips_already_transcribed_part(db):
     db.commit()
     db.refresh(lesson)
 
-    # Parte 1 JÁ TRANSCRITA com cache válido
+    # Parte 1 JÁ TRANSCRITA com cache completo (texto + capítulos + segments)
     p1 = LessonVideo(
         lesson_id=lesson.id, order_index=0, language="pt", language_label="Português",
-        title="Parte 1", video_url="https://b2.com/p1.mp4",
+        title="Parte 1", video_url="https://b2.com/p1.mp4", duration="02:00",
         transcript_text="Texto da Parte 1 ja salvo em cache.",
         transcribed_video_url="https://b2.com/p1.mp4",
+        summary_data_json=json.dumps({
+            "summary_html": "<p>Resumo Parte 1</p>",
+            "summary_markdown": "Resumo Parte 1",
+            "key_takeaways": ["Ponto P1"],
+            "chapters": [{"time": "00:00", "seconds": 0.0, "title": "Intro Parte 1", "part_index": 0}],
+            "segments": [{"start": 0.0, "text": "Texto da Parte 1 ja salvo em cache.", "part_index": 0}],
+            "audio_duration_seconds": 120.0,
+        }),
     )
     # Parte 2 NOVA (sem cache)
     p2 = LessonVideo(
@@ -102,14 +110,14 @@ async def test_incremental_transcription_skips_already_transcribed_part(db):
 
     mock_single = AsyncMock(return_value={
         "text": "Texto recem transcrito da Parte 2.",
-        "segments": [],
+        "segments": [{"start": 0.0, "text": "Inicio Parte 2"}, {"start": 65.0, "text": "Meio Parte 2"}],
         "duration_seconds": 120.0,
     })
     mock_summary = AsyncMock(return_value={
         "summary_html": "<p>Resumo Completo</p>",
         "summary_markdown": "Resumo Completo",
         "key_takeaways": ["Ponto 1"],
-        "chapters": [],
+        "chapters": [{"time": "00:00", "seconds": 0.0, "title": "Início Parte 2"}],
         "prompt_tokens": 100,
         "completion_tokens": 50,
     })
@@ -126,10 +134,15 @@ async def test_incremental_transcription_skips_already_transcribed_part(db):
     assert "Texto da Parte 1 ja salvo em cache." in trans.full_transcript
     assert "Texto recem transcrito da Parte 2." in trans.full_transcript
 
-    # O cache da Parte 2 deve ter sido gravado no banco
+    # O cache da Parte 2 deve ter sido gravado completo no banco (texto, duração, capítulos e segments)
     db.refresh(p2)
     assert p2.transcript_text == "Texto recem transcrito da Parte 2."
     assert p2.transcribed_video_url == "https://b2.com/p2.mp4"
+    assert p2.duration == "02:00"
+    p2_saved = json.loads(p2.summary_data_json)
+    assert len(p2_saved["chapters"]) == 1
+    assert len(p2_saved["segments"]) == 2
+    assert p2_saved["audio_duration_seconds"] == 120.0
 
 
 @pytest.mark.asyncio
@@ -288,4 +301,418 @@ def test_lesson_multipart_progress_per_part(db):
 
     prog_end = client.get(f"/api/v1/courses/{course.id}/progress", headers=headers).json()
     assert lesson.id in prog_end["completed_lesson_ids"]
+
+
+def test_update_lesson_does_not_copy_part1_description_to_part2(db):
+    admin_email = "admin_partes_desc@teste.com"
+    admin = db.query(User).filter(User.email == admin_email).first()
+    if not admin:
+        admin = User(
+            name="Admin Partes",
+            email=admin_email,
+            hashed_password=get_password_hash("Senha123!"),
+            role="admin",
+            is_active=True,
+        )
+        db.add(admin)
+        db.commit()
+        db.refresh(admin)
+
+    course = Course(title="Curso Descrição Partes", description="Desc", is_published=True)
+    db.add(course)
+    db.commit()
+    db.refresh(course)
+
+    module = Module(course_id=course.id, title="Módulo Planetas", order_index=1)
+    db.add(module)
+    db.commit()
+    db.refresh(module)
+
+    lesson = Lesson(
+        module_id=module.id,
+        title="Lua nos Signos",
+        description="Descrição exclusiva da Parte 1 sobre a Lua.",
+        video_url="https://b2.com/lua1.mp4",
+        video_type="upload",
+    )
+    db.add(lesson)
+    db.commit()
+    db.refresh(lesson)
+
+    p1 = LessonVideo(
+        lesson_id=lesson.id,
+        order_index=0,
+        language="pt",
+        language_label="Português",
+        title="Lua nos Signos",
+        description="Descrição exclusiva da Parte 1 sobre a Lua.",
+        video_url="https://b2.com/lua1.mp4",
+        transcript_text="Transcricao parte 1",
+        transcribed_video_url="https://b2.com/lua1.mp4",
+    )
+    db.add(p1)
+    db.commit()
+
+    login_res = client.post("/api/v1/auth/login", json={"email": admin_email, "password": "Senha123!"})
+    headers = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
+
+    # Adiciona Parte 2 com descrição vazia (None / "")
+    res = client.patch(
+        f"/api/v1/courses/{course.id}/modules/{module.id}/lessons/{lesson.id}",
+        headers=headers,
+        json={
+            "videos": [
+                {
+                    "order_index": 0,
+                    "language": "pt",
+                    "language_label": "Português",
+                    "title": "Lua nos Signos",
+                    "description": "Descrição exclusiva da Parte 1 sobre a Lua.",
+                    "video_url": "https://b2.com/lua1.mp4",
+                    "video_type": "upload",
+                },
+                {
+                    "order_index": 1,
+                    "language": "pt",
+                    "language_label": "Parte 2",
+                    "title": "Parte 2",
+                    "description": None,
+                    "video_url": "https://b2.com/lua2.mp4",
+                    "video_type": "upload",
+                },
+            ]
+        },
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert len(data["videos"]) == 2
+    assert data["videos"][0]["description"] == "Descrição exclusiva da Parte 1 sobre a Lua."
+    assert data["videos"][1]["description"] is None
+
+    # Atualização geral apenas do título/descrição da aula (sem enviar videos) NÃO sobrescreve a Parte 2
+    res_meta = client.patch(
+        f"/api/v1/courses/{course.id}/modules/{module.id}/lessons/{lesson.id}",
+        headers=headers,
+        json={"description": "Nova descrição atualizada da Parte 1."},
+    )
+    assert res_meta.status_code == 200
+    data_meta = res_meta.json()
+    assert data_meta["videos"][0]["description"] == "Nova descrição atualizada da Parte 1."
+    assert data_meta["videos"][1]["description"] is None
+
+
+@pytest.mark.asyncio
+async def test_per_part_summary_chapters_and_metadata_isolation(db):
+    admin_email = "admin_partes_iso@teste.com"
+    admin = db.query(User).filter(User.email == admin_email).first()
+    if not admin:
+        admin = User(
+            name="Admin Isolamento",
+            email=admin_email,
+            hashed_password=get_password_hash("Senha123!"),
+            role="admin",
+            is_active=True,
+        )
+        db.add(admin)
+        db.commit()
+        db.refresh(admin)
+
+    course = Course(title="Curso Sol Partes Isoladas", description="Desc", is_published=True)
+    db.add(course)
+    db.commit()
+    db.refresh(course)
+
+    module = Module(course_id=course.id, title="Módulo Sol", order_index=1)
+    db.add(module)
+    db.commit()
+    db.refresh(module)
+
+    lesson = Lesson(
+        module_id=module.id,
+        title="A Influência do Sol nos Signos",
+        description="Descrição original da Parte 1 (Áries a Virgem)",
+        video_url="https://b2.com/sol_p1.mp4",
+        video_type="upload",
+    )
+    db.add(lesson)
+    db.commit()
+    db.refresh(lesson)
+
+    p1 = LessonVideo(
+        lesson_id=lesson.id,
+        order_index=0,
+        duration="27:38",
+        language="pt",
+        language_label="Português",
+        title="Parte 1 - Áries a Virgem",
+        description="Descrição original da Parte 1 (Áries a Virgem)",
+        video_url="https://b2.com/sol_p1.mp4",
+        transcript_text="Conteudo da parte 1 sobre Aries Touro Gemeos Cancer Leao e Virgem.",
+        transcribed_video_url="https://b2.com/sol_p1.mp4",
+        summary_data_json=json.dumps({
+            "summary_html": "<p>Resumo Parte 1</p>",
+            "summary_markdown": "Resumo exclusivo da Parte 1",
+            "key_takeaways": ["Sol de Áries a Virgem"],
+            "chapters": [{"time": "00:00", "seconds": 0.0, "title": "Áries a Virgem", "part_index": 0}],
+        }),
+    )
+    p2 = LessonVideo(
+        lesson_id=lesson.id,
+        order_index=1,
+        duration="25:59",
+        language="pt",
+        language_label="Parte 2",
+        title="Parte 2",
+        description=None,
+        video_url="https://b2.com/sol_p2.mp4",
+    )
+    db.add_all([p1, p2])
+    db.commit()
+    db.refresh(p1)
+    db.refresh(p2)
+
+    mock_single_p2 = AsyncMock(return_value={
+        "text": "Conteudo exclusivo da parte 2 sobre Libra Escorpiao Sagitario Capricornio Aquario e Peixes.",
+        "segments": [{"start": 0.0, "text": "Sol em Libra"}, {"start": 600.0, "text": "Sol em Escorpiao"}],
+        "duration_seconds": 1559.0,
+    })
+    mock_summary_p2 = AsyncMock(return_value={
+        "summary_html": "<p>Resumo Parte 2</p>",
+        "summary_markdown": "Resumo exclusivo da Parte 2 (Libra a Peixes)",
+        "key_takeaways": ["Sol de Libra a Peixes"],
+        "chapters": [
+            {"time": "00:00", "seconds": 0.0, "title": "Sol em Libra"},
+            {"time": "10:00", "seconds": 600.0, "title": "Sol em Escorpião"},
+        ],
+        "prompt_tokens": 120,
+        "completion_tokens": 60,
+    })
+
+    with patch("app.services.ai_multipart_transcription_service.transcribe_single_video_part", mock_single_p2), \
+         patch("app.services.ai_multipart_transcription_service.ai_transcription_service.generate_summary_and_html", mock_summary_p2):
+        await process_multipart_lesson_transcription(
+            db=db, lesson_id=lesson.id, target_video_id=p2.id
+        )
+
+    # Whisper e GPT foram chamados apenas para a Parte 2 (com duração de 1559s = 25:59)
+    assert mock_single_p2.call_count == 1
+    assert mock_summary_p2.call_count == 1
+    assert mock_summary_p2.call_args.kwargs["audio_duration_seconds"] == 1559.0
+    assert "Libra Escorpiao" in mock_summary_p2.call_args.kwargs["transcript"]
+    assert "Aries Touro" not in mock_summary_p2.call_args.kwargs["transcript"]
+
+    login_res = client.post("/api/v1/auth/login", json={"email": admin_email, "password": "Senha123!"})
+    headers = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
+
+    # GET /transcription?video_id=p1.id retorna apenas o resumo e capítulos da Parte 1
+    r1 = client.get(
+        f"/api/v1/courses/{course.id}/modules/{module.id}/lessons/{lesson.id}/transcription?video_id={p1.id}",
+        headers=headers,
+    )
+    assert r1.status_code == 200
+    d1 = r1.json()
+    assert d1["summary_markdown"] == "Resumo exclusivo da Parte 1"
+    assert d1["chapters"][0]["title"] == "Áries a Virgem"
+    assert "Aries Touro" in d1["full_transcript"]
+    assert "Libra Escorpiao" not in d1["full_transcript"]
+
+    # GET /transcription?video_id=p2.id retorna apenas o resumo e capítulos da Parte 2 (00:00..10:00)
+    r2 = client.get(
+        f"/api/v1/courses/{course.id}/modules/{module.id}/lessons/{lesson.id}/transcription?video_id={p2.id}",
+        headers=headers,
+    )
+    assert r2.status_code == 200
+    d2 = r2.json()
+    assert d2["summary_markdown"] == "Resumo exclusivo da Parte 2 (Libra a Peixes)"
+    assert d2["chapters"][0]["title"] == "Sol em Libra"
+    assert d2["chapters"][-1]["seconds"] == 600.0
+    assert "Libra Escorpiao" in d2["full_transcript"]
+    assert "Aries Touro" not in d2["full_transcript"]
+
+    # POST /generate-metadata com video_id=p2.id gera título e descrição APENAS para a Parte 2
+    mock_meta_p2 = AsyncMock(return_value={
+        "title": "Sol de Libra a Peixes: Relacionamentos e Transcendência",
+        "description": "Descrição gerada exclusivamente para a Parte 2 sobre Libra a Peixes.",
+    })
+    with patch("app.api.v1.endpoints.lesson_transcriptions.ai_transcription_service.generate_lesson_title_and_description", mock_meta_p2):
+        rm = client.post(
+            f"/api/v1/courses/{course.id}/modules/{module.id}/lessons/{lesson.id}/generate-metadata",
+            headers=headers,
+            json={"video_id": p2.id},
+        )
+    assert rm.status_code == 200
+    dm = rm.json()
+    # A Parte 1 mantém seu título e descrição intactos, e a Parte 2 recebe os novos metadados
+    v1_out = next(v for v in dm["videos"] if v["id"] == p1.id)
+    v2_out = next(v for v in dm["videos"] if v["id"] == p2.id)
+    assert v1_out["description"] == "Descrição original da Parte 1 (Áries a Virgem)"
+    assert v2_out["title"] == "Sol de Libra a Peixes: Relacionamentos e Transcendência"
+    assert v2_out["description"] == "Descrição gerada exclusivamente para a Parte 2 sobre Libra a Peixes."
+
+
+@pytest.mark.asyncio
+async def test_retranscribes_with_whisper_when_cached_part_missing_chapters_or_segments(db):
+    course = Course(title="Curso Cache Incompleto", description="Desc", is_published=True)
+    db.add(course)
+    db.commit()
+    db.refresh(course)
+
+    module = Module(course_id=course.id, title="Módulo Lua", order_index=1)
+    db.add(module)
+    db.commit()
+    db.refresh(module)
+
+    lesson = Lesson(module_id=module.id, title="Emoções e Apegos", video_url="https://b2.com/lua_p1.mp4")
+    db.add(lesson)
+    db.commit()
+    db.refresh(lesson)
+
+    # Caso real: Parte 2 tinha texto antigo salvo, mas sem capítulos/segments e sem duration
+    p2 = LessonVideo(
+        lesson_id=lesson.id,
+        order_index=1,
+        duration=None,
+        language="pt",
+        language_label="Parte 2",
+        title="Parte 2 - Lua",
+        video_url="https://b2.com/lua_p2.mp4",
+        transcript_text="Texto legado antigo sem timestamps.",
+        transcribed_video_url="https://b2.com/lua_p2.mp4",
+        summary_data_json=None,
+    )
+    db.add(p2)
+    db.commit()
+    db.refresh(p2)
+
+    mock_single = AsyncMock(return_value={
+        "text": "Texto completo Parte 2 com Lua em Libra ate Peixes.",
+        "segments": [
+            {"start": 0.0, "text": "Introdução"},
+            {"start": 75.0, "text": "Lua em Libra"},
+            {"start": 2100.0, "text": "Lua em Peixes"},
+        ],
+        "duration_seconds": 2407.0,  # 40:07
+    })
+    mock_summary = AsyncMock(return_value={
+        "summary_html": "<p>Resumo Lua</p>",
+        "summary_markdown": "Resumo Lua",
+        "key_takeaways": ["Lua em Libra a Peixes"],
+        "chapters": [
+            {"time": "00:00", "seconds": 0.0, "title": "Introdução"},
+            {"time": "01:15", "seconds": 75.0, "title": "Lua em Libra"},
+            {"time": "35:00", "seconds": 2100.0, "title": "Lua em Peixes"},
+        ],
+        "prompt_tokens": 200,
+        "completion_tokens": 90,
+    })
+
+    with patch("app.services.ai_multipart_transcription_service.transcribe_single_video_part", mock_single), \
+         patch("app.services.ai_multipart_transcription_service.ai_transcription_service.generate_summary_and_html", mock_summary):
+        await process_multipart_lesson_transcription(
+            db=db,
+            lesson_id=lesson.id,
+            force_retranscribe=True,
+            target_video_id=p2.id,
+        )
+
+    assert mock_single.call_count == 1
+    assert mock_summary.call_count == 1
+    assert mock_summary.call_args.kwargs["audio_duration_seconds"] == 2407.0
+    assert len(mock_summary.call_args.kwargs["segments"]) == 3
+
+    db.refresh(p2)
+    assert p2.duration == "40:07"
+    assert p2.transcript_text == "Texto completo Parte 2 com Lua em Libra ate Peixes."
+    saved = json.loads(p2.summary_data_json)
+    assert len(saved["chapters"]) == 3
+    assert len(saved["segments"]) == 3
+    assert saved["audio_duration_seconds"] == 2407.0
+
+
+@pytest.mark.asyncio
+async def test_reuses_complete_cache_with_segments_and_respects_force_retranscribe(db):
+    course = Course(title="Curso Cache Completo", description="Desc", is_published=True)
+    db.add(course)
+    db.commit()
+    db.refresh(course)
+
+    module = Module(course_id=course.id, title="Módulo Completo", order_index=1)
+    db.add(module)
+    db.commit()
+    db.refresh(module)
+
+    lesson = Lesson(module_id=module.id, title="Aula Completa", video_url="https://b2.com/c1.mp4")
+    db.add(lesson)
+    db.commit()
+    db.refresh(lesson)
+
+    p2 = LessonVideo(
+        lesson_id=lesson.id,
+        order_index=1,
+        duration="40:07",
+        language="pt",
+        language_label="Parte 2",
+        title="Parte 2",
+        video_url="https://b2.com/c2.mp4",
+        transcript_text="Texto completo ja salvo.",
+        transcribed_video_url="https://b2.com/c2.mp4",
+        summary_data_json=json.dumps({
+            "summary_html": "<p>Resumo antigo</p>",
+            "summary_markdown": "Resumo antigo",
+            "key_takeaways": ["Item 1"],
+            "chapters": [{"time": "00:00", "seconds": 0.0, "title": "Intro", "part_index": 1}],
+            "segments": [{"start": 0.0, "text": "Intro", "part_index": 1}],
+            "audio_duration_seconds": 2407.0,
+        }),
+    )
+    db.add(p2)
+    db.commit()
+    db.refresh(p2)
+
+    mock_single = AsyncMock(return_value={
+        "text": "Texto re-transcrito pelo Whisper.",
+        "segments": [{"start": 0.0, "text": "Novo inicio"}],
+        "duration_seconds": 2407.0,
+    })
+    mock_summary = AsyncMock(return_value={
+        "summary_html": "<p>Resumo atualizado</p>",
+        "summary_markdown": "Resumo atualizado",
+        "key_takeaways": ["Novo item"],
+        "chapters": [{"time": "00:00", "seconds": 0.0, "title": "Intro Atualizada"}],
+        "prompt_tokens": 110,
+        "completion_tokens": 45,
+    })
+
+    # 1. Sem force_retranscribe -> NÃO chama Whisper, mas envia os segments e duração salvos ao GPT
+    with patch("app.services.ai_multipart_transcription_service.transcribe_single_video_part", mock_single), \
+         patch("app.services.ai_multipart_transcription_service.ai_transcription_service.generate_summary_and_html", mock_summary):
+        await process_multipart_lesson_transcription(
+            db=db,
+            lesson_id=lesson.id,
+            force_retranscribe=False,
+            target_video_id=p2.id,
+        )
+
+    assert mock_single.call_count == 0
+    assert mock_summary.call_count == 1
+    assert mock_summary.call_args.kwargs["audio_duration_seconds"] == 2407.0
+    assert mock_summary.call_args.kwargs["segments"] == [{"start": 0.0, "text": "Intro", "part_index": 1}]
+
+    # 2. Com force_retranscribe=True -> CHAMA Whisper novamente para atualizar texto e timestamps
+    with patch("app.services.ai_multipart_transcription_service.transcribe_single_video_part", mock_single), \
+         patch("app.services.ai_multipart_transcription_service.ai_transcription_service.generate_summary_and_html", mock_summary):
+        await process_multipart_lesson_transcription(
+            db=db,
+            lesson_id=lesson.id,
+            force_retranscribe=True,
+            target_video_id=p2.id,
+        )
+
+    assert mock_single.call_count == 1
+    db.refresh(p2)
+    assert p2.transcript_text == "Texto re-transcrito pelo Whisper."
+    saved_after = json.loads(p2.summary_data_json)
+    assert saved_after["segments"] == [{"start": 0.0, "text": "Novo inicio", "part_index": 0}]
+
+
 

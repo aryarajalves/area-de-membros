@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, func
+from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, Index, func
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 
@@ -52,6 +52,9 @@ class FunnelExecution(Base):
     Histórico de execução de um funil para um usuário/aluno específico.
     """
     __tablename__ = "funnel_executions"
+    __table_args__ = (
+        Index("ix_funnel_executions_funnel_status_started", "funnel_id", "status", "started_at", "id"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     funnel_id = Column(Integer, ForeignKey("funnels.id", ondelete="CASCADE"), nullable=False, index=True)

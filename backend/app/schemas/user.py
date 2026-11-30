@@ -1,11 +1,11 @@
 import re
-from pydantic import BaseModel, EmailStr, ConfigDict, field_validator
+from pydantic import BaseModel, EmailStr, ConfigDict, field_validator, Field
 from typing import Optional, Literal, List, Union
 from datetime import datetime, date
 
 class UserLogin(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(..., max_length=256)
 
 class Token(BaseModel):
     access_token: str
@@ -81,10 +81,10 @@ class UserManualCreate(BaseModel):
         return validate_password_strength_func(v)
 
 class PublicRegisterRequest(BaseModel):
-    name: str
+    name: str = Field(..., max_length=150)
     email: EmailStr
-    password: str
-    phone: Optional[str] = None
+    password: str = Field(..., max_length=256)
+    phone: Optional[str] = Field(None, max_length=30)
 
     @field_validator("name")
     @classmethod
@@ -156,14 +156,14 @@ class InviteValidateResponse(BaseModel):
     is_expired: Optional[bool] = False
 
 class UserProfileUpdate(BaseModel):
-    name: Optional[str] = None
+    name: Optional[str] = Field(None, max_length=150)
     email: Optional[EmailStr] = None
-    phone: Optional[str] = None
+    phone: Optional[str] = Field(None, max_length=30)
     birth_date: Optional[date] = None
-    avatar_url: Optional[str] = None
+    avatar_url: Optional[str] = Field(None, max_length=2048)
     playback_rate: Optional[float] = None
     autoplay_enabled: Optional[bool] = None
-    password: Optional[str] = None
+    password: Optional[str] = Field(None, max_length=256)
 
     @field_validator("birth_date", mode="before")
     @classmethod
@@ -180,12 +180,12 @@ class UserProfileUpdate(BaseModel):
         return v
 
 class RegisterWithInvite(BaseModel):
-    token: str
-    name: str
+    token: str = Field(..., max_length=256)
+    name: str = Field(..., max_length=150)
     email: EmailStr
-    phone: str
-    password: str
-    password_confirm: Optional[str] = None
+    phone: str = Field(..., max_length=30)
+    password: str = Field(..., max_length=256)
+    password_confirm: Optional[str] = Field(None, max_length=256)
 
     @field_validator("phone")
     def validate_phone(cls, v: str) -> str:
@@ -205,10 +205,10 @@ class RegisterInitiateResponse(BaseModel):
 
 class VerifyCodeRequest(BaseModel):
     email: EmailStr
-    code: str
+    code: str = Field(..., max_length=32)
 
 class VerifyLinkRequest(BaseModel):
-    token: str
+    token: str = Field(..., max_length=256)
 
 class ResendCodeRequest(BaseModel):
     email: EmailStr
@@ -223,9 +223,9 @@ class PasswordResetRequestResponse(BaseModel):
     user_name: str
 
 class PasswordResetConfirm(BaseModel):
-    token: str
-    password: str
-    password_confirm: Optional[str] = None
+    token: str = Field(..., max_length=256)
+    password: str = Field(..., max_length=256)
+    password_confirm: Optional[str] = Field(None, max_length=256)
 
     @field_validator("password")
     @classmethod
@@ -242,3 +242,19 @@ class PasswordResetValidateResponse(BaseModel):
 
 class UserPlaybackRateUpdate(BaseModel):
     playback_rate: float
+
+
+class PaginatedUsersResponse(BaseModel):
+    items: List[UserResponse]
+    total: int
+    page: int
+    limit: int
+    total_pages: int
+
+
+class PaginatedInvitesResponse(BaseModel):
+    items: List[InviteResponse]
+    total: int
+    page: int
+    limit: int
+    total_pages: int

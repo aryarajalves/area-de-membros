@@ -2,6 +2,7 @@ import os
 import uuid
 from typing import Dict, Any, Optional
 from fastapi import UploadFile, HTTPException, status
+from app.core.file_validation import read_upload_with_limit, validate_file_magic_bytes
 from app.services.storage import upload_media_file
 from app.core.logger import logger
 
@@ -12,7 +13,7 @@ BASE_UPLOAD_DIR = os.path.join(
 FUNNEL_MEDIA_DIR = os.path.join(BASE_UPLOAD_DIR, "funnel_media")
 os.makedirs(FUNNEL_MEDIA_DIR, exist_ok=True)
 
-IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg"}
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 AUDIO_EXTS = {".mp3", ".wav", ".ogg", ".m4a", ".webm", ".aac"}
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".webm"}
 DOC_EXTS = {".pdf", ".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt", ".txt", ".zip", ".rar", ".csv"}
@@ -32,12 +33,8 @@ async def process_funnel_media_upload(file: UploadFile, media_type_hint: Optiona
             detail=f"Extensão de arquivo '{ext}' não suportada. Envie imagens, vídeos, áudios ou documentos válidos."
         )
 
-    content = await file.read()
-    if len(content) > MAX_FILE_SIZE:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="O arquivo excede o limite máximo permitido de 50 MB."
-        )
+    content = await read_upload_with_limit(file, MAX_FILE_SIZE, "50 MB")
+    validate_file_magic_bytes(content, filename)
 
     content_type = file.content_type or ""
 

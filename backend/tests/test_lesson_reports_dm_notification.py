@@ -66,7 +66,8 @@ def test_lesson_report_resolution_sends_dm_notification():
         # 4. Lista relatos e valida presença de module_id e course_id
         res_list = client.get("/api/v1/courses/reports", headers=headers)
         assert res_list.status_code == 200
-        reports_data = res_list.json()
+        reports_payload = res_list.json()
+        reports_data = reports_payload["items"]
         matched = next((r for r in reports_data if r["id"] == report.id), None)
         assert matched is not None
         assert matched["lesson_id"] == lesson.id

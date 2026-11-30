@@ -88,7 +88,84 @@ describe('FeedPostInsightsModal Component', () => {
       expect(screen.getByTestId('feed-insights-close-btn')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByTestId('feed-insights-close-btn'));
+    const closeBtn = screen.getByTestId('feed-insights-close-btn');
+    fireEvent.click(closeBtn);
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('exibe data e horário oficial de Brasília e pagina em 15 pessoas por página', async () => {
+    const page1Viewers = Array.from({ length: 15 }, (_, idx) => ({
+      user_id: idx + 1,
+      name: `Aluno Página 1 - ${idx + 1}`,
+      role: 'aluno',
+      avatar_url: null,
+      viewed_at: '2026-11-30T18:03:00Z', // 15:03 em Brasília (UTC-3)
+    }));
+
+    const page2Viewers = [
+      {
+        user_id: 16,
+        name: 'Aluno Página 2 - 16',
+        role: 'aluno',
+        avatar_url: null,
+        viewed_at: '2026-11-30T19:45:00Z', // 16:45 em Brasília (UTC-3)
+      },
+    ];
+
+    feedApi.fetchFeedPostInsights
+      .mockResolvedValueOnce({
+        post_id: 42,
+        views_count: 16,
+        likes_count: 2,
+        comments_count: 1,
+        bookmarks_count: 0,
+        total_interactions: 3,
+        engagement_rate: 18.75,
+        viewers_total: 16,
+        viewers_page: 1,
+        viewers_limit: 15,
+        viewers_total_pages: 2,
+        viewers_has_next: true,
+        viewers_has_prev: false,
+        recent_viewers: page1Viewers,
+        created_at: '2026-11-30T12:00:00Z',
+      })
+      .mockResolvedValueOnce({
+        post_id: 42,
+        views_count: 16,
+        likes_count: 2,
+        comments_count: 1,
+        bookmarks_count: 0,
+        total_interactions: 3,
+        engagement_rate: 18.75,
+        viewers_total: 16,
+        viewers_page: 2,
+        viewers_limit: 15,
+        viewers_total_pages: 2,
+        viewers_has_next: false,
+        viewers_has_prev: true,
+        recent_viewers: page2Viewers,
+        created_at: '2026-11-30T12:00:00Z',
+      });
+
+    render(<FeedPostInsightsModal isOpen={true} postId={42} onClose={() => {}} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Aluno Página 1 - 1')).toBeInTheDocument();
+      expect(screen.getByTestId('feed-insights-viewer-time-1')).toHaveTextContent('30/11/2026 às 15:03');
+      expect(screen.getByTestId('insights-pagination-info')).toHaveTextContent('Página 1 de 2');
+    });
+
+    expect(feedApi.fetchFeedPostInsights).toHaveBeenCalledWith(42, 1, 15);
+
+    fireEvent.click(screen.getByTestId('insights-pagination-next'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Aluno Página 2 - 16')).toBeInTheDocument();
+      expect(screen.getByTestId('feed-insights-viewer-time-16')).toHaveTextContent('30/11/2026 às 16:45');
+      expect(screen.getByTestId('insights-pagination-info')).toHaveTextContent('Página 2 de 2');
+    });
+
+    expect(feedApi.fetchFeedPostInsights).toHaveBeenCalledWith(42, 2, 15);
   });
 });

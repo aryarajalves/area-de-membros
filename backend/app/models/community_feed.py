@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, UniqueConstraint, Boolean, JSON
+from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, UniqueConstraint, Boolean, JSON, Index
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 from app.core.database import Base
@@ -6,6 +6,9 @@ from app.core.database import Base
 
 class CommunityPost(Base):
     __tablename__ = "community_posts"
+    __table_args__ = (
+        Index("ix_community_posts_feed_order", "is_scheduled", "is_pinned", "created_at", "id"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, nullable=False, index=True)
@@ -52,6 +55,9 @@ class CommunityPost(Base):
 
 class CommunityPostComment(Base):
     __tablename__ = "community_post_comments"
+    __table_args__ = (
+        Index("ix_community_post_comments_post_created", "post_id", "created_at", "id"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     post_id = Column(Integer, ForeignKey("community_posts.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -81,6 +87,7 @@ class CommunityPostLike(Base):
 
     __table_args__ = (
         UniqueConstraint("post_id", "user_id", name="uq_community_post_like"),
+        Index("ix_community_post_likes_post_created", "post_id", "created_at", "id"),
     )
 
 
@@ -103,6 +110,9 @@ class CommunityPostBookmark(Base):
 
 class CommunityNotification(Base):
     __tablename__ = "community_notifications"
+    __table_args__ = (
+        Index("ix_community_notifications_user_read_created", "user_id", "is_read", "created_at", "id"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -135,6 +145,8 @@ class CommunityFollow(Base):
 
     __table_args__ = (
         UniqueConstraint("follower_id", "following_id", name="uq_community_follow"),
+        Index("ix_community_follows_following_created", "following_id", "created_at", "id"),
+        Index("ix_community_follows_follower_created", "follower_id", "created_at", "id"),
     )
 
 
@@ -152,6 +164,7 @@ class CommunityPostView(Base):
 
     __table_args__ = (
         UniqueConstraint("post_id", "user_id", name="uq_community_post_view"),
+        Index("ix_community_post_views_post_created", "post_id", "created_at", "id"),
     )
 
 
@@ -188,11 +201,15 @@ class CommunityPostReport(Base):
 
     __table_args__ = (
         UniqueConstraint("post_id", "reporter_id", name="uq_community_post_report"),
+        Index("ix_community_post_reports_status_created", "status", "created_at", "id"),
     )
 
 
 class CommunityStrike(Base):
     __tablename__ = "community_strikes"
+    __table_args__ = (
+        Index("ix_community_strikes_appeal_created", "appeal_status", "created_at", "id"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)

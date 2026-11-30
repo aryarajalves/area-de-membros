@@ -19,6 +19,7 @@ export default function InviteTableTab({
   invitesPage,
   setInvitesPage,
   totalInvitePages,
+  totalInvitesCount,
   pageSize,
 }) {
   return (
@@ -192,7 +193,14 @@ export default function InviteTableTab({
       {/* Rodapé com Paginação de Convites (20 por página) */}
       <div className="table-pagination-footer" data-testid="invites-pagination">
         <span>
-          Mostrando {filteredInvites.length === 0 ? 0 : (invitesPage - 1) * pageSize + 1} a {Math.min(invitesPage * pageSize, filteredInvites.length)} de {filteredInvites.length} convites
+          {(() => {
+            const totalCount = typeof totalInvitesCount === 'number' ? totalInvitesCount : filteredInvites.length;
+            return (
+              <>
+                Mostrando {totalCount === 0 ? 0 : (invitesPage - 1) * pageSize + 1} a {Math.min(invitesPage * pageSize, totalCount)} de {totalCount} convites
+              </>
+            );
+          })()}
         </span>
         <div className="pagination-controls">
           <button

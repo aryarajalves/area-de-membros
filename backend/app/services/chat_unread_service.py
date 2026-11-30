@@ -321,3 +321,98 @@ def mark_all_chat_as_read(db: Session, current_user: User, scope: str = "all") -
     db.commit()
     return get_user_chat_unread_summary(db, current_user)
 
+
+def _rewind_channel_last_read_for_unread(
+    db: Session,
+    user_id: int,
+    channel_id: str,
+    channel_type: str,
+    course_id: int = None,
+) -> None:
+    """Retrocede last_read_message_id em 1 sobre a última mensagem de outro usuário no canal."""
+    query = db.query(func.max(ChatMessage.id)).filter(
+        ChatMessage.channel_type == channel_type,
+        ChatMessage.user_id != user_id,
+        ChatMessage.is_deleted == False,
+    )
+    if channel_type == "course":
+        query = query.filter(ChatMessage.course_id == course_id)
+
+    latest_other_id = query.scalar()
+    if not latest_other_id:
+        return
+
+    target_last_read = max(0, latest_other_id - 1)
+    record = (
+        db.query(ChatChannelReadStatus)
+        .filter(
+            ChatChannelReadStatus.user_id == user_id,
+            ChatChannelReadStatus.channel_id == channel_id,
+        )
+        .first()
+    )
+    if record:
+        if record.last_read_message_id >= latest_other_id:
+            record.last_read_message_id = target_last_read
+    else:
+        db.add(
+            ChatChannelReadStatus(
+                user_id=user_id,
+                channel_id=channel_id,
+                last_read_message_id=target_last_read,
+            )
+        )
+
+
+def mark_all_chat_as_unread(db: Session, current_user: User, scope: str = "all") -> ChatUnreadSummaryResponse:
+    """
+    Marca a última mensagem recebida de cada remetente (DMs) e/ou a última mensagem
+    de outro participante em cada canal acessível como não lida, restaurando os badges.
+    """
+    try:
+        if scope in ("all", "dms"):
+            latest_dm_ids = [
+                row[0]
+                for row in db.query(func.max(ChatMessage.id))
+                .filter(
+                    ChatMessage.channel_type == "dm",
+                    ChatMessage.recipient_id == current_user.id,
+                    ChatMessage.is_deleted == False,
+                )
+                .group_by(ChatMessage.user_id)
+                .all()
+                if row[0] is not None
+            ]
+            if latest_dm_ids:
+                db.query(ChatMessage).filter(ChatMessage.id.in_(latest_dm_ids)).update(
+                    {"is_read": False}, synchronize_session=False
+                )
+
+        if scope in ("all", "channels"):
+            _rewind_channel_last_read_for_unread(db, current_user.id, "general", "general")
+            if current_user.role in ("superadmin", "admin"):
+                course_ids = [c[0] for c in db.query(Course.id).all()]
+            else:
+                now = datetime.now(timezone.utc)
+                course_ids = [
+                    cl[0]
+                    for cl in db.query(UserCourse.course_id)
+                    .filter(
+                        UserCourse.user_id == current_user.id,
+                        or_(UserCourse.expires_at.is_(None), UserCourse.expires_at > now),
+                    )
+                    .all()
+                ]
+            for cid in course_ids:
+                _rewind_channel_last_read_for_unread(
+                    db, current_user.id, f"course_{cid}", "course", course_id=cid
+                )
+
+        db.commit()
+        return get_user_chat_unread_summary(db, current_user)
+    except Exception as exc:
+        db.rollback()
+        logger.error(f"Erro ao marcar conversas como não lidas para usuário {current_user.id}: {exc}")
+        raise
+
+

@@ -23,6 +23,7 @@ export default function S3BackupsTab({
   selectedBackupIds,
   handleBulkDeleteBackups,
   filteredBackups,
+  totalBackupsCount,
   isAllPageSelected,
   handleToggleSelectAll,
   paginatedBackups,
@@ -108,7 +109,7 @@ export default function S3BackupsTab({
               </>
             )}
             <span className="text-secondary" style={{ fontSize: '13px' }}>
-              {filteredBackups.length} backup(s) registrado(s)
+              {typeof totalBackupsCount === 'number' ? totalBackupsCount : filteredBackups.length} backup(s) registrado(s)
             </span>
           </div>
         </div>
@@ -233,9 +234,16 @@ export default function S3BackupsTab({
         {/* Paginação */}
         <div className="table-pagination-footer" data-testid="backups-pagination">
           <span>
-            Mostrando {filteredBackups.length === 0 ? 0 : (backupsPage - 1) * pageSize + 1} a{' '}
-            {Math.min(backupsPage * pageSize, filteredBackups.length)} de{' '}
-            {filteredBackups.length} backups
+            {(() => {
+              const totalCount = typeof totalBackupsCount === 'number' ? totalBackupsCount : filteredBackups.length;
+              return (
+                <>
+                  Mostrando {totalCount === 0 ? 0 : (backupsPage - 1) * pageSize + 1} a{' '}
+                  {Math.min(backupsPage * pageSize, totalCount)} de{' '}
+                  {totalCount} backups
+                </>
+              );
+            })()}
           </span>
           <div className="pagination-controls">
             <button

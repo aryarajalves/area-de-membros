@@ -1,5 +1,6 @@
 import React, { useEffect, useCallback } from 'react';
-import { X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { X, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
+import { useCarouselImagePreload } from './useCarouselImagePreload';
 
 export default function FeedLightboxModal({
   isOpen,
@@ -34,11 +35,17 @@ export default function FeedLightboxModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose, handlePrev, handleNext]);
 
-  if (!isOpen || !mediaUrls || mediaUrls.length === 0) return null;
-
-  const currentUrl = mediaUrls[currentIndex] || mediaUrls[0];
+  const currentUrl = mediaUrls[currentIndex] || mediaUrls[0] || '';
   const isVideo = mediaType === 'video' || currentUrl.match(/\.(mp4|webm|mov|m4v)$/i);
   const isMulti = mediaUrls.length > 1;
+
+  const { isCurrentLoading, markUrlLoaded, markUrlError } = useCarouselImagePreload(
+    mediaUrls,
+    currentIndex,
+    Boolean(isOpen && !isVideo)
+  );
+
+  if (!isOpen || !mediaUrls || mediaUrls.length === 0) return null;
 
   return (
     <div
@@ -65,7 +72,7 @@ export default function FeedLightboxModal({
           </div>
         )}
 
-        <div className="feed-lightbox-media-wrapper">
+        <div className="feed-lightbox-media-wrapper" style={{ position: 'relative' }}>
           {isVideo ? (
             <video
               src={currentUrl}
@@ -76,12 +83,33 @@ export default function FeedLightboxModal({
               data-testid="feed-lightbox-video"
             />
           ) : (
-            <img
-              src={currentUrl}
-              alt={`Mídia ampliada ${currentIndex + 1}`}
-              className="feed-lightbox-image"
-              data-testid="feed-lightbox-image"
-            />
+            <>
+              <img
+                src={currentUrl}
+                alt={`Mídia ampliada ${currentIndex + 1}`}
+                className="feed-lightbox-image"
+                data-testid="feed-lightbox-image"
+                decoding="async"
+                onLoad={() => markUrlLoaded(currentUrl)}
+                onError={() => markUrlError(currentUrl)}
+              />
+              {isCurrentLoading && (
+                <div
+                  data-testid="feed-lightbox-loading"
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: 'rgba(2, 6, 23, 0.4)',
+                    pointerEvents: 'none',
+                  }}
+                >
+                  <Loader2 size={30} className="animate-spin" color="#38bdf8" />
+                </div>
+              )}
+            </>
           )}
         </div>
 

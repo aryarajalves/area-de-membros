@@ -336,5 +336,66 @@ describe('LessonNotes Component & Badges', () => {
     expect(screen.getByTestId('save-note-btn')).toBeInTheDocument();
     expect(screen.getByTestId('notes-loading-state')).toBeInTheDocument();
   });
+
+  it('consumes server-side pagination and fetches page 2 on navigation', async () => {
+    const fetchMock = vi.fn().mockImplementation((url) => {
+      if (url.includes('page=2')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            items: [
+              {
+                id: 201,
+                content: 'Anotação página 2 servidor',
+                created_at: '2026-09-30T15:00:00Z',
+                updated_at: '2026-09-30T15:00:00Z'
+              }
+            ],
+            total: 25,
+            page: 2,
+            limit: 20,
+            total_pages: 2
+          })
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({
+          items: [
+            {
+              id: 101,
+              content: 'Anotação página 1 servidor',
+              created_at: '2026-09-30T14:00:00Z',
+              updated_at: '2026-09-30T14:00:00Z'
+            }
+          ],
+          total: 25,
+          page: 1,
+          limit: 20,
+          total_pages: 2
+        })
+      });
+    });
+    global.fetch = fetchMock;
+
+    render(<LessonNotes courseId={1} lessonId={10} currentUser={{ id: 5, role: 'aluno' }} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Anotação página 1 servidor')).toBeInTheDocument();
+      expect(screen.getByTestId('notes-count-badge')).toHaveTextContent('25 anotações');
+      expect(screen.getByText(/Exibindo 1–20 de 25 anotações/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('next-notes-page-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Anotação página 2 servidor')).toBeInTheDocument();
+      expect(screen.getByText(/Página 2 de 2/i)).toBeInTheDocument();
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/notes?page=2&limit=20'),
+      expect.anything()
+    );
+  });
 });
 

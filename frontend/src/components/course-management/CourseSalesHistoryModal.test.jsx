@@ -263,4 +263,55 @@ describe('CourseSalesHistoryModal Component', () => {
     fireEvent.click(closeFooterBtn);
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+
+  it('requests server-side paginated leads and navigates to page 2 without slicing', async () => {
+    const spy = vi.spyOn(courseSalesApi, 'fetchCourseSalesClicks')
+      .mockResolvedValueOnce({
+        course_id: 10,
+        course_title: 'Curso de Astrologia Tradicional',
+        total_clicks: 12,
+        total: 7,
+        page: 1,
+        limit: 6,
+        total_pages: 2,
+        clicks: [
+          {
+            id: 1,
+            course_id: 10,
+            user_id: 201,
+            created_at: '2026-10-15T13:45:30Z',
+            user: { id: 201, name: 'Lead Pagina 1', email: 'lp1@test.com', role: 'aluno' },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        course_id: 10,
+        course_title: 'Curso de Astrologia Tradicional',
+        total_clicks: 12,
+        total: 7,
+        page: 2,
+        limit: 6,
+        total_pages: 2,
+        clicks: [
+          {
+            id: 2,
+            course_id: 10,
+            user_id: 207,
+            created_at: '2026-10-15T12:00:00Z',
+            user: { id: 207, name: 'Lead Pagina 2', email: 'lp2@test.com', role: 'aluno' },
+          },
+        ],
+      });
+
+    render(<CourseSalesHistoryModal isOpen={true} course={mockCourse} onClose={vi.fn()} />);
+
+    expect(await screen.findByText('Lead Pagina 1')).toBeInTheDocument();
+    expect(screen.getByTestId('total-clicks-badge')).toHaveTextContent('12 cliques registrados (7 contatos)');
+    expect(screen.getByTestId('pagination-current-page')).toHaveTextContent('1 / 2');
+
+    fireEvent.click(screen.getByTestId('pagination-next-btn'));
+
+    expect(await screen.findByText('Lead Pagina 2')).toBeInTheDocument();
+    expect(spy).toHaveBeenCalledWith(10, expect.objectContaining({ page: 2, limit: 6 }));
+  });
 });

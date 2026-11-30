@@ -13,6 +13,7 @@ from app.schemas.community_strikes import (
     StrikeOut,
     MyStrikesStatusOut,
     StrikeAppealReviewIn,
+    PaginatedStrikeAppealsResponse,
 )
 from app.services.community_strikes_service import (
     apply_strike_to_user,
@@ -70,11 +71,13 @@ def admin_apply_strike(
     )
 
 
-@router.get("/community/admin/strikes/appeals", response_model=List[StrikeOut], summary="Listar Recursos de Strikes (Admin)", description="Retorna os recursos de strikes pendentes de julgamento pela moderação.")
+@router.get("/community/admin/strikes/appeals", response_model=PaginatedStrikeAppealsResponse, summary="Listar Recursos de Strikes (Admin)", description="Retorna os recursos de strikes pendentes de julgamento pela moderação com paginação no banco.")
 @limiter.limit("40/minute")
 def list_pending_appeals(
     request: Request,
     status_filter: str = Query("pending", description="'pending', 'approved', 'rejected', 'all'"),
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_community_manager),
 ):
@@ -85,7 +88,14 @@ def list_pending_appeals(
     if status_filter != "all":
         query = query.filter(CommunityStrike.appeal_status == status_filter)
 
-    strikes = query.order_by(desc(CommunityStrike.created_at)).all()
+    total = query.count()
+    total_pages = max(1, (total + limit - 1) // limit)
+    strikes = (
+        query.order_by(desc(CommunityStrike.created_at), desc(CommunityStrike.id))
+        .offset((page - 1) * limit)
+        .limit(limit)
+        .all()
+    )
     results = []
     for s in strikes:
         results.append(StrikeOut(
@@ -104,7 +114,13 @@ def list_pending_appeals(
             appeal_reviewed_at=s.appeal_reviewed_at,
             created_at=s.created_at,
         ))
-    return results
+    return PaginatedStrikeAppealsResponse(
+        items=results,
+        total=total,
+        page=page,
+        limit=limit,
+        total_pages=total_pages,
+    )
 
 
 @router.put("/community/admin/strikes/{strike_id}/appeal", response_model=StrikeOut, summary="Julgar Recurso de Strike (Admin)", description="Aprova ou rejeita o recurso de um aluno contra um strike.")

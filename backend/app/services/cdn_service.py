@@ -53,7 +53,7 @@ def build_same_domain_proxy_url(raw_url: Optional[str]) -> Optional[str]:
     clean = raw_url.strip()
     if not clean:
         return None
-    if clean.startswith("/api/v1/courses/video-proxy") or clean.startswith("/cdn-videos/"):
+    if clean.startswith("/api/v1/courses/video-proxy"):
         return clean
     if clean.startswith("/api/v1/courses/videos/"):
         return clean

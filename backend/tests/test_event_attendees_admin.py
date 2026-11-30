@@ -60,10 +60,13 @@ def test_list_event_attendees_for_admin_and_forbidden_for_student():
     res_forbidden = client.get(f"/api/v1/events/{event_id}/attendees", headers=h_student)
     assert res_forbidden.status_code == 403
 
-    # Admin / Super Admin visualiza todos os nomes confirmados -> 200
+    # Admin / Super Admin visualiza participantes paginados -> 200
     res_ok = client.get(f"/api/v1/events/{event_id}/attendees", headers=h_admin)
     assert res_ok.status_code == 200
     data = res_ok.json()
-    assert len(data) == 2
-    names = {item["name"] for item in data}
+    assert data["total"] == 2
+    assert data["page"] == 1
+    assert data["total_pages"] == 1
+    assert len(data["items"]) == 2
+    names = {item["name"] for item in data["items"]}
     assert names == {"João Participante", "Maria Confirmada"}

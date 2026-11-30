@@ -6,6 +6,7 @@ import re
 import uuid
 from typing import Dict, Any, Optional, Tuple
 from fastapi import UploadFile, HTTPException, status
+from app.core.file_validation import read_upload_with_limit, validate_file_magic_bytes
 from app.services.storage import upload_media_file
 from app.core.logger import logger
 
@@ -30,6 +31,9 @@ def parse_video_embed(url: Optional[str]) -> Tuple[Optional[str], Optional[str]]
         return None, None
 
     clean_url = url.strip()
+    lower_url = clean_url.lower()
+    if lower_url.startswith(("javascript:", "data:", "vbscript:", "file:")):
+        return None, None
 
     # YouTube: youtube.com/watch?v=ID ou youtu.be/ID ou youtube.com/embed/ID
     yt_match = re.search(r'(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})', clean_url)
@@ -50,10 +54,13 @@ def parse_video_embed(url: Optional[str]) -> Tuple[Optional[str], Optional[str]]
         return f"https://player.vimeo.com/video/{video_id}", "vimeo"
 
     # Caso seja URL direta de vídeo MP4 / WebM
-    if clean_url.endswith((".mp4", ".webm", ".mov")):
+    if lower_url.endswith((".mp4", ".webm", ".mov")) and lower_url.startswith(("http://", "https://", "/api/")):
         return clean_url, "video"
 
-    return clean_url, "external_link"
+    if lower_url.startswith(("http://", "https://")):
+        return clean_url, "external_link"
+
+    return None, None
 
 
 async def process_introduction_media_upload(file: UploadFile) -> Dict[str, Any]:
@@ -70,14 +77,9 @@ async def process_introduction_media_upload(file: UploadFile) -> Dict[str, Any]:
             detail="Formato de arquivo não suportado. Formatos válidos: JPG, PNG, WEBP, GIF, MP4, WEBM, MOV."
         )
 
-    content = await file.read()
     max_size = 50 * 1024 * 1024  # 50MB
-
-    if len(content) > max_size:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="O arquivo ultrapassa o limite máximo permitido de 50 MB."
-        )
+    content = await read_upload_with_limit(file, max_size, "50 MB")
+    validate_file_magic_bytes(content, filename)
 
     content_type = file.content_type or ""
     if content_type.startswith("video/") or ext in VIDEO_EXTS:

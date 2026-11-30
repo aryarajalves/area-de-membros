@@ -1,16 +1,23 @@
 import json
+from math import ceil
 from datetime import datetime, timezone
 from typing import List, Optional, Dict
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
-from sqlalchemy import asc, desc
+from sqlalchemy import asc, desc, or_
 
 from app.core.database import get_db
 from app.core.logger import logger
 from app.models.user import User
 from app.models.course import Course, UserCourse
 from app.models.event import Event, EventAttendee
-from app.schemas.event import EventCreate, EventUpdate, EventResponse, EventAttendeeResponse
+from app.schemas.event import (
+    EventCreate,
+    EventUpdate,
+    EventResponse,
+    EventAttendeeResponse,
+    PaginatedEventAttendeesResponse,
+)
 from app.api.v1.endpoints.users import get_current_user, require_admin_or_superadmin
 from app.services.course_bundle_service import get_effective_user_course_ids
 
@@ -492,28 +499,47 @@ def toggle_confirm_attendance(
     }
 
 
-@router.get("/{event_id}/attendees", response_model=List[EventAttendeeResponse])
+@router.get("/{event_id}/attendees", response_model=PaginatedEventAttendeesResponse)
 def list_event_attendees(
     event_id: int,
+    page: int = Query(1, ge=1, description="Página atual"),
+    limit: int = Query(20, ge=1, le=100, description="Itens por página (máx 100)"),
+    search: Optional[str] = Query(None, description="Busca por nome, e-mail ou telefone"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin_or_superadmin),
 ):
     """
-    Lista todos os usuários que confirmaram presença no evento (exclusivo para Admin e Super Admin).
+    Lista de forma paginada os usuários que confirmaram presença no evento (exclusivo para Admin e Super Admin).
     """
     event = db.query(Event).filter(Event.id == event_id).first()
     if not event:
         raise HTTPException(status_code=404, detail="Evento não encontrado.")
 
-    rows = (
+    query = (
         db.query(EventAttendee, User)
         .join(User, User.id == EventAttendee.user_id)
         .filter(EventAttendee.event_id == event_id)
+    )
+
+    if search and search.strip():
+        pat = f"%{search.strip()}%"
+        query = query.filter(
+            or_(User.name.ilike(pat), User.email.ilike(pat), User.phone.ilike(pat))
+        )
+
+    total = query.count()
+    total_pages = max(1, ceil(total / limit))
+    safe_page = max(1, min(page, total_pages))
+
+    rows = (
+        query
         .order_by(EventAttendee.confirmed_at.desc(), EventAttendee.id.desc())
+        .offset((safe_page - 1) * limit)
+        .limit(limit)
         .all()
     )
 
-    return [
+    items = [
         EventAttendeeResponse(
             user_id=user.id,
             name=user.name or user.email,
@@ -525,3 +551,11 @@ def list_event_attendees(
         )
         for att, user in rows
     ]
+
+    return PaginatedEventAttendeesResponse(
+        items=items,
+        total=total,
+        page=safe_page,
+        limit=limit,
+        total_pages=total_pages,
+    )

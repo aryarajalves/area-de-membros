@@ -16,21 +16,31 @@ router = APIRouter(tags=["Chat da Comunidade"])
     "/members",
     response_model=ChatChannelMembersResponse,
     summary="Listar Membros com Acesso ao Canal de Chat",
-    description="Retorna os usuários que têm permissão de visualização no chat selecionado (Super Admins, Admins e Alunos)."
+    description="Retorna os usuários que têm permissão de visualização no chat selecionado (Super Admins, Admins e Alunos paginados)."
 )
 @limiter.limit("60/minute")
 def list_chat_channel_members(
     request: Request,
     channel_type: str = Query(default="general", description="'general' ou 'course'"),
     course_id: Optional[int] = Query(default=None, description="ID do curso se canal for 'course'"),
+    search: Optional[str] = Query(default=None, description="Filtrar participantes por nome ou e-mail"),
+    students_page: int = Query(default=1, ge=1, description="Página da lista de alunos"),
+    students_limit: int = Query(default=20, ge=1, le=50, description="Quantidade de alunos por página (padrão 20)"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """
     Retorna a lista de usuários com acesso a este canal de bate-papo,
-    agrupados por perfil (Super Admin, Admins e Alunos), com status online e fotos de perfil.
+    agrupados por perfil (Super Admin, Admins e Alunos paginados), com status online e fotos de perfil.
     """
-    return get_channel_members(db=db, channel_type=channel_type, course_id=course_id)
+    return get_channel_members(
+        db=db,
+        channel_type=channel_type,
+        course_id=course_id,
+        search=search,
+        students_page=students_page,
+        students_limit=students_limit,
+    )
 
 
 @router.get(

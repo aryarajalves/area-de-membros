@@ -59,3 +59,11 @@ class EventAttendeeResponse(BaseModel):
     confirmed_at: Optional[datetime] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class PaginatedEventAttendeesResponse(BaseModel):
+    items: List[EventAttendeeResponse]
+    total: int
+    page: int
+    limit: int
+    total_pages: int

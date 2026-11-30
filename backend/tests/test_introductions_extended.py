@@ -156,7 +156,7 @@ def test_filter_and_search_introductions(test_users):
 
 def test_upload_introduction_media(test_users):
     headers = test_users["student_headers"]
-    fake_image_bytes = b"fake_jpeg_content_header_12345"
+    fake_image_bytes = b"\xff\xd8\xff\xe0" + b"fake_jpeg_content_header_12345"
     files = {"file": ("minha_foto.jpg", io.BytesIO(fake_image_bytes), "image/jpeg")}
 
     res = client.post("/api/v1/introductions/upload-media", files=files, headers=headers)

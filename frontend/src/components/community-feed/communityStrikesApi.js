@@ -33,8 +33,13 @@ export const appealStrike = async (strikeId, reason) => {
   return res.json();
 };
 
-export const fetchPendingStrikeAppeals = async (statusFilter = 'pending') => {
-  const res = await fetch(`${API_BASE}/admin/strikes/appeals?status_filter=${encodeURIComponent(statusFilter)}`, {
+export const fetchPendingStrikeAppeals = async (statusFilter = 'pending', page = 1, limit = 20) => {
+  const params = new URLSearchParams({
+    status_filter: statusFilter,
+    page: String(page),
+    limit: String(limit),
+  });
+  const res = await fetch(`${API_BASE}/admin/strikes/appeals?${params.toString()}`, {
     headers: getHeaders(),
   });
   if (!res.ok) {

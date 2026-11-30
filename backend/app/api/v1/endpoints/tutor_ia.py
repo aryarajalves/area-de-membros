@@ -1,12 +1,14 @@
 import json
 from datetime import datetime, timezone
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, status, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import desc, func
 
+from app.core.ai_security import get_tutor_rate_limit_key
 from app.core.database import get_db
+from app.core.limiter import limiter
 from app.core.logger import logger
 from app.models.user import User
 from app.models.course import Course, Lesson, Module
@@ -27,6 +29,7 @@ from app.schemas.tutor_ia import (
     AiTutorSuggestionCreate,
     AiTutorSuggestionUpdate,
     AiTutorSuggestionResponse,
+    RagSimulateSearchRequest,
 )
 from app.services.ai_tutor_service import (
     get_or_create_tutor_settings,
@@ -52,7 +55,9 @@ def get_tutor_status(
 
 
 @router.post("/chat", response_model=AiTutorChatResponse)
+@limiter.limit("15/minute", key_func=get_tutor_rate_limit_key)
 async def send_message_to_tutor(
+    request: Request,
     payload: AiTutorChatRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -69,7 +74,9 @@ async def send_message_to_tutor(
 
 
 @router.post("/chat/stream")
+@limiter.limit("15/minute", key_func=get_tutor_rate_limit_key)
 async def send_message_to_tutor_stream(
+    request: Request,
     payload: AiTutorChatRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -376,16 +383,16 @@ async def trigger_index_all_lessons(
 
 @router.post("/knowledge-base/simulate-search")
 async def simulate_rag_search(
-    payload: dict,
+    payload: RagSimulateSearchRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin_or_superadmin),
 ):
     """Simulador para o administrador testar a busca semântica vetorial e ver os chunks retornados."""
-    query = (payload.get("query") or "").strip()
+    query = payload.query.strip()
     if not query:
         raise HTTPException(status_code=400, detail="O termo de busca é obrigatório.")
 
-    course_id = payload.get("course_id")
+    course_id = payload.course_id
     from app.services.ai_rag_service import search_rag_chunks
     from app.models.course import Course
 
@@ -906,7 +913,7 @@ def get_admin_tutor_messages(
     total_pages = max(1, (total_items + limit - 1) // limit)
     offset = (page - 1) * limit
 
-    rows = query.order_by(desc(AiTutorMessage.created_at)).offset(offset).limit(limit).all()
+    rows = query.order_by(desc(AiTutorMessage.created_at), desc(AiTutorMessage.id)).offset(offset).limit(limit).all()
 
     items = []
     for msg, usr, crs, les, mod in rows:

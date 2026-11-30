@@ -2,6 +2,11 @@ import React from 'react';
 import { Trash2, Star, CheckCircle, ZoomIn } from 'lucide-react';
 import { getInitials, formatTimeAgo } from './SupportTopicCard';
 
+export function isVideoMediaUrl(url) {
+  if (!url || typeof url !== 'string') return false;
+  return /\.(mp4|webm|mov)(\?.*)?$/i.test(url.trim());
+}
+
 export default function SupportReplyItem({
   reply,
   currentUser,
@@ -171,7 +176,26 @@ export default function SupportReplyItem({
         {reply.content}
       </p>
 
-      {reply.image_url && (
+      {reply.image_url && isVideoMediaUrl(reply.image_url) ? (
+        <div
+          data-testid={`reply-attached-video-${reply.id}`}
+          style={{
+            marginTop: '8px',
+            borderRadius: '8px',
+            overflow: 'hidden',
+            border: '1px solid rgba(255, 255, 255, 0.12)',
+            backgroundColor: '#020617',
+            maxWidth: '100%',
+          }}
+        >
+          <video
+            src={reply.image_url}
+            controls
+            playsInline
+            style={{ width: '100%', maxHeight: '280px', display: 'block', backgroundColor: '#020617' }}
+          />
+        </div>
+      ) : reply.image_url ? (
         <div
           data-testid={`reply-attached-image-${reply.id}`}
           style={{
@@ -212,7 +236,7 @@ export default function SupportReplyItem({
             </div>
           )}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

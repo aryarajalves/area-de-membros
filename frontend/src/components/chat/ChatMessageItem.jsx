@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Trash2, Shield, Award, User, Heart, Star, Pin, MessageSquare, ExternalLink } from 'lucide-react';
+import { Trash2, Shield, Award, User, Star, Pin, MessageSquare, ExternalLink } from 'lucide-react';
 import { formatMessageWithMentions, resolveButtonUrl, handleInternalNavigation } from './chatMentionUtils';
 import ChatMessageMediaAttachment from './ChatMessageMediaAttachment';
 import ChatUserEloBadge, { getChatAvatarEloStyle } from './ChatUserEloBadge';
+import ChatMessageLikeControl from './ChatMessageLikeControl';
 
 function formatMessageTime(dateString) {
   if (!dateString) return '';
@@ -28,6 +29,7 @@ export default function ChatMessageItem({
   onToggleFavorite,
   onTogglePin,
   onOpenThread,
+  onViewLikes,
   isHighlighted = false,
   isInsideThread = false,
 }) {
@@ -360,39 +362,12 @@ export default function ChatMessageItem({
             </button>
           )}
 
-          {/* Botão de Curtir */}
-          <button
-            type="button"
-            onClick={() => onToggleLike && onToggleLike(message.id)}
-            title={message.liked_by_me ? 'Descurtir mensagem' : 'Curtir mensagem'}
-            data-testid={`like-msg-btn-${message.id}`}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: message.liked_by_me ? '#ef4444' : '#64748b',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              padding: '2px 4px',
-              fontSize: '0.75rem',
-              borderRadius: '4px',
-              transition: 'all 0.15s ease',
-            }}
-            onMouseEnter={(e) => {
-              if (!message.liked_by_me) e.currentTarget.style.color = '#ef4444';
-            }}
-            onMouseLeave={(e) => {
-              if (!message.liked_by_me) e.currentTarget.style.color = '#64748b';
-            }}
-          >
-            <Heart
-              size={13}
-              color={message.liked_by_me ? '#ef4444' : 'currentColor'}
-              fill={message.liked_by_me ? '#ef4444' : 'none'}
-            />
-            <span>{message.likes_count || 0}</span>
-          </button>
+          {/* Controle de Curtir e Ver quem reagiu */}
+          <ChatMessageLikeControl
+            message={message}
+            onToggleLike={onToggleLike}
+            onViewLikes={onViewLikes}
+          />
 
           {/* Botão de Favoritar (oculto dentro de threads) */}
           {!isInsideThread && (

@@ -1876,7 +1876,9 @@ ew_dm e dm_updated).
     - **Total de Interações:** Soma de curtidas, comentários e salvamentos nos favoritos.
     - **Taxa de Engajamento:** Percentual de interação sobre o alcance (`(interações / visualizações) * 100`).
     - **Detalhamento Visual:** Distribuição proporcional em barra segmentada entre Curtidas (rosa), Comentários (azul) e Salvamentos (dourado).
-    - **Lista de Visualizadores Recentes:** Exibição dos últimos membros identificados que visualizaram a publicação com avatar, nome, cargo e horário.
+    - **Lista de Visualizadores Recentes Paginada:** Exibição paginada em **15 pessoas por página** (`GET /api/v1/community/feed/{post_id}/insights?page=1&limit=15`) dos membros que visualizaram a publicação, com avatar, nome, cargo e **data e horário oficial de Brasília (`America/Sao_Paulo`)** no formato `DD/MM/AAAA às HH:mm`.
+- **Carrossel e Lightbox de Mídias no Feed (`FeedMediaCarousel`, `FeedLightboxModal`, `useCarouselImagePreload`):**
+  - **Pré-carregamento Antecipado (Preload):** Ao exibir um carrossel de fotos ou abrir o Lightbox, o sistema pré-carrega silenciosamente em segundo plano os slides vizinhos (`atual + 1`, `atual + 2` e `atual - 1`) para que a troca de slides seja instantânea mesmo em produção, exibindo um indicador sutil de carregamento apenas se o usuário avançar antes da conclusão do download.
 
 - **Exibição do Nível de Elo RPG no Perfil do Membro (`FeedProfileModal`):**
   - [x] O Elo no Perfil do Membro deve ser exibido tanto para Alunos quanto para Administradores/Super Admins, ou Administradores devem ter um selo especial/personalizado?
@@ -1957,4 +1959,27 @@ ew_dm e dm_updated).
     2. **Reação com Emoji:** Quando o usuário reage a uma mensagem recebida na DM com qualquer emoji;
     3. **Botão Explícito:** Quando o usuário clica expressamente no botão **"Marcar como lida"** no topo da conversa.
   - **Botão "Marcar como não lida":** No cabeçalho da DM, quando todas as mensagens recebidas estiverem lidas, o usuário tem à disposição o botão **"Marcar como não lida"**, permitindo restaurar o badge de conversa pendente na Inbox para lembrar de responder mais tarde.
+
+---
+
+## 22. Chat de Grupo e Comunidade (Membros, Scroll Inteligente e Reações)
+- **Paginação de Alunos na Barra Lateral Direita (`ChatMembersSidebar`):**
+  - As seções **Super Admin** e **Administradores** permanecem listadas no topo.
+  - A seção **Alunos** é paginada em **20 alunos por página** (`students_limit = 20`) diretamente no backend (`GET /api/v1/chat/members`), com controles de navegação (`Anterior` / `Próxima` e `Pág. X / Y`).
+  - **Ordenação:** Usuários **online primeiro** e, em seguida, **ordem alfabética (A–Z)**.
+  - **Busca Integrada:** O campo *"Buscar participante..."* filtra em toda a base de participantes do canal no backend (com debounce) e redefine a paginação para a página 1.
+- **Scroll Inteligente nas Mensagens (`ChatMessagesList` e `ChatThreadPanel`):**
+  - **Carga Inicial ou Troca de Canal:** Rola automaticamente (`auto`) para a última mensagem.
+  - **Mensagem Enviada pelo Próprio Usuário:** Rola suavemente (`smooth`) para exibir a mensagem recém-enviada.
+  - **Mensagem Recebida de Outro Participante:** Se o usuário já estiver no final do chat (até 120px do fundo), rola suavemente (`smooth`). Se estiver lendo mensagens mais antigas acima, **não** puxa o scroll e exibe um botão flutuante discreto (`↓ Nova mensagem` / `↓ N novas mensagens`) que rola para o final ao ser clicado.
+  - **Reações, Favoritos, Fixação e Exclusão:** Curtir/descurtir, favoritar, fixar ou apagar uma mensagem **nunca** altera a posição de rolagem da tela.
+- **Visualização Paginada de Quem Reagiu a uma Mensagem (`ChatMessageLikesModal`):**
+  - Clicar no ícone de **coração (`♡`)** continua curtindo/descurtindo a mensagem.
+  - Clicar no **contador numérico** (quando maior que `0`) abre um popup modal centralizado (backdrop escuro translúcido, fechamento exclusivo pelo botão `X`, sem fechar ao clicar fora).
+  - A lista é carregada sob demanda (`GET /api/v1/chat/messages/{message_id}/likes`) com spinner de carregamento e limite máximo de **10 pessoas por página** (`limit = 10`), com paginação (`Anterior` / `Próxima`) e validação anti-IDOR no backend.
+- **Botão Alternável "Marcar tudo como lido" / "Marcar tudo como não lido" (`ChatSidebarMarkReadButton`):**
+  - Quando há canais com mensagens não lidas (`unread_count > 0`), o botão exibe **"Marcar tudo como lido"** (em verde), chama `POST /api/v1/chat/mark-all-read?scope=all`, atualiza os contadores e exibe Toast de sucesso.
+  - Quando todas as conversas já estão lidas (`unread_count === 0`), o botão alterna automaticamente para **"Marcar tudo como não lido"** (em vermelho), chama `POST /api/v1/chat/mark-all-unread?scope=all` — restaurando as bolinhas vermelhas de notificação sobre a última mensagem recebida de outros usuários em cada canal e DM — e exibe Toast de confirmação.
+
+
 

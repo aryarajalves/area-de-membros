@@ -135,4 +135,45 @@ describe('StoryViewerModal Component', () => {
       expect(screen.getByTestId('story-caption')).toHaveTextContent('Segundo story!');
     });
   });
+
+  it('abre painel de visualizadores paginado e navega para página 2', async () => {
+    const ownerStories = [{ ...mockStories[0], is_owner: true, views_count: 25 }];
+    storiesApi.fetchUserStories.mockResolvedValueOnce(ownerStories);
+    storiesApi.fetchStoryViews
+      .mockResolvedValueOnce({
+        items: [{ id: 1, user_id: 2, name: 'Viewer Pag 1', avatar_url: null, role: 'aluno', viewed_at: '2026-11-10T12:00:00Z' }],
+        total: 25,
+        page: 1,
+        limit: 20,
+        total_pages: 2,
+      })
+      .mockResolvedValueOnce({
+        items: [{ id: 2, user_id: 22, name: 'Viewer Pag 2', avatar_url: null, role: 'aluno', viewed_at: '2026-11-10T12:05:00Z' }],
+        total: 25,
+        page: 2,
+        limit: 20,
+        total_pages: 2,
+      });
+
+    render(<StoryViewerModal isOpen={true} targetUserId={10} onClose={() => {}} currentUser={{ id: 10, role: 'admin' }} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('story-viewers-btn')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('story-viewers-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Viewer Pag 1')).toBeInTheDocument();
+      expect(screen.getByText('Visualizadores (25)')).toBeInTheDocument();
+      expect(screen.getByTestId('story-viewers-pagination')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('story-viewers-next-btn'));
+
+    await waitFor(() => {
+      expect(storiesApi.fetchStoryViews).toHaveBeenCalledWith(50, 2);
+      expect(screen.getByText('Viewer Pag 2')).toBeInTheDocument();
+    });
+  });
 });

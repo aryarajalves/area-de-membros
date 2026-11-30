@@ -34,4 +34,19 @@ describe('TutorPaywallCard Component', () => {
     expect(openSpy).toHaveBeenCalledWith('https://pay.hotmart.com/test-tutor', '_blank', 'noopener,noreferrer');
     openSpy.mockRestore();
   });
+
+  it('bloqueia abertura de checkoutUrl com protocolo javascript:', () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => {});
+
+    render(
+      <TutorPaywallCard
+        checkoutUrl="javascript:alert(1)"
+        monthlyPrice={10.0}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('btn-tutor-paywall-subscribe'));
+    expect(openSpy).not.toHaveBeenCalled();
+    openSpy.mockRestore();
+  });
 });

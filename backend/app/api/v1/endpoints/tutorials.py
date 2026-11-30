@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import asc
 
 from app.core.database import get_db
+from app.core.file_validation import validate_file_magic_bytes
 from app.core.logger import logger
 from app.models.user import User
 from app.models.tutorial import Tutorial
@@ -247,6 +248,10 @@ def delete_tutorial(
         )
 
 
+_ALLOWED_TUTORIAL_VIDEO_EXTS = {".mp4", ".webm", ".mov", ".mkv"}
+_MAX_TUTORIAL_VIDEO_BYTES = 2048 * 1024 * 1024  # 2 GB
+
+
 @router.post("/upload-video", status_code=status.HTTP_200_OK)
 async def upload_tutorial_video(
     file: UploadFile = File(...),
@@ -257,8 +262,32 @@ async def upload_tutorial_video(
     Suporta envio para o Backblaze B2 ou fallback local.
     """
     try:
-        content = await file.read()
-        file_ext = os.path.splitext(file.filename)[1].lower() or ".mp4"
+        file_ext = os.path.splitext(file.filename or "")[1].lower()
+        if file_ext not in _ALLOWED_TUTORIAL_VIDEO_EXTS:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Formato de vídeo inválido. Utilize MP4, WebM, MOV ou MKV.",
+            )
+
+        chunks = []
+        total_bytes = 0
+        while True:
+            chunk = await file.read(1024 * 1024)
+            if not chunk:
+                break
+            total_bytes += len(chunk)
+            if total_bytes > _MAX_TUTORIAL_VIDEO_BYTES:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="O arquivo de vídeo excede o limite máximo permitido de 2 GB.",
+                )
+            chunks.append(chunk)
+
+        content = b"".join(chunks)
+        if not content:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Arquivo de vídeo vazio.")
+
+        validate_file_magic_bytes(content, f"tutorial{file_ext}")
         unique_filename = f"tutorial_{uuid.uuid4().hex[:12]}{file_ext}"
 
         # Tenta envio no B2
@@ -285,6 +314,8 @@ async def upload_tutorial_video(
             "video_key": video_key,
             "filename": file.filename,
         }
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error(f"[Tutorials] Erro no upload de vídeo de tutorial: {exc}")
         raise HTTPException(
