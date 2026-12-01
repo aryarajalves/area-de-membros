@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import TokenCreatedModal from './TokenCreatedModal';
 import { ToastProvider } from '../../context/ToastContext';
@@ -36,5 +36,31 @@ describe('TokenCreatedModal Component', () => {
     const closeBtn = screen.getByTestId('close-token-created-modal-btn');
     fireEvent.click(closeBtn);
     expect(handleClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('copies MCP JSON config already filled with the generated raw_token', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    render(
+      <ToastProvider>
+        <TokenCreatedModal isOpen={true} tokenData={mockData} onClose={vi.fn()} />
+      </ToastProvider>
+    );
+
+    const mcpCopyBtn = screen.getByTestId('copy-mcp-config-with-token-btn');
+    fireEvent.click(mcpCopyBtn);
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(
+        expect.stringContaining('Bearer sk_live_abcdef1234567890')
+      );
+      expect(writeText).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/mcp')
+      );
+    });
   });
 });

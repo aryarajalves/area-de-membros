@@ -4,6 +4,7 @@ import { useToast } from '../../context/ToastContext';
 import NewApiTokenModal from './NewApiTokenModal';
 import TokenCreatedModal from './TokenCreatedModal';
 import DeleteTokenConfirmModal from './DeleteTokenConfirmModal';
+import McpConnectionCard from './McpConnectionCard';
 
 export default function PlatformApiTokensTab({ cardBg, cardBorder, textColor, subTextColor, isLightBg }) {
   const [tokens, setTokens] = useState([]);
@@ -316,6 +317,15 @@ export default function PlatformApiTokensTab({ cardBg, cardBorder, textColor, su
           </div>
         )}
       </div>
+
+      {/* Card do Servidor MCP */}
+      <McpConnectionCard
+        cardBg={cardBg}
+        cardBorder={cardBorder}
+        textColor={textColor}
+        subTextColor={subTextColor}
+        isLightBg={isLightBg}
+      />
 
       {/* Modais */}
       <NewApiTokenModal

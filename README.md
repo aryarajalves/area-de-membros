@@ -1,11 +1,17 @@
 # Área de Membros - Plataforma de Cursos e Treinamentos
-> **Versão Oficial: `v1.4.7`** | **Docker Hub: `backend-1.4.7` / `frontend-1.4.7`**
+> **Versão Oficial: `v1.4.8`** | **Docker Hub: `backend-1.4.8` / `frontend-1.4.8`**
 
 Plataforma de alta performance para **Área de Membros e Gestão de Cursos Online**, construída com arquitetura moderna, responsiva e escalável utilizando **FastAPI (Backend em Python)**, **React + Vite (Frontend)**, banco de dados relacional **PostgreSQL**, armazenamento em nuvem no **Backblaze B2 (compatível com S3)** e orquestração completa via **Docker**.
 
 ---
 
 ## ✨ Principais Funcionalidades
+
+### 🚀 Novidades da Versão v1.4.8 (Servidor MCP Tier 1, Painel de Conexão MCP e Ajuste de Fuso na Gamificação)
+- **🤖 Servidor MCP Tier 1 (`POST /api/v1/mcp` via Streamable HTTP / JSON-RPC 2.0):** Exposição segura de 9 ferramentas para agentes externos (`list_courses`, `get_course_details`, `search_students`, `create_student`, `create_invite_link`, `grant_student_courses`, `revoke_student_courses`, `generate_password_reset_link` e `set_student_ai_tutor`), com suporte a `birth_date`, senha forte aleatória visível para envio no WhatsApp, ativação/renovação do Tutor IA, autenticação via API Token (`sk_live_...`) e rate limit isolado por token (`60/min` leitura, `20/min` escrita).
+- **🔑 Painel do Servidor MCP na Aba Tokens de API (`McpConnectionCard.jsx` & `TokenCreatedModal.jsx`):** Exibição automática da URL `/api/v1/mcp`, snippet JSON copiável, lista das 9 ferramentas e botão de cópia rápida da configuração MCP já preenchida com a chave recém-gerada.
+- **🕒 Ajuste de Fuso Horário na Gamificação (`gamification.py`):** Fechamento e virada mensal do ranking alinhados ao horário oficial de Brasília (`America/Sao_Paulo`, UTC-3).
+- **🛡️ Segurança & Configuração:** Correção de vulnerabilidade crítica no pacote `cross-spawn` do Frontend (`npm audit fix`) e sincronia da variável `SENTRY_DSN` no `backend/.env.example`.
 
 ### 🚀 Novidades da Versão v1.4.7 (Cache Completo de Transcrição Multi-Partes, Paginação em Escala e Blindagem de Segurança)
 - **Validação Estrita de Cache Multi-Partes (`ai_multipart_transcription_service.py`):** O reutilizamento de cache de transcrição em aulas multi-partes agora exige simultaneamente texto salvo, capítulos gerados e `segments` do Whisper com minutagem real; quando qualquer um desses dados falta, o Whisper é reexecutado e todos os dados (`transcript_text`, `segments`, `chapters`, `audio_duration_seconds` e `duration`) são persistidos no banco, evitando capítulos extrapolados além da duração do vídeo.

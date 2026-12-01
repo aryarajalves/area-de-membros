@@ -1,47 +1,35 @@
 import React, { useState } from 'react';
-import { Check, Copy, AlertTriangle, KeyRound, CheckCircle2 } from 'lucide-react';
+import { Check, Copy, AlertTriangle, CheckCircle2, Bot } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { buildMcpConfigJson, copyTextWithFallback } from './McpConnectionCard';
 
 export default function TokenCreatedModal({ isOpen, tokenData, onClose }) {
   const [copied, setCopied] = useState(false);
+  const [copiedMcp, setCopiedMcp] = useState(false);
   const { addToast } = useToast();
 
   if (!isOpen || !tokenData) return null;
 
   const handleCopy = async () => {
-    let success = false;
-    if (navigator?.clipboard?.writeText) {
-      try {
-        await navigator.clipboard.writeText(tokenData.raw_token);
-        success = true;
-      } catch {
-        success = false;
-      }
-    }
-
-    if (!success) {
-      try {
-        const textArea = document.createElement('textarea');
-        textArea.value = tokenData.raw_token;
-        textArea.style.position = 'fixed';
-        textArea.style.left = '-999999px';
-        textArea.style.top = '-999999px';
-        document.body.appendChild(textArea);
-        textArea.focus();
-        textArea.select();
-        success = document.execCommand('copy');
-        textArea.remove();
-      } catch {
-        success = false;
-      }
-    }
-
+    const success = await copyTextWithFallback(tokenData.raw_token);
     if (success) {
       setCopied(true);
       addToast('Chave de API copiada para a área de transferência!', 'success');
       setTimeout(() => setCopied(false), 2500);
     } else {
       addToast('Falha ao copiar automaticamente. Selecione e copie manualmente.', 'error');
+    }
+  };
+
+  const handleCopyMcpConfig = async () => {
+    const mcpJson = buildMcpConfigJson(tokenData.raw_token);
+    const success = await copyTextWithFallback(mcpJson);
+    if (success) {
+      setCopiedMcp(true);
+      addToast('Configuração MCP com a nova chave copiada!', 'success');
+      setTimeout(() => setCopiedMcp(false), 2500);
+    } else {
+      addToast('Falha ao copiar configuração MCP.', 'error');
     }
   };
 
@@ -198,6 +186,29 @@ export default function TokenCreatedModal({ isOpen, tokenData, onClose }) {
           <code style={{ display: 'block', backgroundColor: '#020617', padding: '6px 8px', borderRadius: '6px', marginTop: '4px', color: '#f8fafc', fontFamily: 'monospace' }}>
             Authorization: Bearer {tokenData.raw_token.slice(0, 16)}...
           </code>
+          <button
+            type="button"
+            onClick={handleCopyMcpConfig}
+            style={{
+              marginTop: '10px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '7px 12px',
+              backgroundColor: copiedMcp ? '#10b981' : 'rgba(139, 92, 246, 0.2)',
+              color: copiedMcp ? '#ffffff' : '#c4b5fd',
+              border: '1px solid rgba(139, 92, 246, 0.4)',
+              borderRadius: '8px',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              transition: 'all 0.2s ease',
+            }}
+            data-testid="copy-mcp-config-with-token-btn"
+          >
+            {copiedMcp ? <Check size={14} /> : <Bot size={14} />}
+            <span>{copiedMcp ? 'Configuração MCP copiada!' : 'Copiar Config MCP já com esta chave'}</span>
+          </button>
         </div>
 
         {/* Botão de Concluir */}

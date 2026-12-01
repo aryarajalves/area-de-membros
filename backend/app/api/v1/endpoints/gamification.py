@@ -1,6 +1,6 @@
 import calendar
 from typing import List, Optional
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from sqlalchemy import func, desc, or_
@@ -32,6 +32,19 @@ from app.services.gamification_level_service import calculate_student_level, get
 
 router = APIRouter()
 
+# Fuso de Brasília (UTC-3, sem horário de verão): virada de mês/ano do ranking ocorre à meia-noite local.
+BR_TZ = timezone(timedelta(hours=-3))
+
+
+def _br_now() -> datetime:
+    return datetime.now(BR_TZ)
+
+
+def _br_to_utc(*args) -> datetime:
+    """Cria datetime no fuso de Brasília e converte para UTC (formato salvo no banco)."""
+    return datetime(*args, tzinfo=BR_TZ).astimezone(timezone.utc)
+
+
 MONTH_NAMES_PT = [
     "", "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
     "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
@@ -53,11 +66,11 @@ def get_ranking(
     if current_user.role == "aluno":
         sync_student_historical_points(db, user_id=current_user.id)
 
-    now = datetime.now(timezone.utc)
+    now = _br_now()
     month_name = f"{MONTH_NAMES_PT[now.month]}/{now.year}" if period == "monthly" else "Histórico Completo"
 
     # Define filtro temporal
-    start_of_month = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    start_of_month = _br_to_utc(now.year, now.month, 1)
 
     # 1. Total de alunos ativos disputando (exclui alunos internos)
     total_participants = db.query(func.count(User.id)).filter(*_real_active_student_filters()).scalar() or 0
@@ -338,7 +351,7 @@ def get_completed_periods(
     para consulta do histórico congelado de Top 10.
     O mês corrente e o ano corrente nunca constam nesta lista até que terminem.
     """
-    now = datetime.now(timezone.utc)
+    now = _br_now()
     current_year = now.year
     current_month = now.month
 
@@ -354,8 +367,8 @@ def get_completed_periods(
         if y < 2024:
             break
         _, last_day = calendar.monthrange(y, m)
-        start_dt = datetime(y, m, 1, 0, 0, 0, tzinfo=timezone.utc)
-        end_dt = datetime(y, m, last_day, 23, 59, 59, 999999, tzinfo=timezone.utc)
+        start_dt = _br_to_utc(y, m, 1, 0, 0, 0)
+        end_dt = _br_to_utc(y, m, last_day, 23, 59, 59, 999999)
         completed_months.append(
             CompletedPeriodOption(
                 key=f"{y}-{m:02d}",
@@ -375,8 +388,8 @@ def get_completed_periods(
     # 2. Gerar lista de anos finalizados (anos estritamente anteriores ao ano corrente)
     completed_years = []
     for y_prev in range(current_year - 1, max(current_year - 6, 2023), -1):
-        start_dt = datetime(y_prev, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
-        end_dt = datetime(y_prev, 12, 31, 23, 59, 59, 999999, tzinfo=timezone.utc)
+        start_dt = _br_to_utc(y_prev, 1, 1, 0, 0, 0)
+        end_dt = _br_to_utc(y_prev, 12, 31, 23, 59, 59, 999999)
         completed_years.append(
             CompletedPeriodOption(
                 key=str(y_prev),
@@ -406,7 +419,7 @@ def get_closed_ranking(
     Retorna os Top 10 alunos de um mês ou ano estritamente FINALIZADO.
     Períodos em andamento são bloqueados (HTTP 400).
     """
-    now = datetime.now(timezone.utc)
+    now = _br_now()
 
     if period_type == "month":
         try:
@@ -429,8 +442,8 @@ def get_closed_ranking(
             )
 
         _, last_day = calendar.monthrange(req_y, req_m)
-        start_dt = datetime(req_y, req_m, 1, 0, 0, 0, tzinfo=timezone.utc)
-        end_dt = datetime(req_y, req_m, last_day, 23, 59, 59, 999999, tzinfo=timezone.utc)
+        start_dt = _br_to_utc(req_y, req_m, 1, 0, 0, 0)
+        end_dt = _br_to_utc(req_y, req_m, last_day, 23, 59, 59, 999999)
         label = f"{MONTH_NAMES_PT[req_m]}/{req_y}"
 
     else:
@@ -449,8 +462,8 @@ def get_closed_ranking(
                 detail="Este ano ainda está em andamento. O Top 10 anual só fica disponível no histórico após o término do ano."
             )
 
-        start_dt = datetime(req_y, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
-        end_dt = datetime(req_y, 12, 31, 23, 59, 59, 999999, tzinfo=timezone.utc)
+        start_dt = _br_to_utc(req_y, 1, 1, 0, 0, 0)
+        end_dt = _br_to_utc(req_y, 12, 31, 23, 59, 59, 999999)
         label = f"Ano de {req_y}"
 
     # Buscar apenas alunos ativos (exclui alunos internos)
