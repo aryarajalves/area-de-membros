@@ -29,14 +29,20 @@ from app.services.mcp_rate_limit import (
     get_mcp_rate_limit_key,
 )
 from app.services.mcp_tier1_service import MCP_TIER1_TOOLS_METADATA, execute_mcp_tool
+from app.services.mcp_tier2_service import (
+    MCP_TIER2_TOOL_NAMES,
+    MCP_TIER2_TOOLS_METADATA,
+    execute_mcp_tier2_tool,
+)
 
 router = APIRouter(prefix="/mcp", tags=["MCP (Model Context Protocol)"])
 
 MCP_PROTOCOL_VERSION = "2025-03-26"
 MCP_SERVER_INFO = {
     "name": "area-de-membros-mcp",
-    "version": "1.0.0",
+    "version": "1.1.0",
 }
+ALL_MCP_TOOLS_METADATA = MCP_TIER1_TOOLS_METADATA + MCP_TIER2_TOOLS_METADATA
 
 
 def require_mcp_api_token(
@@ -122,7 +128,7 @@ def _jsonrpc_error(req_id: Any, code: int, message: str) -> Dict[str, Any]:
 @router.get(
     "",
     summary="Descoberta e Metadados do Servidor MCP",
-    description="Retorna informações do servidor MCP Tier 1, versão do protocolo e limites configurados.",
+    description="Retorna informações do servidor MCP Tier 1 e Tier 2, versão do protocolo e limites configurados.",
 )
 @limiter.limit(MCP_READ_LIMIT, key_func=get_mcp_rate_limit_key)
 def get_mcp_discovery(
@@ -135,9 +141,9 @@ def get_mcp_discovery(
         "server": MCP_SERVER_INFO,
         "protocolVersion": MCP_PROTOCOL_VERSION,
         "transport": "streamable-http",
-        "tier": 1,
-        "tools_count": len(MCP_TIER1_TOOLS_METADATA),
-        "tools": [t["name"] for t in MCP_TIER1_TOOLS_METADATA],
+        "tier": 2,
+        "tools_count": len(ALL_MCP_TOOLS_METADATA),
+        "tools": [t["name"] for t in ALL_MCP_TOOLS_METADATA],
         "rate_limits": {
             "read": MCP_READ_LIMIT,
             "write": f"{MCP_WRITE_MAX_REQUESTS}/{MCP_WRITE_WINDOW_SECONDS}s",
@@ -205,7 +211,7 @@ async def handle_mcp_jsonrpc(
         return _jsonrpc_result(req_id, {})
 
     if method == "tools/list":
-        return _jsonrpc_result(req_id, {"tools": MCP_TIER1_TOOLS_METADATA})
+        return _jsonrpc_result(req_id, {"tools": ALL_MCP_TOOLS_METADATA})
 
     if method == "tools/call":
         tool_name = params.get("name")
@@ -233,7 +239,10 @@ async def handle_mcp_jsonrpc(
                 )
 
         try:
-            result_data = execute_mcp_tool(tool_name, arguments, db)
+            if tool_name in MCP_TIER2_TOOL_NAMES:
+                result_data = await execute_mcp_tier2_tool(tool_name, arguments, db)
+            else:
+                result_data = execute_mcp_tool(tool_name, arguments, db)
             logger.info(
                 f"[MCP] Tool '{tool_name}' executada com sucesso | "
                 f"token=#{api_token.id} ({api_token.masked_token})"

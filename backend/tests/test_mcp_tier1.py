@@ -226,8 +226,8 @@ def test_mcp_protocol_lifecycle_and_discovery(mcp_env):
     res_get = client.get("/api/v1/mcp", headers=headers)
     assert res_get.status_code == 200
     disc = res_get.json()
-    assert disc["tier"] == 1
-    assert disc["tools_count"] == 9
+    assert disc["tier"] == 2
+    assert disc["tools_count"] == 13
 
     res_del = client.delete("/api/v1/mcp", headers=headers)
     assert res_del.status_code == 200
@@ -246,7 +246,7 @@ def test_mcp_protocol_lifecycle_and_discovery(mcp_env):
     )
     assert res_notif.status_code == 202
 
-    # tools/list -> 8 tools
+    # tools/list -> 13 tools (Tier 1 + Tier 2)
     res_list = client.post("/api/v1/mcp", json=_rpc("tools/list"), headers=headers)
     assert res_list.status_code == 200
     tools = res_list.json()["result"]["tools"]
@@ -261,6 +261,10 @@ def test_mcp_protocol_lifecycle_and_discovery(mcp_env):
         "revoke_student_courses",
         "generate_password_reset_link",
         "set_student_ai_tutor",
+        "get_course_curriculum",
+        "search_course_knowledge",
+        "get_lesson_knowledge",
+        "get_student_course_access",
     }
 
     # Método desconhecido -> -32601

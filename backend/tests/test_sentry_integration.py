@@ -1,4 +1,6 @@
 import json
+import sys
+import types
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
@@ -31,10 +33,28 @@ def test_init_sentry_enabled_and_scrubs_sensitive_data(monkeypatch):
     monkeypatch.setattr(settings, "SENTRY_ENVIRONMENT", "production")
     monkeypatch.setattr(settings, "SENTRY_TRACES_SAMPLE_RATE", 0.25)
 
-    with patch("sentry_sdk.init") as mock_init, patch("sentry_sdk.set_tag") as mock_tag:
+    mock_sentry = types.ModuleType("sentry_sdk")
+    mock_sentry.init = MagicMock()
+    mock_sentry.set_tag = MagicMock()
+    mock_integrations = types.ModuleType("sentry_sdk.integrations")
+    mock_fastapi = types.ModuleType("sentry_sdk.integrations.fastapi")
+    mock_fastapi.FastApiIntegration = MagicMock()
+    mock_sqlalchemy = types.ModuleType("sentry_sdk.integrations.sqlalchemy")
+    mock_sqlalchemy.SqlalchemyIntegration = MagicMock()
+    mock_logging = types.ModuleType("sentry_sdk.integrations.logging")
+    mock_logging.LoggingIntegration = MagicMock()
+
+    fake_modules = {
+        "sentry_sdk": mock_sentry,
+        "sentry_sdk.integrations": mock_integrations,
+        "sentry_sdk.integrations.fastapi": mock_fastapi,
+        "sentry_sdk.integrations.sqlalchemy": mock_sqlalchemy,
+        "sentry_sdk.integrations.logging": mock_logging,
+    }
+    with patch.dict(sys.modules, fake_modules):
         assert init_sentry("worker") is True
-        mock_init.assert_called_once()
-        mock_tag.assert_called_once_with("service", "worker")
+        mock_sentry.init.assert_called_once()
+        mock_sentry.set_tag.assert_called_once_with("service", "worker")
 
     # Valida mascaramento de headers e campos sensíveis
     event = {

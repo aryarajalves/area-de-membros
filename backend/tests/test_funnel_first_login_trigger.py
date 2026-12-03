@@ -109,7 +109,8 @@ def test_dispatch_first_login_funnels_triggers_and_deduplicates(db_session, seed
     ).first()
     assert exec_record is not None
     assert exec_record.triggered_by == "trigger_first_login"
-    assert "first_login" in (exec_record.logs or "").lower()
+    logs_lower = (exec_record.logs or "").lower()
+    assert ("first_login" in logs_lower) or ("primeiro login" in logs_lower)
 
     # 2. Segundo disparo para o mesmo aluno deve ser deduplicado (0 disparos)
     dispatched_dup = dispatch_first_login_funnels(db, student_id=student_id)

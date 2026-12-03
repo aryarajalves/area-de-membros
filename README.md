@@ -1,11 +1,15 @@
 # Área de Membros - Plataforma de Cursos e Treinamentos
-> **Versão Oficial: `v1.4.8`** | **Docker Hub: `backend-1.4.8` / `frontend-1.4.8`**
+> **Versão Oficial: `v1.4.9`** | **Docker Hub: `backend-1.4.9` / `frontend-1.4.9`**
 
 Plataforma de alta performance para **Área de Membros e Gestão de Cursos Online**, construída com arquitetura moderna, responsiva e escalável utilizando **FastAPI (Backend em Python)**, **React + Vite (Frontend)**, banco de dados relacional **PostgreSQL**, armazenamento em nuvem no **Backblaze B2 (compatível com S3)** e orquestração completa via **Docker**.
 
 ---
 
 ## ✨ Principais Funcionalidades
+
+### 🚀 Novidades da Versão v1.4.9 (Servidor MCP Tier 2: RAG Vetorial, Grade/Metadados de Cursos e Acesso Comercial)
+- **🧠 Servidor MCP Tier 2 (`POST /api/v1/mcp` v1.1.0 — 13 Ferramentas):** Expansão do servidor MCP com 4 ferramentas de leitura para agentes externos (`get_course_curriculum`, `search_course_knowledge`, `get_lesson_knowledge` e `get_student_course_access`), permitindo consultar grade completa e carga horária real (módulos/aulas), fazer busca semântica vetorial (RAG) direto no `AiKnowledgeChunk`, extrair resumo/pontos-chave/transcrição por aula e verificar acessos ativos/expirados/bloqueados do aluno já com links de venda (`sales_page_url` e fallback de upsell).
+- **🛡️ Segurança de Dependências (Frontend):** Aplicação de `overrides` no `frontend/package.json` atualizando a dependência transitiva `tar` para `>=8.1.0`, zerando vulnerabilidades no `npm audit`.
 
 ### 🚀 Novidades da Versão v1.4.8 (Servidor MCP Tier 1, Painel de Conexão MCP e Ajuste de Fuso na Gamificação)
 - **🤖 Servidor MCP Tier 1 (`POST /api/v1/mcp` via Streamable HTTP / JSON-RPC 2.0):** Exposição segura de 9 ferramentas para agentes externos (`list_courses`, `get_course_details`, `search_students`, `create_student`, `create_invite_link`, `grant_student_courses`, `revoke_student_courses`, `generate_password_reset_link` e `set_student_ai_tutor`), com suporte a `birth_date`, senha forte aleatória visível para envio no WhatsApp, ativação/renovação do Tutor IA, autenticação via API Token (`sk_live_...`) e rate limit isolado por token (`60/min` leitura, `20/min` escrita).

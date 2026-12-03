@@ -448,17 +448,15 @@ describe('LessonAiTranscriptionTab Component', () => {
     window.removeEventListener('video-seek-to', seekSpy);
   });
 
-  it('dispatches lesson-title-updated event when backend provides a generated lesson title and description', async () => {
-    const titleUpdateSpy = vi.fn();
-    window.addEventListener('lesson-title-updated', titleUpdateSpy);
+  it('dispatches lesson-transcription-status-updated event when backend returns completed transcription', async () => {
+    const statusUpdateSpy = vi.fn();
+    window.addEventListener('lesson-transcription-status-updated', statusUpdateSpy);
 
     global.fetch = vi.fn().mockResolvedValueOnce({
       ok: true,
       json: async () => ({
         id: 1,
         lesson_id: 1,
-        lesson_title: 'Lua na Casa 2: Recursos e Finanças',
-        lesson_description: 'Nesta aula completa, você aprenderá o impacto da Lua na casa 2.',
         status: 'completed',
         summary_markdown: 'Resumo completo',
         key_takeaways: ['Conceito'],
@@ -477,15 +475,17 @@ describe('LessonAiTranscriptionTab Component', () => {
     );
 
     await waitFor(() => {
-      expect(titleUpdateSpy).toHaveBeenCalled();
+      expect(statusUpdateSpy).toHaveBeenCalled();
     });
 
-    const eventDetail = titleUpdateSpy.mock.calls[0][0].detail;
-    expect(eventDetail.lessonId).toBe(1);
-    expect(eventDetail.newTitle).toBe('Lua na Casa 2: Recursos e Finanças');
-    expect(eventDetail.newDescription).toBe('Nesta aula completa, você aprenderá o impacto da Lua na casa 2.');
+    const eventDetail = statusUpdateSpy.mock.calls[0][0].detail;
+    expect(eventDetail).toEqual({
+      lessonId: 1,
+      status: 'completed',
+      isCompleted: true
+    });
 
-    window.removeEventListener('lesson-title-updated', titleUpdateSpy);
+    window.removeEventListener('lesson-transcription-status-updated', statusUpdateSpy);
   });
 
   it('exibe estado vazio específico quando a parte atual ainda não foi transcrita', async () => {

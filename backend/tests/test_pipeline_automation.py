@@ -49,11 +49,12 @@ def test_database_models_metadata_loaded():
 
 
 def test_main_py_has_incremental_migration_columns():
-    """Valida que as colunas críticas dos modelos estão no código do main.py."""
+    """Valida que as colunas críticas dos modelos estão no código do main.py / startup_migrations.py."""
     import inspect
     import app.main as main_module
-    
-    main_source = inspect.getsource(main_module.lifespan)
+    import app.services.startup_migrations as startup_migrations_module
+
+    main_source = inspect.getsource(main_module.lifespan) + "\n" + inspect.getsource(startup_migrations_module)
     
     # Valida colunas críticas recentemente adicionadas
     assert "community_stories" in main_source

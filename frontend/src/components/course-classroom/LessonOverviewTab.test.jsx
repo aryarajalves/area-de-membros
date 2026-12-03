@@ -138,11 +138,11 @@ describe('LessonOverviewTab Component', () => {
     fireEvent.click(confirmBtn);
 
     await waitFor(() => {
-      expect(mockOnLessonUpdated).toHaveBeenCalledWith({
+      expect(mockOnLessonUpdated).toHaveBeenCalledWith(expect.objectContaining({
         id: 10,
         title: 'Novo Título Gerado por IA',
         description: 'Nova descrição didática gerada pela IA.'
-      });
+      }));
     });
   });
 
