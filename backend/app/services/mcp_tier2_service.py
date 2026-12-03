@@ -27,7 +27,18 @@ from app.models.tutor_ia import AiKnowledgeChunk
 from app.services.ai_multipart_transcription_service import _parse_duration_str_to_seconds
 from app.services.ai_rag_service import search_rag_chunks
 from app.services.course_bundle_service import is_user_course_active
-from app.services.mcp_tier1_service import _resolve_student
+from app.services.course_superadmin_audit import (
+    compute_lesson_rag_status,
+    get_ordered_main_language_parts,
+)
+from app.services.mcp_tier1_service import _build_full_url, _resolve_student
+
+
+def _build_lesson_url(course_id: Optional[int], lesson_id: Optional[int]) -> Optional[str]:
+    """Monta a URL direta da aula no frontend (deep-link ?tab=courses&courseId=...&lessonId=...)."""
+    if not course_id or not lesson_id:
+        return None
+    return _build_full_url(f"/?tab=courses&courseId={course_id}&lessonId={lesson_id}")
 
 
 def _format_duration_human(total_seconds: int) -> str:
@@ -196,6 +207,8 @@ class GetCourseCurriculumInput(BaseModel):
     course_id: Optional[int] = Field(default=None, ge=1)
     course_name: Optional[str] = Field(default=None, max_length=150)
     module_id: Optional[int] = Field(default=None, ge=1)
+    module_ids: Optional[List[int]] = Field(default=None, max_length=50)
+    lesson_query: Optional[str] = Field(default=None, max_length=150)
     include_lessons: bool = False
     include_descriptions: bool = False
 
@@ -285,24 +298,43 @@ def tool_get_course_curriculum(args: GetCourseCurriculumInput, db: Session) -> D
         )
         chunks_count_by_lesson = {lid: int(cnt) for lid, cnt in chunk_rows}
 
-    if args.module_id is not None and not any(m.id == args.module_id for m in modules):
-        raise ValueError(f"Módulo ID {args.module_id} não pertence ao curso '{course.title}'.")
+    module_id_set = {m.id for m in modules}
+    target_module_ids: Optional[set] = None
+    if args.module_id is not None or args.module_ids is not None:
+        requested_ids: List[int] = []
+        if args.module_id is not None:
+            requested_ids.append(args.module_id)
+        if args.module_ids is not None:
+            for mid in args.module_ids:
+                if mid < 1:
+                    raise ValueError(f"ID de módulo inválido: {mid}.")
+                requested_ids.append(mid)
+        invalid_ids = sorted(set(requested_ids) - module_id_set)
+        if invalid_ids:
+            raise ValueError(
+                f"Módulo(s) ID {invalid_ids} não pertence(m) ao curso '{course.title}'."
+            )
+        target_module_ids = set(requested_ids)
 
-    should_include_lessons = args.include_lessons or (args.module_id is not None)
+    norm_lesson_query = _normalize_text(args.lesson_query)
+    has_lesson_query = bool(norm_lesson_query)
+    should_include_lessons = args.include_lessons or (target_module_ids is not None) or has_lesson_query
 
     total_duration_seconds = 0
     transcribed_lessons = 0
     summarized_lessons = 0
     indexed_lessons = 0
     total_chunks = 0
+    matched_lessons_count = 0
     modules_payload: List[Dict[str, Any]] = []
 
-    for mod in modules:
+    for mod_idx, mod in enumerate(modules, start=1):
         mod_lessons = lessons_by_module.get(mod.id, [])
         mod_duration_seconds = 0
         lessons_payload: List[Dict[str, Any]] = []
+        mod_in_target = target_module_ids is None or mod.id in target_module_ids
 
-        for lesson in mod_lessons:
+        for lesson_idx, lesson in enumerate(mod_lessons, start=1):
             tr = transcriptions_by_lesson.get(lesson.id)
             vids = videos_by_lesson.get(lesson.id, [])
             dur_sec = _compute_lesson_duration_seconds(lesson, vids, tr)
@@ -314,7 +346,9 @@ def tool_get_course_curriculum(args: GetCourseCurriculumInput, db: Session) -> D
             )
             has_summary = bool(tr and (tr.summary_markdown or "").strip())
             chunks_cnt = chunks_count_by_lesson.get(lesson.id, 0)
-            is_indexed = chunks_cnt > 0
+            main_parts = get_ordered_main_language_parts(vids)
+            rag_info = compute_lesson_rag_status(vids, tr, chunks_cnt)
+            is_indexed = rag_info["rag_indexed"]
 
             if has_transcript:
                 transcribed_lessons += 1
@@ -322,12 +356,25 @@ def tool_get_course_curriculum(args: GetCourseCurriculumInput, db: Session) -> D
                 summarized_lessons += 1
             if is_indexed:
                 indexed_lessons += 1
+            if chunks_cnt > 0:
                 total_chunks += chunks_cnt
 
-            if should_include_lessons and (args.module_id is None or mod.id == args.module_id):
+            lesson_matches = True
+            if has_lesson_query:
+                lesson_matches = (
+                    norm_lesson_query in _normalize_text(lesson.title)
+                    or norm_lesson_query in _normalize_text(lesson.description)
+                )
+
+            if should_include_lessons and mod_in_target and lesson_matches:
+                if has_lesson_query:
+                    matched_lessons_count += 1
                 lesson_entry: Dict[str, Any] = {
                     "id": lesson.id,
+                    "lesson_number": lesson_idx,
+                    "order_index": lesson.order_index or 0,
                     "title": lesson.title,
+                    "lesson_url": _build_lesson_url(course.id, lesson.id),
                     "content_type": lesson.content_type or "video",
                     "duration_seconds": dur_sec,
                     "duration_formatted": _format_duration_human(dur_sec),
@@ -335,16 +382,23 @@ def tool_get_course_curriculum(args: GetCourseCurriculumInput, db: Session) -> D
                     "has_summary": has_summary,
                     "is_indexed": is_indexed,
                 }
+                if len(main_parts) > 1:
+                    lesson_entry["parts_count"] = len(main_parts)
+                if rag_info["rag_status"] != "indexed":
+                    lesson_entry["rag_status"] = rag_info["rag_status"]
                 if args.include_descriptions and lesson.description:
                     lesson_entry["description"] = lesson.description
                 lessons_payload.append(lesson_entry)
 
         total_duration_seconds += mod_duration_seconds
-        if args.module_id is not None and mod.id != args.module_id:
+        if not mod_in_target:
+            continue
+        if has_lesson_query and not lessons_payload:
             continue
 
         mod_entry: Dict[str, Any] = {
             "id": mod.id,
+            "module_number": mod_idx,
             "title": mod.title,
             "order_index": mod.order_index or 0,
             "lessons_count": len(mod_lessons),
@@ -363,7 +417,7 @@ def tool_get_course_curriculum(args: GetCourseCurriculumInput, db: Session) -> D
         total_duration_seconds // total_lessons_count if total_lessons_count > 0 else 0
     )
 
-    return {
+    result: Dict[str, Any] = {
         "course_id": course.id,
         "title": course.title,
         "description": course.description,
@@ -371,7 +425,11 @@ def tool_get_course_curriculum(args: GetCourseCurriculumInput, db: Session) -> D
         "item_type": course.item_type or "course",
         "is_published": bool(course.is_published),
         "sales_page_url": _resolve_course_sales_url(db, course),
-        "workload_hours": course.workload_hours,
+        "certificate": (
+            {"enabled": True, "hours_on_certificate": course.workload_hours}
+            if bool(course.certificate_enabled)
+            else {"enabled": False}
+        ),
         "total_modules": len(modules),
         "total_lessons": total_lessons_count,
         "total_duration_seconds": total_duration_seconds,
@@ -387,6 +445,10 @@ def tool_get_course_curriculum(args: GetCourseCurriculumInput, db: Session) -> D
         },
         "modules": modules_payload,
     }
+    if has_lesson_query:
+        result["lesson_query"] = args.lesson_query.strip()
+        result["matched_lessons_count"] = matched_lessons_count
+    return result
 
 
 async def tool_search_course_knowledge(args: SearchCourseKnowledgeInput, db: Session) -> Dict[str, Any]:
@@ -421,6 +483,7 @@ async def tool_search_course_knowledge(args: SearchCourseKnowledgeInput, db: Ses
             "module_title": item.get("module_title"),
             "lesson_id": item.get("lesson_id"),
             "lesson_title": item.get("lesson_title"),
+            "lesson_url": _build_lesson_url(item.get("course_id"), item.get("lesson_id")),
             "start_time_seconds": item.get("start_time_seconds"),
             "end_time_seconds": item.get("end_time_seconds"),
             "content": item.get("content"),
@@ -491,23 +554,69 @@ def tool_get_lesson_knowledge(args: GetLessonKnowledgeInput, db: Session) -> Dic
             for row in qa_rows
         ]
 
-    return {
+    chunks_cnt, latest_chunk_at = (
+        db.query(func.count(AiKnowledgeChunk.id), func.max(AiKnowledgeChunk.updated_at))
+        .filter(AiKnowledgeChunk.lesson_id == lesson.id)
+        .first()
+        or (0, None)
+    )
+    rag_info = compute_lesson_rag_status(videos, transcription, int(chunks_cnt or 0), latest_chunk_at)
+    main_parts = get_ordered_main_language_parts(videos)
+    parts_count = len(main_parts) if main_parts else 1
+
+    parts_payload: Optional[List[Dict[str, Any]]] = None
+    if len(main_parts) > 1:
+        parts_payload = []
+        for idx, vid in enumerate(main_parts, start=1):
+            part_dur_sec = int(round(_parse_duration_str_to_seconds(vid.duration)))
+            part_summary_data: Dict[str, Any] = {}
+            if vid.summary_data_json:
+                try:
+                    loaded = json.loads(vid.summary_data_json)
+                    if isinstance(loaded, dict):
+                        part_summary_data = loaded
+                except Exception:
+                    part_summary_data = {}
+            raw_takeaways = part_summary_data.get("key_takeaways")
+            raw_chapters = part_summary_data.get("chapters")
+            part_obj: Dict[str, Any] = {
+                "part_number": idx,
+                "video_id": vid.id,
+                "title": vid.title or f"Parte {idx}",
+                "duration_seconds": part_dur_sec,
+                "duration_formatted": _format_duration_human(part_dur_sec),
+                "is_transcribed": bool(vid.is_transcribed),
+                "summary_markdown": part_summary_data.get("summary_markdown") or None,
+                "key_takeaways": raw_takeaways if isinstance(raw_takeaways, list) else [],
+                "chapters": raw_chapters if isinstance(raw_chapters, list) else [],
+            }
+            if args.include_transcript:
+                part_obj["transcript"] = vid.transcript_text or None
+            parts_payload.append(part_obj)
+
+    lesson_result: Dict[str, Any] = {
         "course_id": course.id if course else None,
         "course_title": course.title if course else None,
         "module_id": module.id if module else None,
         "module_title": module.title if module else None,
         "lesson_id": lesson.id,
         "lesson_title": lesson.title,
+        "lesson_url": _build_lesson_url(course.id if course else None, lesson.id),
         "description": lesson.description,
         "content_type": lesson.content_type or "video",
         "duration_seconds": dur_sec,
         "duration_formatted": _format_duration_human(dur_sec),
+        "parts_count": parts_count,
+        "rag_status": rag_info["rag_status"],
+        "indexed_parts_count": rag_info["indexed_parts_count"],
         "has_transcript": has_transcript,
         "has_summary": has_summary,
         "summary_markdown": summary_markdown,
         "key_takeaways": _parse_json_safe(transcription.key_takeaways if transcription else None, []),
         "chapters": _parse_json_safe(transcription.chapters if transcription else None, []),
-        "full_transcript": raw_transcript if args.include_transcript else None,
+        "full_transcript": (
+            raw_transcript if (args.include_transcript and parts_payload is None) else None
+        ),
         "qa_pairs": qa_pairs if args.include_qa_pairs else None,
         "attachments": [
             {
@@ -519,6 +628,9 @@ def tool_get_lesson_knowledge(args: GetLessonKnowledgeInput, db: Session) -> Dic
             for att in attachments
         ],
     }
+    if parts_payload is not None:
+        lesson_result["parts"] = parts_payload
+    return lesson_result
 
 
 def tool_get_student_course_access(args: GetStudentCourseAccessInput, db: Session) -> Dict[str, Any]:
@@ -647,7 +759,7 @@ MCP_TIER2_TOOL_NAMES = frozenset(_TIER2_REGISTRY.keys())
 MCP_TIER2_TOOLS_METADATA: List[Dict[str, Any]] = [
     {
         "name": "get_course_curriculum",
-        "description": "Retorna um resumo enxuto do curso (descrição, totais de módulos/aulas, carga horária, duração real total e média por aula, mais lista de módulos). Busca sem acento. Para listar aulas de um módulo específico, passe module_id (ou include_lessons=true).",
+        "description": "Retorna um resumo enxuto do curso (descrição, totais de módulos/aulas, duração real total e média por aula, bloco de certificado e lista de módulos com module_number). Busca sem acento. Para informar a duração/horas do curso, use sempre total_duration_formatted (soma real das aulas). Só mencione certificate.hours_on_certificate se o usuário perguntar especificamente sobre certificado. Use lesson_query para filtrar aulas por tema (ex: 'marte') ou module_id/module_ids para listar aulas de módulos específicos (já retorna lesson_number, order_index e lesson_url).",
         "inputSchema": GetCourseCurriculumInput.model_json_schema(),
         "annotations": {"readOnlyHint": True, "destructiveHint": False},
     },
@@ -659,7 +771,7 @@ MCP_TIER2_TOOLS_METADATA: List[Dict[str, Any]] = [
     },
     {
         "name": "get_lesson_knowledge",
-        "description": "Obtém o conhecimento detalhado de uma aula específica: resumo em Markdown, pontos-chave, capítulos com minutagem, pares de P&R e anexos. Por padrão include_transcript=false para economizar tokens; passe include_transcript=true apenas se precisar da transcrição completa.",
+        "description": "Obtém o conhecimento detalhado de uma aula específica (resumo em Markdown, pontos-chave, capítulos com minutagem, pares de P&R, anexos e status RAG). Quando a aula tiver múltiplas partes, retorna o array 'parts' dividido por parte (part_number, title, duration, is_transcribed, resumo e transcrição por parte). Por padrão include_transcript=false para economizar tokens.",
         "inputSchema": GetLessonKnowledgeInput.model_json_schema(),
         "annotations": {"readOnlyHint": True, "destructiveHint": False},
     },

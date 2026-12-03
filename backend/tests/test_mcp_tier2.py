@@ -140,11 +140,12 @@ def mcp_tier2_env():
         is_published=True,
         order_index=2,
     )
-    # 3. Curso bloqueado com sales_page_url direto: AstroWake
+    # 3. Curso bloqueado com sales_page_url direto e certificado desativado: AstroWake
     course_astrowake = Course(
         title=f"AstroWake {suffix}",
         description="Formação avançada AstroWake.",
         sales_page_url="https://vendas.exemplo.com/astrowake",
+        certificate_enabled=False,
         is_published=True,
         order_index=3,
     )
@@ -237,7 +238,7 @@ def mcp_tier2_env():
     for l in (lesson1, lesson2, lesson3, lesson4):
         db.refresh(l)
 
-    # Vídeos multiparte na lesson2
+    # Vídeos multiparte na lesson2 (Parte 1 transcrita + com summary, Parte 2 pendente)
     db.add_all([
         LessonVideo(
             lesson_id=lesson2.id,
@@ -245,7 +246,15 @@ def mcp_tier2_env():
             duration="05:00",
             language="pt",
             language_label="Português",
+            title="Parte 1 - Casas Pessoais",
             video_url="https://cdn.exemplo.com/l2_p1.mp4",
+            transcript_text="Transcrição completa da Parte 1 sobre casas pessoais.",
+            transcribed_video_url="https://cdn.exemplo.com/l2_p1.mp4",
+            summary_data_json=json.dumps({
+                "summary_markdown": "Resumo da Parte 1",
+                "key_takeaways": ["Ponto 1"],
+                "chapters": [{"title": "Intro P1", "seconds": 0}],
+            }),
         ),
         LessonVideo(
             lesson_id=lesson2.id,
@@ -253,6 +262,7 @@ def mcp_tier2_env():
             duration="15:00",
             language="pt",
             language_label="Português",
+            title="Parte 2 - Casas Sociais",
             video_url="https://cdn.exemplo.com/l2_p2.mp4",
         ),
         LessonVideo(
@@ -341,6 +351,7 @@ def mcp_tier2_env():
         "mod1_id": mod1.id,
         "mod2_id": mod2.id,
         "lesson1_id": lesson1.id,
+        "lesson2_id": lesson2.id,
         "lesson4_id": lesson4.id,
     }
 
@@ -370,7 +381,8 @@ def test_get_course_curriculum_by_id_and_name(mcp_tier2_env):
     assert data["title"] == mcp_tier2_env["course_astro_title"]
     assert data["description"] == "Curso completo de astrologia prática."
     assert data["instructor_name"] == "Expert Astro"
-    assert data["workload_hours"] == 20
+    assert "workload_hours" not in data
+    assert data["certificate"] == {"enabled": True, "hours_on_certificate": 20}
     assert data["sales_page_url"] == "https://vendas.exemplo.com/astrologia"
     assert data["total_modules"] == 2
     assert data["total_lessons"] == 4
@@ -424,7 +436,7 @@ def test_get_course_curriculum_by_id_and_name(mcp_tier2_env):
     assert len(mod_data["modules"][0]["lessons"]) == 2
     assert "description" not in mod_data["modules"][0]["lessons"][0]
 
-    # include_lessons=True retorna aulas em todos os módulos
+    # include_lessons=True retorna aulas em todos os módulos com numeração e lesson_url
     res_full = _call_tool(
         headers,
         "get_course_curriculum",
@@ -433,6 +445,50 @@ def test_get_course_curriculum_by_id_and_name(mcp_tier2_env):
     full_data = res_full.json()["result"]["structuredContent"]
     assert len(full_data["modules"][0]["lessons"]) == 2
     assert len(full_data["modules"][1]["lessons"]) == 2
+    assert full_data["modules"][0]["module_number"] == 1
+    assert full_data["modules"][1]["module_number"] == 2
+    l1_item = full_data["modules"][0]["lessons"][0]
+    assert l1_item["lesson_number"] == 1
+    assert l1_item["order_index"] == 1
+    assert f"/?tab=courses&courseId={mcp_tier2_env['course_astro_id']}&lessonId={mcp_tier2_env['lesson1_id']}" in l1_item["lesson_url"]
+    assert full_data["modules"][0]["lessons"][1]["parts_count"] == 2
+
+    # module_ids filtrando múltiplos módulos
+    res_mids = _call_tool(
+        headers,
+        "get_course_curriculum",
+        {
+            "course_id": mcp_tier2_env["course_astro_id"],
+            "module_ids": [mcp_tier2_env["mod1_id"], mcp_tier2_env["mod2_id"]],
+        },
+    )
+    assert len(res_mids.json()["result"]["structuredContent"]["modules"]) == 2
+
+    # lesson_query sem acento ("transitos" -> "Trânsitos Planetários" no Módulo 2, Aula 1)
+    res_lq = _call_tool(
+        headers,
+        "get_course_curriculum",
+        {
+            "course_id": mcp_tier2_env["course_astro_id"],
+            "lesson_query": "transitos",
+        },
+    )
+    lq_data = res_lq.json()["result"]["structuredContent"]
+    assert lq_data["matched_lessons_count"] == 1
+    assert len(lq_data["modules"]) == 1
+    assert lq_data["modules"][0]["module_number"] == 2
+    assert len(lq_data["modules"][0]["lessons"]) == 1
+    assert lq_data["modules"][0]["lessons"][0]["lesson_number"] == 1
+    assert lq_data["modules"][0]["lessons"][0]["title"] == "Trânsitos Planetários"
+    assert "lesson_url" in lq_data["modules"][0]["lessons"][0]
+
+    # Curso com certificado desativado não deve expor hours_on_certificate
+    res_nocert = _call_tool(
+        headers,
+        "get_course_curriculum",
+        {"course_id": mcp_tier2_env["course_astrowake_id"]},
+    )
+    assert res_nocert.json()["result"]["structuredContent"]["certificate"] == {"enabled": False}
 
     # Curso inexistente por nome -> isError True com dica de cursos disponíveis
     res_err_name = _call_tool(headers, "get_course_curriculum", {"course_name": "Curso Que Nao Existe XYZ"})
@@ -467,6 +523,7 @@ def test_search_course_knowledge_rag(mcp_tier2_env):
         data = body["structuredContent"]
         assert data["total_results"] == 1
         assert data["results"][0]["lesson_id"] == mcp_tier2_env["lesson1_id"]
+        assert f"/?tab=courses&courseId={mcp_tier2_env['course_astro_id']}&lessonId={mcp_tier2_env['lesson1_id']}" in data["results"][0]["lesson_url"]
         assert data["results"][0]["similarity"] == 1.0
         assert "Ascendente" in data["results"][0]["content"]
 
@@ -511,6 +568,7 @@ def test_get_lesson_knowledge_video_and_text(mcp_tier2_env):
     assert res.status_code == 200
     data = res.json()["result"]["structuredContent"]
     assert data["lesson_title"] == "Mapa Natal Básico"
+    assert f"/?tab=courses&courseId={mcp_tier2_env['course_astro_id']}&lessonId={mcp_tier2_env['lesson1_id']}" in data["lesson_url"]
     assert data["duration_seconds"] == 600
     assert data["has_transcript"] is True
     assert data["has_summary"] is True
@@ -541,6 +599,33 @@ def test_get_lesson_knowledge_video_and_text(mcp_tier2_env):
     data_text = res_text.json()["result"]["structuredContent"]
     assert data_text["content_type"] == "text"
     assert "conjunção" in data_text["full_transcript"]
+
+    # Aula multiparte (lesson2): retorna array parts dividido e sem duplicar full_transcript
+    res_multi = _call_tool(
+        headers,
+        "get_lesson_knowledge",
+        {"lesson_id": mcp_tier2_env["lesson2_id"], "include_transcript": False},
+    )
+    data_multi = res_multi.json()["result"]["structuredContent"]
+    assert data_multi["parts_count"] == 2
+    assert len(data_multi["parts"]) == 2
+    assert data_multi["parts"][0]["part_number"] == 1
+    assert data_multi["parts"][0]["title"] == "Parte 1 - Casas Pessoais"
+    assert data_multi["parts"][0]["is_transcribed"] is True
+    assert data_multi["parts"][0]["summary_markdown"] == "Resumo da Parte 1"
+    assert "transcript" not in data_multi["parts"][0]
+    assert data_multi["parts"][1]["part_number"] == 2
+    assert data_multi["parts"][1]["is_transcribed"] is False
+
+    res_multi_tr = _call_tool(
+        headers,
+        "get_lesson_knowledge",
+        {"lesson_id": mcp_tier2_env["lesson2_id"], "include_transcript": True},
+    )
+    data_multi_tr = res_multi_tr.json()["result"]["structuredContent"]
+    assert data_multi_tr["full_transcript"] is None
+    assert "casas pessoais" in data_multi_tr["parts"][0]["transcript"]
+    assert data_multi_tr["parts"][1]["transcript"] is None
 
     # Aula inexistente
     res_err = _call_tool(headers, "get_lesson_knowledge", {"lesson_id": 99999999})
@@ -613,3 +698,37 @@ def test_get_student_course_access_and_sales_links(mcp_tier2_env):
     # Bloqueio para conta não-aluno (admin)
     res_admin = _call_tool(headers, "get_student_course_access", {"student_id": mcp_tier2_env["admin_id"]})
     assert res_admin.json()["result"]["isError"] is True
+
+
+def test_superadmin_audit_missing_rag_filter_is_independent(mcp_tier2_env):
+    from app.services.course_superadmin_audit import run_course_superadmin_audit
+
+    db = SessionLocal()
+    try:
+        # Atualiza descrição/thumbnail/capítulos/título na lesson3 para não ter outras pendências além de missing_rag
+        l3 = db.query(Lesson).filter(Lesson.title == "Trânsitos Planetários").first()
+        l3.description = "Descrição completa e detalhada da aula sobre trânsitos planetários."
+        l3.thumbnail_url = "https://cdn.exemplo.com/thumb3.jpg"
+        tr3 = db.query(LessonTranscription).filter(LessonTranscription.lesson_id == l3.id).first()
+        tr3.chapters = json.dumps([{"title": "Cap 1", "seconds": 0}])
+        db.commit()
+
+        audit = run_course_superadmin_audit(
+            mcp_tier2_env["course_astro_id"],
+            db,
+            lambda url: (False, 5.0, "MP4"),
+        )
+        assert audit["counts"]["total_lessons"] == 4
+        assert audit["counts"]["missing_rag"] == 3
+
+        l1_audit = audit["lessons"][str(mcp_tier2_env["lesson1_id"])]
+        assert l1_audit["missing_rag"] is False
+        assert l1_audit["rag_chunks_count"] == 2
+
+        l3_audit = audit["lessons"][str(l3.id)]
+        assert l3_audit["missing_rag"] is True
+        assert l3_audit["rag_chunks_count"] == 0
+        # Sem RAG é filtro separado: não deve ativar any_issue
+        assert l3_audit["any_issue"] is False
+    finally:
+        db.close()

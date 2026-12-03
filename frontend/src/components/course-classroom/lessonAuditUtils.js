@@ -60,6 +60,9 @@ export function buildClientLessonAudit(lesson, serverEntry = null) {
     serverEntry?.bad_title ??
     isClientBadLessonTitle(lesson?.title, lesson?.import_identifier, !missingDescription);
 
+  const missingRag = serverEntry?.missing_rag ?? false;
+  const ragChunksCount = serverEntry?.rag_chunks_count ?? 0;
+
   const anyIssue = Boolean(
     unoptimizedVideo ||
       missingDescription ||
@@ -75,6 +78,8 @@ export function buildClientLessonAudit(lesson, serverEntry = null) {
     missing_chapters: Boolean(missingChapters),
     missing_thumbnail: Boolean(missingThumbnail),
     bad_title: Boolean(badTitle),
+    missing_rag: Boolean(missingRag),
+    rag_chunks_count: ragChunksCount,
     any_issue: anyIssue,
     size_mb: serverEntry?.size_mb || 0,
     format: serverEntry?.format || (isRawExt ? cleanUrl.split('.').pop().toUpperCase() : '')

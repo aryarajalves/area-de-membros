@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ModuleTimelineSidebar from './ModuleTimelineSidebar';
 import SuperAdminLessonAuditFilterBar from './SuperAdminLessonAuditFilterBar';
+import { buildClientLessonAudit } from './lessonAuditUtils';
 import { ToastProvider } from '../../context/ToastContext';
 
 describe('Item 2 - Limpeza do Cabeçalho dos Módulos e Filtros Super Admin Retrátil', () => {
@@ -70,5 +71,52 @@ describe('Item 2 - Limpeza do Cabeçalho dos Módulos e Filtros Super Admin Retr
     // Clica novamente para expandir
     fireEvent.click(collapseBtn);
     expect(screen.getByTestId('superadmin-open-batch-opt-modal-btn')).toBeInTheDocument();
+  });
+
+  it('exibe o chip Sem RAG separado de Qualquer Pendência e permite filtrar aulas sem RAG', () => {
+    const onSelectFilter = vi.fn();
+    render(
+      <ToastProvider>
+        <SuperAdminLessonAuditFilterBar
+          isSuperAdmin={true}
+          courseId={1}
+          activeFilter="all"
+          onSelectFilter={onSelectFilter}
+          counts={{ all: 5, any_issue: 0, missing_rag: 3 }}
+        />
+      </ToastProvider>
+    );
+
+    const ragBtn = screen.getByTestId('superadmin-filter-btn-missing_rag');
+    expect(ragBtn).toBeInTheDocument();
+    expect(ragBtn).toHaveTextContent('Sem RAG');
+    expect(ragBtn).toHaveTextContent('3');
+
+    fireEvent.click(ragBtn);
+    expect(onSelectFilter).toHaveBeenCalledWith('missing_rag');
+
+    const auditOnlyNoRag = buildClientLessonAudit(
+      {
+        id: 50,
+        title: 'Aula Completa Sem Vetor RAG',
+        description: 'Descrição longa o suficiente para passar na validação de 25 caracteres.',
+        thumbnail_url: 'https://cdn.exemplo.com/thumb.jpg',
+        content_type: 'video',
+        video_url: 'https://cdn.exemplo.com/video.mp4',
+        is_optimized: true,
+        has_chapters: true
+      },
+      {
+        missing_description: false,
+        missing_thumbnail: false,
+        unoptimized_video: false,
+        missing_chapters: false,
+        bad_title: false,
+        missing_rag: true,
+        rag_chunks_count: 0
+      }
+    );
+    expect(auditOnlyNoRag.missing_rag).toBe(true);
+    expect(auditOnlyNoRag.any_issue).toBe(false);
   });
 });

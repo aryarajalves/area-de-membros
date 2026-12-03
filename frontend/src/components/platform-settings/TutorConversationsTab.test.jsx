@@ -3,49 +3,103 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import TutorConversationsTab from './TutorConversationsTab';
 
-describe('TutorConversationsTab Component', () => {
+describe('TutorConversationsTab Component (Fluxo em 3 Etapas)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.setItem('auth_token', 'test-admin-token');
   });
 
-  it('renders tab header, financial cards and list of conversations', async () => {
+  it('navega por etapas: alunos -> aulas do aluno -> conversa em ordem cronológica e volta', async () => {
     global.fetch = vi.fn().mockImplementation((url) => {
       if (url.includes('/api/v1/courses')) {
         return Promise.resolve({
           ok: true,
-          json: () => Promise.resolve([
-            { id: 1, title: 'Bússola Astrológica' }
-          ])
+          json: () => Promise.resolve([{ id: 1, title: 'Bússola Astrológica' }])
         });
       }
-      if (url.includes('/api/v1/tutor-ia/admin/messages')) {
+      if (url.includes('/api/v1/tutor-ia/admin/history/students/7/lessons')) {
         return Promise.resolve({
           ok: true,
           json: () => Promise.resolve({
-            financial_summary: {
-              total_spent_brl: 2.50,
-              total_spent_this_month_brl: 1.20,
-              total_questions: 35,
-              avg_cost_per_question: 0.0071,
-              top_spenders: []
+            student: { id: 7, name: 'Arya Stark', email: 'arya@exemplo.com' },
+            items: [
+              {
+                course_id: 1,
+                course_title: 'Bússola Astrológica',
+                module_id: 10,
+                module_title: 'Módulo 01',
+                lesson_id: 100,
+                lesson_title: 'Sol na Casa 7',
+                messages_count: 2,
+                questions_count: 1,
+                total_cost_brl: 0.005,
+                last_message_at: '2026-12-03T14:00:00Z'
+              }
+            ],
+            total: 1,
+            page: 1,
+            limit: 20,
+            total_pages: 1
+          })
+        });
+      }
+      if (url.includes('/api/v1/tutor-ia/admin/history/students/7/messages')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({
+            student: { id: 7, name: 'Arya Stark', email: 'arya@exemplo.com' },
+            context: {
+              course_id: 1,
+              course_title: 'Bússola Astrológica',
+              module_id: 10,
+              module_title: 'Módulo 01',
+              lesson_id: 100,
+              lesson_title: 'Sol na Casa 7'
             },
             items: [
               {
                 id: 10,
-                student_id: 1,
-                student_name: 'Arya Stark',
-                student_email: 'arya@exemplo.com',
-                course_title: 'Bússola Astrológica',
-                lesson_title: 'Sol na Casa 7',
                 role: 'user',
                 content: 'Como interpretar o Sol na Casa 7?',
+                cost_brl: 0,
+                created_at: '2026-12-03T13:59:00Z'
+              },
+              {
+                id: 11,
+                role: 'assistant',
+                content: 'O Sol na Casa 7 ilumina parcerias e relacionamentos.',
                 cost_brl: 0.005,
                 feedback_rating: 'like',
-                created_at: new Date().toISOString()
+                created_at: '2026-12-03T14:00:00Z'
               }
             ],
-            pagination: { total_items: 1, total_pages: 1, current_page: 1, limit: 15 }
+            total: 2,
+            page: 1,
+            limit: 50,
+            total_pages: 1
+          })
+        });
+      }
+      if (url.includes('/api/v1/tutor-ia/admin/history/students')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({
+            items: [
+              {
+                student_id: 7,
+                student_name: 'Arya Stark',
+                student_email: 'arya@exemplo.com',
+                lessons_count: 1,
+                messages_count: 2,
+                questions_count: 1,
+                total_cost_brl: 0.005,
+                last_message_at: '2026-12-03T14:00:00Z'
+              }
+            ],
+            total: 1,
+            page: 1,
+            limit: 15,
+            total_pages: 1
           })
         });
       }
@@ -54,23 +108,46 @@ describe('TutorConversationsTab Component', () => {
 
     render(<TutorConversationsTab />);
 
+    // Etapa 1: Botão do aluno
     expect(await screen.findByText('Histórico de Conversas com Alunos')).toBeInTheDocument();
+    const studentBtn = await screen.findByTestId('student-history-btn-7');
+    expect(studentBtn).toHaveTextContent('Arya Stark');
+    expect(studentBtn).toHaveTextContent('1 aula');
+
+    // Clica no aluno -> Etapa 2: Aulas do aluno
+    fireEvent.click(studentBtn);
+    const lessonBtn = await screen.findByTestId('lesson-history-btn-1-100');
+    expect(lessonBtn).toHaveTextContent('Sol na Casa 7');
+
+    // Clica na aula -> Etapa 3: Mensagens em ordem cronológica (pergunta antes da resposta)
+    fireEvent.click(lessonBtn);
     expect(await screen.findByText('Como interpretar o Sol na Casa 7?')).toBeInTheDocument();
-    expect(screen.getByText('Arya Stark')).toBeInTheDocument();
-    expect(screen.getByText('Bússola Astrológica • Aula: Sol na Casa 7')).toBeInTheDocument();
+    expect(screen.getByText('O Sol na Casa 7 ilumina parcerias e relacionamentos.')).toBeInTheDocument();
     expect(screen.getByText('Útil')).toBeInTheDocument();
+
+    const msgCards = screen.getAllByTestId(/^conversation-item-/);
+    expect(msgCards[0]).toHaveAttribute('data-testid', 'conversation-item-10');
+    expect(msgCards[1]).toHaveAttribute('data-testid', 'conversation-item-11');
+
+    // Volta para Aulas e depois para Alunos
+    fireEvent.click(screen.getByTestId('btn-back-to-lessons'));
+    expect(await screen.findByTestId('tutor-history-lessons-step')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('btn-back-to-students'));
+    expect(await screen.findByTestId('tutor-history-students-step')).toBeInTheDocument();
   });
 
-  it('allows searching and filtering conversations', async () => {
+  it('permite buscar e filtrar por curso na etapa de alunos', async () => {
     global.fetch = vi.fn().mockImplementation((url) => {
-      if (url.includes('/api/v1/courses')) return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+      if (url.includes('/api/v1/courses')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve([{ id: 1, title: 'Bússola Astrológica' }])
+        });
+      }
       return Promise.resolve({
         ok: true,
-        json: () => Promise.resolve({
-          financial_summary: { total_spent_brl: 0, total_spent_this_month_brl: 0, total_questions: 0, avg_cost_per_question: 0, top_spenders: [] },
-          items: [],
-          pagination: { total_items: 0, total_pages: 1, current_page: 1 }
-        })
+        json: () => Promise.resolve({ items: [], total: 0, page: 1, limit: 15, total_pages: 1 })
       });
     });
 
@@ -78,14 +155,17 @@ describe('TutorConversationsTab Component', () => {
 
     const searchInput = await screen.findByTestId('input-search-conversations');
     fireEvent.change(searchInput, { target: { value: 'Saturno' } });
-
-    const submitBtn = screen.getByTestId('btn-submit-search');
-    fireEvent.click(submitBtn);
+    fireEvent.change(screen.getByTestId('select-filter-course'), { target: { value: '1' } });
+    fireEvent.click(screen.getByTestId('btn-submit-search'));
 
     await waitFor(() => {
       expect(global.fetch).toHaveBeenCalledWith(
         expect.stringContaining('search=Saturno'),
-        expect.anything()
+        expect.any(Object)
+      );
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('course_id=1'),
+        expect.any(Object)
       );
     });
   });

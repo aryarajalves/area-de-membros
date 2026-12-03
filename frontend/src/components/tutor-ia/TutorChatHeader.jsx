@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bot, Trash2, RefreshCw, Database, Download } from 'lucide-react';
+import { Bot, Trash2, RefreshCw, Database, Download, CheckCircle2, AlertCircle } from 'lucide-react';
 
 export default function TutorChatHeader({
   tutorName = 'Tutor IA 24h',
@@ -12,8 +12,26 @@ export default function TutorChatHeader({
   onExportChat,
   isManager = false,
   indexingRag = false,
-  onIndexRagLesson
+  onIndexRagLesson,
+  ragIndexed = false,
+  ragChunksCount = 0,
+  ragStatus = null,
+  partsCount = 1,
+  indexedPartsCount = 0
 }) {
+  const effectiveStatus = ragStatus || (ragIndexed ? 'indexed' : 'missing');
+  const isFullyIndexed = effectiveStatus === 'indexed';
+  const isPartial = effectiveStatus === 'partial';
+  const badgeText = isFullyIndexed
+    ? (ragChunksCount > 0 ? `RAG Indexado (${ragChunksCount})` : 'RAG Indexado')
+    : isPartial
+      ? `RAG Parcial (${indexedPartsCount}/${partsCount} partes)`
+      : 'RAG Não Indexado';
+  const badgeTitle = isFullyIndexed
+    ? `Aula indexada no RAG com ${ragChunksCount} fragmentos`
+    : isPartial
+      ? `Apenas ${indexedPartsCount} de ${partsCount} partes estão transcritas/sincronizadas no RAG`
+      : 'Esta aula ainda não foi indexada no RAG Vetorial';
   return (
     <div
       style={{
@@ -123,29 +141,51 @@ export default function TutorChatHeader({
         </button>
 
         {isManager && (
-          <button
-            type="button"
-            onClick={onIndexRagLesson}
-            disabled={indexingRag}
-            title="Indexar / Re-indexar conteúdo desta aula no RAG Vetorial"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '5px',
-              padding: '6px 10px',
-              borderRadius: '7px',
-              backgroundColor: 'rgba(13, 148, 136, 0.15)',
-              border: '1px solid rgba(13, 148, 136, 0.35)',
-              color: '#2dd4bf',
-              fontSize: '12px',
-              fontWeight: 600,
-              cursor: indexingRag ? 'not-allowed' : 'pointer'
-            }}
-            data-testid="btn-index-lesson-rag"
-          >
-            <Database size={13} className={indexingRag ? 'animate-spin' : ''} />
-            <span>{indexingRag ? 'Indexando...' : 'Sincronizar RAG'}</span>
-          </button>
+          <>
+            <span
+              data-testid="lesson-rag-status-badge"
+              title={badgeTitle}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '5px 9px',
+                borderRadius: '7px',
+                backgroundColor: isFullyIndexed ? 'rgba(16, 185, 129, 0.14)' : 'rgba(245, 158, 11, 0.14)',
+                border: `1px solid ${isFullyIndexed ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.35)'}`,
+                color: isFullyIndexed ? '#34d399' : '#fbbf24',
+                fontSize: '11.5px',
+                fontWeight: 600
+              }}
+            >
+              {isFullyIndexed ? <CheckCircle2 size={13} /> : <AlertCircle size={13} />}
+              <span>{badgeText}</span>
+            </span>
+
+            <button
+              type="button"
+              onClick={onIndexRagLesson}
+              disabled={indexingRag}
+              title="Indexar / Re-indexar conteúdo desta aula no RAG Vetorial"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '6px 10px',
+                borderRadius: '7px',
+                backgroundColor: 'rgba(13, 148, 136, 0.15)',
+                border: '1px solid rgba(13, 148, 136, 0.35)',
+                color: '#2dd4bf',
+                fontSize: '12px',
+                fontWeight: 600,
+                cursor: indexingRag ? 'not-allowed' : 'pointer'
+              }}
+              data-testid="btn-index-lesson-rag"
+            >
+              <Database size={13} className={indexingRag ? 'animate-spin' : ''} />
+              <span>{indexingRag ? 'Indexando...' : 'Sincronizar RAG'}</span>
+            </button>
+          </>
         )}
       </div>
     </div>

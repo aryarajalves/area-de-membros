@@ -225,6 +225,7 @@ export default function TutorChatTab({
       }
       const data = await res.json();
       addToast(`RAG sincronizado: ${data.chunks_created} fragmentos indexados na base!`, 'success');
+      fetchStatusAndHistory();
     } catch (err) {
       addToast(err.message || 'Erro ao sincronizar RAG.', 'error');
     } finally {
@@ -312,6 +313,7 @@ export default function TutorChatTab({
         isManager={isManager}
         indexingRag={indexingRag}
         onIndexRagLesson={handleIndexRagLesson}
+        ragIndexed={Boolean(quota.lesson_rag_indexed)} ragChunksCount={quota.lesson_rag_chunks_count || 0} ragStatus={quota.lesson_rag_status} partsCount={quota.lesson_parts_count || 1} indexedPartsCount={quota.lesson_rag_indexed_parts || 0}
       />
 
       {/* Banner de Manutenção ou Trava de Assinatura quando cota é atingida */}

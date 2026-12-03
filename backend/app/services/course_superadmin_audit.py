@@ -116,11 +116,86 @@ def check_video_unoptimized_fast(
     return False, 0.0, ext
 
 
+def get_ordered_main_language_parts(videos) -> list:
+    """Retorna os vídeos do idioma principal da aula (pt ou o primeiro disponível), ordenados."""
+    if not videos:
+        return []
+    pt_parts = [v for v in videos if (getattr(v, "language", None) or "pt") == "pt"]
+    if pt_parts:
+        return sorted(pt_parts, key=lambda v: (v.order_index or 0, v.id or 0))
+    first_lang = getattr(videos[0], "language", None)
+    return sorted(
+        [v for v in videos if getattr(v, "language", None) == first_lang],
+        key=lambda v: (v.order_index or 0, v.id or 0),
+    )
+
+
+def compute_lesson_rag_status(videos, transcription, chunks_cnt: int, latest_chunk_at=None) -> dict:
+    """Calcula o status detalhado de indexação RAG considerando aulas com múltiplas partes."""
+    main_parts = get_ordered_main_language_parts(videos)
+    parts_count = len(main_parts) if main_parts else 1
+
+    if chunks_cnt <= 0:
+        return {
+            "rag_status": "missing",
+            "rag_indexed": False,
+            "missing_rag": True,
+            "parts_count": parts_count,
+            "indexed_parts_count": 0,
+        }
+
+    if len(main_parts) <= 1:
+        return {
+            "rag_status": "indexed",
+            "rag_indexed": True,
+            "missing_rag": False,
+            "parts_count": 1,
+            "indexed_parts_count": 1,
+        }
+
+    transcribed_parts = sum(1 for v in main_parts if getattr(v, "is_transcribed", False))
+    if transcribed_parts < len(main_parts):
+        return {
+            "rag_status": "partial",
+            "rag_indexed": False,
+            "missing_rag": True,
+            "parts_count": len(main_parts),
+            "indexed_parts_count": transcribed_parts,
+        }
+
+    # Verifica se os chunks do RAG foram gerados antes da última atualização da transcrição consolidada
+    if latest_chunk_at and transcription and getattr(transcription, "updated_at", None):
+        c_ts = latest_chunk_at.replace(tzinfo=None) if getattr(latest_chunk_at, "tzinfo", None) else latest_chunk_at
+        t_ts = (
+            transcription.updated_at.replace(tzinfo=None)
+            if getattr(transcription.updated_at, "tzinfo", None)
+            else transcription.updated_at
+        )
+        if (t_ts - c_ts).total_seconds() > 2:
+            return {
+                "rag_status": "partial",
+                "rag_indexed": False,
+                "missing_rag": True,
+                "parts_count": len(main_parts),
+                "indexed_parts_count": max(1, transcribed_parts - 1),
+            }
+
+    return {
+        "rag_status": "indexed",
+        "rag_indexed": True,
+        "missing_rag": False,
+        "parts_count": len(main_parts),
+        "indexed_parts_count": len(main_parts),
+    }
+
+
 def run_course_superadmin_audit(course_id: int, db, check_video_fn) -> dict:
     """
     Audita todas as aulas de um curso exclusivamente para o Super Admin.
     """
+    from sqlalchemy import func
     from app.models.course import Module, Lesson
+    from app.models.tutor_ia import AiKnowledgeChunk
 
     modules = (
         db.query(Module)
@@ -159,6 +234,21 @@ def run_course_superadmin_audit(course_id: int, db, check_video_fn) -> dict:
                 except Exception:
                     video_results[lid] = (False, 0.0, "")
 
+    lesson_ids = [lesson.id for _, lesson in all_lessons]
+    rag_stats_by_lesson = {}
+    if lesson_ids:
+        rag_rows = (
+            db.query(
+                AiKnowledgeChunk.lesson_id,
+                func.count(AiKnowledgeChunk.id),
+                func.max(AiKnowledgeChunk.updated_at),
+            )
+            .filter(AiKnowledgeChunk.lesson_id.in_(lesson_ids))
+            .group_by(AiKnowledgeChunk.lesson_id)
+            .all()
+        )
+        rag_stats_by_lesson = {lid: (int(cnt), max_dt) for lid, cnt, max_dt in rag_rows}
+
     lessons_audit = {}
     counts = {
         "total_lessons": len(all_lessons),
@@ -168,6 +258,7 @@ def run_course_superadmin_audit(course_id: int, db, check_video_fn) -> dict:
         "missing_chapters": 0,
         "missing_thumbnail": 0,
         "bad_title": 0,
+        "missing_rag": 0,
     }
 
     for mod_id, lesson in all_lessons:
@@ -195,6 +286,10 @@ def run_course_superadmin_audit(course_id: int, db, check_video_fn) -> dict:
             has_description=not missing_description
         )
 
+        rag_chunks_count, latest_chunk_at = rag_stats_by_lesson.get(lesson.id, (0, None))
+        rag_info = compute_lesson_rag_status(lesson.videos, tr, rag_chunks_count, latest_chunk_at)
+        missing_rag = rag_info["missing_rag"]
+
         any_issue = any([
             unopt_video,
             missing_description,
@@ -215,6 +310,8 @@ def run_course_superadmin_audit(course_id: int, db, check_video_fn) -> dict:
             counts["missing_thumbnail"] += 1
         if bad_title:
             counts["bad_title"] += 1
+        if missing_rag:
+            counts["missing_rag"] += 1
 
         lessons_audit[str(lesson.id)] = {
             "lesson_id": lesson.id,
@@ -224,6 +321,11 @@ def run_course_superadmin_audit(course_id: int, db, check_video_fn) -> dict:
             "missing_chapters": missing_chapters,
             "missing_thumbnail": missing_thumbnail,
             "bad_title": bad_title,
+            "missing_rag": missing_rag,
+            "rag_status": rag_info["rag_status"],
+            "rag_chunks_count": rag_chunks_count,
+            "parts_count": rag_info["parts_count"],
+            "indexed_parts_count": rag_info["indexed_parts_count"],
             "any_issue": any_issue,
             "size_mb": size_mb,
             "format": fmt

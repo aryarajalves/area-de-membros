@@ -51,6 +51,26 @@ def get_tutor_status(
 ):
     """Retorna o status de cota, perguntas restantes e dados de assinatura do aluno logado."""
     quota = get_student_tutor_quota(db, current_user)
+    if lesson_id is not None:
+        from app.models.course import LessonTranscription, LessonVideo
+        from app.services.course_superadmin_audit import compute_lesson_rag_status
+
+        chunks_cnt, latest_chunk_at = (
+            db.query(func.count(AiKnowledgeChunk.id), func.max(AiKnowledgeChunk.updated_at))
+            .filter(AiKnowledgeChunk.lesson_id == lesson_id)
+            .first()
+            or (0, None)
+        )
+        chunks_cnt = int(chunks_cnt or 0)
+        videos = db.query(LessonVideo).filter(LessonVideo.lesson_id == lesson_id).all()
+        tr = db.query(LessonTranscription).filter(LessonTranscription.lesson_id == lesson_id).first()
+        rag_info = compute_lesson_rag_status(videos, tr, chunks_cnt, latest_chunk_at)
+
+        quota["lesson_rag_chunks_count"] = chunks_cnt
+        quota["lesson_rag_indexed"] = rag_info["rag_indexed"]
+        quota["lesson_rag_status"] = rag_info["rag_status"]
+        quota["lesson_parts_count"] = rag_info["parts_count"]
+        quota["lesson_rag_indexed_parts"] = rag_info["indexed_parts_count"]
     return AiTutorStatusResponse(**quota)
 
 

@@ -58,6 +58,11 @@ class AiTutorStatusResponse(BaseModel):
     sales_checkout_url: Optional[str] = None
     monthly_price_brl: float = 10.0
     student_cost_this_month_brl: float = 0.0
+    lesson_rag_indexed: bool = False
+    lesson_rag_chunks_count: int = 0
+    lesson_rag_status: str = "missing"
+    lesson_parts_count: int = 1
+    lesson_rag_indexed_parts: int = 0
 
 class AiTutorChatRequest(BaseModel):
     course_id: int

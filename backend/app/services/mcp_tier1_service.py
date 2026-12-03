@@ -358,7 +358,11 @@ def tool_get_course_details(args: GetCourseDetailsInput, db: Session) -> Dict[st
         "item_type": course.item_type or "course",
         "tool_url": course.tool_url,
         "sales_page_url": course.sales_page_url,
-        "workload_hours": course.workload_hours,
+        "certificate": (
+            {"enabled": True, "hours_on_certificate": course.workload_hours}
+            if bool(course.certificate_enabled)
+            else {"enabled": False}
+        ),
         "instructor_name": course.instructor_name,
         "is_published": bool(course.is_published),
         "bundled_courses": get_bundled_courses_data(db, course.id),

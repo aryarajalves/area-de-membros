@@ -1,5 +1,10 @@
-import React, { useState, useEffect } from 'react';
-import { MessageSquare, Search, RefreshCw, ChevronLeft, ChevronRight, BookOpen, ThumbsUp, ThumbsDown } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { MessageSquare, Search, RefreshCw, ChevronRight } from 'lucide-react';
+import TutorHistoryStudentsStep from './TutorHistoryStudentsStep';
+import TutorHistoryLessonsStep from './TutorHistoryLessonsStep';
+import TutorHistoryChatStep from './TutorHistoryChatStep';
+
+const EMPTY_PAGE = { items: [], total: 0, total_pages: 1, page: 1, limit: 20 };
 
 export default function TutorConversationsTab({
   isLightBg = false,
@@ -8,16 +13,25 @@ export default function TutorConversationsTab({
   cardBg = 'rgba(255, 255, 255, 0.04)',
   cardBorder = '1px solid rgba(255, 255, 255, 0.1)'
 }) {
+  const [step, setStep] = useState('students'); // 'students' | 'lessons' | 'messages'
   const [loading, setLoading] = useState(true);
-  const [data, setData] = useState({
-    items: [],
-    pagination: { total_items: 0, total_pages: 1, current_page: 1, limit: 15 }
-  });
+  const [errorMsg, setErrorMsg] = useState('');
 
   const [searchTerm, setSearchTerm] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [selectedCourseId, setSelectedCourseId] = useState('');
   const [coursesList, setCoursesList] = useState([]);
-  const [currentPage, setCurrentPage] = useState(1);
+
+  const [studentsData, setStudentsData] = useState(EMPTY_PAGE);
+  const [studentsPage, setStudentsPage] = useState(1);
+
+  const [selectedStudent, setSelectedStudent] = useState(null);
+  const [lessonsData, setLessonsData] = useState(EMPTY_PAGE);
+  const [lessonsPage, setLessonsPage] = useState(1);
+
+  const [selectedLesson, setSelectedLesson] = useState(null);
+  const [messagesData, setMessagesData] = useState({ ...EMPTY_PAGE, limit: 50 });
+  const [messagesPage, setMessagesPage] = useState(1);
 
   const getAuthHeaders = () => {
     const token = localStorage.getItem('auth_token') || localStorage.getItem('token');
@@ -27,29 +41,7 @@ export default function TutorConversationsTab({
     };
   };
 
-  const fetchConversations = async (page = 1) => {
-    try {
-      setLoading(true);
-      const params = new URLSearchParams({ page: page.toString(), limit: '15' });
-      if (searchTerm.trim()) params.append('search', searchTerm.trim());
-      if (selectedCourseId) params.append('course_id', selectedCourseId);
-
-      const res = await fetch(`/api/v1/tutor-ia/admin/messages?${params.toString()}`, {
-        headers: getAuthHeaders()
-      });
-      if (res.ok) {
-        const json = await res.json();
-        setData(json);
-        setCurrentPage(json.pagination?.current_page || 1);
-      }
-    } catch (err) {
-      console.error('Erro ao carregar histórico de conversas do Tutor IA:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchCourses = async () => {
+  const fetchCourses = useCallback(async () => {
     try {
       const res = await fetch('/api/v1/courses', { headers: getAuthHeaders() });
       if (res.ok) {
@@ -59,23 +51,184 @@ export default function TutorConversationsTab({
     } catch (err) {
       console.error('Erro ao carregar lista de cursos:', err);
     }
-  };
+  }, []);
+
+  const fetchStudents = useCallback(async (page = 1, search = appliedSearch, courseId = selectedCourseId) => {
+    try {
+      setLoading(true);
+      setErrorMsg('');
+      const params = new URLSearchParams({ page: String(page), limit: '15' });
+      if (search.trim()) params.append('search', search.trim());
+      if (courseId) params.append('course_id', courseId);
+
+      const res = await fetch(`/api/v1/tutor-ia/admin/history/students?${params.toString()}`, {
+        headers: getAuthHeaders()
+      });
+      if (!res.ok) {
+        throw new Error('Falha ao carregar alunos do histórico.');
+      }
+      const json = await res.json();
+      setStudentsData({
+        items: json.items || [],
+        total: json.total ?? 0,
+        total_pages: json.total_pages || 1,
+        page: json.page || page,
+        limit: json.limit || 15
+      });
+    } catch (err) {
+      console.error('Erro ao carregar alunos do Tutor IA:', err);
+      setErrorMsg('Não foi possível carregar os alunos do histórico.');
+    } finally {
+      setLoading(false);
+    }
+  }, [appliedSearch, selectedCourseId]);
+
+  const fetchStudentLessons = useCallback(async (studentId, page = 1, search = appliedSearch, courseId = selectedCourseId) => {
+    if (!studentId) return;
+    try {
+      setLoading(true);
+      setErrorMsg('');
+      const params = new URLSearchParams({ page: String(page), limit: '20' });
+      if (search.trim()) params.append('search', search.trim());
+      if (courseId) params.append('course_id', courseId);
+
+      const res = await fetch(`/api/v1/tutor-ia/admin/history/students/${studentId}/lessons?${params.toString()}`, {
+        headers: getAuthHeaders()
+      });
+      if (!res.ok) {
+        throw new Error('Falha ao carregar aulas do aluno.');
+      }
+      const json = await res.json();
+      setLessonsData({
+        items: json.items || [],
+        total: json.total ?? 0,
+        total_pages: json.total_pages || 1,
+        page: json.page || page,
+        limit: json.limit || 20
+      });
+    } catch (err) {
+      console.error('Erro ao carregar aulas do aluno:', err);
+      setErrorMsg('Não foi possível carregar as aulas deste aluno.');
+    } finally {
+      setLoading(false);
+    }
+  }, [appliedSearch, selectedCourseId]);
+
+  const fetchLessonMessages = useCallback(async (studentId, lessonCtx, page = 1, search = appliedSearch) => {
+    if (!studentId || !lessonCtx?.course_id) return;
+    try {
+      setLoading(true);
+      setErrorMsg('');
+      const params = new URLSearchParams({
+        course_id: String(lessonCtx.course_id),
+        page: String(page),
+        limit: '50'
+      });
+      if (lessonCtx.lesson_id !== null && lessonCtx.lesson_id !== undefined) {
+        params.append('lesson_id', String(lessonCtx.lesson_id));
+      }
+      if (search.trim()) params.append('search', search.trim());
+
+      const res = await fetch(`/api/v1/tutor-ia/admin/history/students/${studentId}/messages?${params.toString()}`, {
+        headers: getAuthHeaders()
+      });
+      if (!res.ok) {
+        throw new Error('Falha ao carregar mensagens da aula.');
+      }
+      const json = await res.json();
+      setMessagesData({
+        items: json.items || [],
+        total: json.total ?? 0,
+        total_pages: json.total_pages || 1,
+        page: json.page || page,
+        limit: json.limit || 50
+      });
+    } catch (err) {
+      console.error('Erro ao carregar mensagens da aula:', err);
+      setErrorMsg('Não foi possível carregar as mensagens desta aula.');
+    } finally {
+      setLoading(false);
+    }
+  }, [appliedSearch]);
 
   useEffect(() => {
     fetchCourses();
-  }, []);
+  }, [fetchCourses]);
 
   useEffect(() => {
-    fetchConversations(currentPage);
-  }, [currentPage, selectedCourseId]);
+    if (step === 'students') {
+      fetchStudents(studentsPage, appliedSearch, selectedCourseId);
+    } else if (step === 'lessons' && selectedStudent) {
+      fetchStudentLessons(selectedStudent.student_id, lessonsPage, appliedSearch, selectedCourseId);
+    } else if (step === 'messages' && selectedStudent && selectedLesson) {
+      fetchLessonMessages(selectedStudent.student_id, selectedLesson, messagesPage, appliedSearch);
+    }
+  }, [
+    step,
+    studentsPage,
+    lessonsPage,
+    messagesPage,
+    appliedSearch,
+    selectedCourseId,
+    selectedStudent,
+    selectedLesson,
+    fetchStudents,
+    fetchStudentLessons,
+    fetchLessonMessages
+  ]);
+
+  const handleRefresh = () => {
+    if (step === 'students') {
+      fetchStudents(studentsPage, appliedSearch, selectedCourseId);
+    } else if (step === 'lessons' && selectedStudent) {
+      fetchStudentLessons(selectedStudent.student_id, lessonsPage, appliedSearch, selectedCourseId);
+    } else if (step === 'messages' && selectedStudent && selectedLesson) {
+      fetchLessonMessages(selectedStudent.student_id, selectedLesson, messagesPage, appliedSearch);
+    }
+  };
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    setCurrentPage(1);
-    fetchConversations(1);
+    setStudentsPage(1);
+    setLessonsPage(1);
+    setMessagesPage(1);
+    setAppliedSearch(searchTerm.trim());
   };
 
-  const { items = [], pagination = { total_items: 0, total_pages: 1, current_page: 1 } } = data;
+  const handleCourseChange = (e) => {
+    const newCourse = e.target.value;
+    setSelectedCourseId(newCourse);
+    setStudentsPage(1);
+    setLessonsPage(1);
+    if (step === 'messages') {
+      setSelectedLesson(null);
+      setStep(selectedStudent ? 'lessons' : 'students');
+    }
+  };
+
+  const handleSelectStudent = (student) => {
+    setSelectedStudent(student);
+    setSelectedLesson(null);
+    setLessonsPage(1);
+    setStep('lessons');
+  };
+
+  const handleSelectLesson = (lessonItem) => {
+    setSelectedLesson(lessonItem);
+    setMessagesPage(1);
+    setStep('messages');
+  };
+
+  const handleBackToStudents = () => {
+    setSelectedLesson(null);
+    setSelectedStudent(null);
+    setStep('students');
+  };
+
+  const handleBackToLessons = () => {
+    setSelectedLesson(null);
+    setStep('lessons');
+  };
 
   return (
     <div
@@ -83,7 +236,7 @@ export default function TutorConversationsTab({
       style={{
         display: 'flex',
         flexDirection: 'column',
-        gap: '20px',
+        gap: '18px',
         animation: 'fadeIn 0.2s ease-out'
       }}
     >
@@ -95,12 +248,12 @@ export default function TutorConversationsTab({
             <span>Histórico de Conversas com Alunos</span>
           </h2>
           <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: subTextColor }}>
-            Audite as dúvidas enviadas e as respostas didáticas geradas pelo Tutor IA em cada aula.
+            Navegue por aluno e por aula para auditar as conversas em ordem cronológica.
           </p>
         </div>
         <button
           type="button"
-          onClick={() => fetchConversations(currentPage)}
+          onClick={handleRefresh}
           data-testid="btn-refresh-conversations"
           disabled={loading}
           style={{
@@ -120,6 +273,54 @@ export default function TutorConversationsTab({
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
           <span>Atualizar</span>
         </button>
+      </div>
+
+      {/* Breadcrumb das etapas */}
+      <div
+        data-testid="tutor-history-breadcrumb"
+        style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', fontSize: '12px', color: subTextColor }}
+      >
+        <button
+          type="button"
+          onClick={handleBackToStudents}
+          style={{
+            background: 'none',
+            border: 'none',
+            padding: 0,
+            color: step === 'students' ? textColor : '#a855f7',
+            fontWeight: step === 'students' ? 700 : 600,
+            cursor: 'pointer'
+          }}
+        >
+          Alunos
+        </button>
+        {selectedStudent && (
+          <>
+            <ChevronRight size={13} />
+            <button
+              type="button"
+              onClick={handleBackToLessons}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                color: step === 'lessons' ? textColor : '#a855f7',
+                fontWeight: step === 'lessons' ? 700 : 600,
+                cursor: 'pointer'
+              }}
+            >
+              {selectedStudent.student_name}
+            </button>
+          </>
+        )}
+        {selectedLesson && (
+          <>
+            <ChevronRight size={13} />
+            <span style={{ color: textColor, fontWeight: 700 }}>
+              {selectedLesson.lesson_title}
+            </span>
+          </>
+        )}
       </div>
 
       {/* 2. Barra de Busca e Filtro por Curso */}
@@ -155,7 +356,7 @@ export default function TutorConversationsTab({
 
         <select
           value={selectedCourseId}
-          onChange={(e) => { setSelectedCourseId(e.target.value); setCurrentPage(1); }}
+          onChange={handleCourseChange}
           data-testid="select-filter-course"
           style={{
             padding: '9px 12px',
@@ -192,211 +393,70 @@ export default function TutorConversationsTab({
         </button>
       </form>
 
-      {/* 3. Listagem de Mensagens */}
-      <div
-        data-testid="conversations-list-container"
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '12px'
-        }}
-      >
-        {loading ? (
-          <div style={{ textAlign: 'center', padding: '40px 0', color: subTextColor, fontSize: '13px' }}>
-            Carregando conversas...
-          </div>
-        ) : items.length === 0 ? (
-          <div
-            data-testid="tutor-conversations-empty"
-            style={{
-              backgroundColor: cardBg,
-              border: cardBorder,
-              borderRadius: '12px',
-              padding: '36px 20px',
-              textAlign: 'center',
-              color: subTextColor,
-              fontSize: '13.5px'
-            }}
-          >
-            Nenhuma conversa encontrada com os filtros selecionados.
-          </div>
-        ) : (
-          items.map((item) => (
-            <div
-              key={item.id}
-              data-testid={`conversation-item-${item.id}`}
-              style={{
-                backgroundColor: cardBg,
-                border: cardBorder,
-                borderRadius: '12px',
-                padding: '14px 16px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '8px'
-              }}
-            >
-              {/* Header do Card: Aluno, Curso, Aula, Custo */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <div
-                    style={{
-                      width: '26px',
-                      height: '26px',
-                      borderRadius: '50%',
-                      backgroundColor: item.role === 'user' ? '#3b82f6' : '#7c3aed',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: '#fff',
-                      fontSize: '11px',
-                      fontWeight: 700
-                    }}
-                  >
-                    {item.role === 'user' ? 'U' : 'IA'}
-                  </div>
-                  <div>
-                    <span style={{ fontSize: '13px', fontWeight: 700, color: textColor }}>
-                      {item.role === 'user' ? item.student_name : 'Tutor IA 24h'}
-                    </span>
-                    <span style={{ fontSize: '11px', color: subTextColor, marginLeft: '6px' }}>
-                      ({item.student_email})
-                    </span>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  {item.cost_brl > 0 && (
-                    <span
-                      style={{
-                        padding: '2px 8px',
-                        borderRadius: '6px',
-                        backgroundColor: 'rgba(16, 185, 129, 0.12)',
-                        color: '#10b981',
-                        border: '1px solid rgba(16, 185, 129, 0.25)',
-                        fontSize: '11px',
-                        fontWeight: 700
-                      }}
-                    >
-                      R$ {item.cost_brl.toFixed(4)}
-                    </span>
-                  )}
-
-                  {item.feedback_rating && (
-                    <span
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        padding: '2px 8px',
-                        borderRadius: '6px',
-                        backgroundColor: item.feedback_rating === 'like' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.12)',
-                        color: item.feedback_rating === 'like' ? '#10b981' : '#ef4444',
-                        border: `1px solid ${item.feedback_rating === 'like' ? 'rgba(16, 185, 129, 0.25)' : 'rgba(239, 68, 68, 0.25)'}`,
-                        fontSize: '11px',
-                        fontWeight: 600
-                      }}
-                    >
-                      {item.feedback_rating === 'like' ? <ThumbsUp size={11} /> : <ThumbsDown size={11} />}
-                      <span>{item.feedback_rating === 'like' ? 'Útil' : 'Negativo'}</span>
-                    </span>
-                  )}
-
-                  <span style={{ fontSize: '11px', color: subTextColor }}>
-                    {item.created_at ? new Date(item.created_at).toLocaleString('pt-BR') : ''}
-                  </span>
-                </div>
-              </div>
-
-              {/* Tags de Curso / Módulo / Aula */}
-              {(item.course_title || item.lesson_title) && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', color: '#a855f7', fontWeight: 600 }}>
-                  <BookOpen size={12} />
-                  <span>
-                    {item.course_title} {item.module_title ? `• ${item.module_title}` : ''} {item.lesson_title ? `• Aula: ${item.lesson_title}` : ''}
-                  </span>
-                </div>
-              )}
-
-              {/* Conteúdo da Mensagem */}
-              <div
-                style={{
-                  backgroundColor: isLightBg ? '#f8fafc' : 'rgba(255, 255, 255, 0.02)',
-                  borderRadius: '8px',
-                  padding: '10px 12px',
-                  fontSize: '13px',
-                  color: textColor,
-                  lineHeight: 1.5,
-                  whiteSpace: 'pre-wrap',
-                  wordBreak: 'break-word',
-                  border: `1px solid ${isLightBg ? '#e2e8f0' : 'rgba(255, 255, 255, 0.05)'}`
-                }}
-              >
-                {item.content}
-              </div>
-
-              {item.feedback_text && (
-                <div style={{ fontSize: '11.5px', color: '#ef4444', fontStyle: 'italic', paddingLeft: '4px' }}>
-                  Motivo da avaliação: "{item.feedback_text}"
-                </div>
-              )}
-            </div>
-          ))
-        )}
-      </div>
-
-      {/* 4. Controles de Paginação */}
-      {pagination.total_pages > 1 && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '10px' }}>
-          <span style={{ fontSize: '12px', color: subTextColor }}>
-            Página {pagination.current_page} de {pagination.total_pages} ({pagination.total_items} mensagens)
-          </span>
-
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button
-              type="button"
-              disabled={currentPage <= 1 || loading}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              data-testid="btn-prev-page"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                padding: '6px 12px',
-                borderRadius: '6px',
-                backgroundColor: isLightBg ? '#f1f5f9' : 'rgba(255, 255, 255, 0.06)',
-                border: `1px solid ${isLightBg ? '#cbd5e1' : 'rgba(255, 255, 255, 0.1)'}`,
-                color: textColor,
-                fontSize: '12px',
-                cursor: currentPage <= 1 ? 'not-allowed' : 'pointer'
-              }}
-            >
-              <ChevronLeft size={14} />
-              <span>Anterior</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={currentPage >= pagination.total_pages || loading}
-              onClick={() => setCurrentPage((p) => p + 1)}
-              data-testid="btn-next-page"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                padding: '6px 12px',
-                borderRadius: '6px',
-                backgroundColor: isLightBg ? '#f1f5f9' : 'rgba(255, 255, 255, 0.06)',
-                border: `1px solid ${isLightBg ? '#cbd5e1' : 'rgba(255, 255, 255, 0.1)'}`,
-                color: textColor,
-                fontSize: '12px',
-                cursor: currentPage >= pagination.total_pages ? 'not-allowed' : 'pointer'
-              }}
-            >
-              <span>Próxima</span>
-              <ChevronRight size={14} />
-            </button>
-          </div>
+      {errorMsg && (
+        <div
+          role="alert"
+          style={{
+            padding: '10px 14px',
+            borderRadius: '8px',
+            backgroundColor: 'rgba(239, 68, 68, 0.12)',
+            border: '1px solid rgba(239, 68, 68, 0.3)',
+            color: '#f87171',
+            fontSize: '12.5px'
+          }}
+        >
+          {errorMsg}
         </div>
+      )}
+
+      {/* 3. Conteúdo da Etapa Ativa */}
+      {step === 'students' && (
+        <TutorHistoryStudentsStep
+          items={studentsData.items}
+          pagination={studentsData}
+          loading={loading}
+          onSelectStudent={handleSelectStudent}
+          onPageChange={setStudentsPage}
+          isLightBg={isLightBg}
+          textColor={textColor}
+          subTextColor={subTextColor}
+          cardBg={cardBg}
+          cardBorder={cardBorder}
+        />
+      )}
+
+      {step === 'lessons' && selectedStudent && (
+        <TutorHistoryLessonsStep
+          student={selectedStudent}
+          items={lessonsData.items}
+          pagination={lessonsData}
+          loading={loading}
+          onBack={handleBackToStudents}
+          onSelectLesson={handleSelectLesson}
+          onPageChange={setLessonsPage}
+          isLightBg={isLightBg}
+          textColor={textColor}
+          subTextColor={subTextColor}
+          cardBg={cardBg}
+          cardBorder={cardBorder}
+        />
+      )}
+
+      {step === 'messages' && selectedStudent && selectedLesson && (
+        <TutorHistoryChatStep
+          student={selectedStudent}
+          lesson={selectedLesson}
+          items={messagesData.items}
+          pagination={messagesData}
+          loading={loading}
+          onBack={handleBackToLessons}
+          onPageChange={setMessagesPage}
+          isLightBg={isLightBg}
+          textColor={textColor}
+          subTextColor={subTextColor}
+          cardBg={cardBg}
+          cardBorder={cardBorder}
+        />
       )}
     </div>
   );

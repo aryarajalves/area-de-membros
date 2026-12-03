@@ -6,7 +6,7 @@ from app.api.v1.endpoints import (
     favorites, student_tags, chat_broadcast, funnels, agentflow, tutorials,
     whitelabel, introductions, public_register, chat_members, course_sales,
     infrastructure, course_upsell, events, course_lessons, certificates,
-    lesson_mindmaps, tutor_ia, presence, chat_superadmin_dms,
+    lesson_mindmaps, tutor_ia, tutor_ia_history, presence, chat_superadmin_dms,
     community_feed, community_stories, community_feed_interactions,
     community_strikes, chat_reactions, push, user_blocks, course_attachments, freelance, mcp
 )
@@ -51,6 +51,7 @@ api_router.include_router(events.router, prefix="/events", tags=["events"])
 api_router.include_router(certificates.router)
 api_router.include_router(lesson_mindmaps.router)
 api_router.include_router(tutor_ia.router)
+api_router.include_router(tutor_ia_history.router)
 api_router.include_router(presence.router, prefix="/presence", tags=["presence"])
 api_router.include_router(community_feed.router, prefix="/community", tags=["community-feed"])
 api_router.include_router(community_feed_interactions.router, prefix="/community", tags=["community-feed"])

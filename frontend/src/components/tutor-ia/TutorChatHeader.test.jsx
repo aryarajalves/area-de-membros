@@ -39,5 +39,42 @@ describe('TutorChatHeader Component', () => {
     const indexBtn = screen.getByTestId('btn-index-lesson-rag');
     fireEvent.click(indexBtn);
     expect(handleIndex).toHaveBeenCalled();
+
+    expect(screen.getByTestId('lesson-rag-status-badge')).toHaveTextContent('RAG Não Indexado');
+  });
+
+  it('shows RAG Indexado badge with count when ragIndexed is true and hides for students', () => {
+    const { rerender } = render(
+      <TutorChatHeader
+        isManager={true}
+        ragIndexed={true}
+        ragChunksCount={12}
+        onIndexRagLesson={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId('lesson-rag-status-badge')).toHaveTextContent('RAG Indexado (12)');
+
+    rerender(
+      <TutorChatHeader
+        isManager={false}
+        ragIndexed={true}
+        ragChunksCount={12}
+      />
+    );
+    expect(screen.queryByTestId('lesson-rag-status-badge')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('btn-index-lesson-rag')).not.toBeInTheDocument();
+  });
+
+  it('shows RAG Parcial badge when ragStatus is partial for multipart lessons', () => {
+    render(
+      <TutorChatHeader
+        isManager={true}
+        ragStatus="partial"
+        partsCount={3}
+        indexedPartsCount={1}
+        onIndexRagLesson={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId('lesson-rag-status-badge')).toHaveTextContent('RAG Parcial (1/3 partes)');
   });
 });

@@ -1,11 +1,16 @@
 # Área de Membros - Plataforma de Cursos e Treinamentos
-> **Versão Oficial: `v1.5.0`** | **Docker Hub: `backend-1.5.0` / `frontend-1.5.0`**
+> **Versão Oficial: `v1.5.1`** | **Docker Hub: `backend-1.5.1` / `frontend-1.5.1`**
 
 Plataforma de alta performance para **Área de Membros e Gestão de Cursos Online**, construída com arquitetura moderna, responsiva e escalável utilizando **FastAPI (Backend em Python)**, **React + Vite (Frontend)**, banco de dados relacional **PostgreSQL**, armazenamento em nuvem no **Backblaze B2 (compatível com S3)** e orquestração completa via **Docker**.
 
 ---
 
 ## ✨ Principais Funcionalidades
+
+### 🚀 Novidades da Versão v1.5.1 (Histórico do Tutor IA por Etapas, RAG Parcial/Multiparte e Melhorias no MCP)
+- **🧭 Histórico de Conversas do Tutor IA em 3 Etapas (`tutor_ia_history.py` & `TutorConversationsTab.jsx`):** Navegação paginada por **Alunos → Aulas do Aluno → Mensagens em Ordem Cronológica**, com breadcrumb, filtro por curso, busca por texto e preservação da rota legada `/admin/messages`.
+- **🔍 Filtro "Sem RAG" & Badge de Status RAG na Aula (`SuperAdminLessonAuditFilterBar.jsx` & `TutorChatHeader.jsx`):** Chip independente `Sem RAG` nos *Filtros Super Admin* e badge em tempo real no cabeçalho do Tutor IA (`RAG Indexado (N)`, `RAG Parcial (X/Y partes)` ou `RAG Não Indexado`).
+- **🤖 Evoluções no MCP (`mcp_tier1_service.py` & `mcp_tier2_service.py`):** Separação semântica entre duração real das aulas e bloco `certificate` (`hours_on_certificate`), inclusão de `module_number`, `lesson_number`, `order_index`, `lesson_url`, filtros `module_ids` e `lesson_query` (sem acento), e array `parts` dividido por parte para aulas multiparte em `get_lesson_knowledge`.
 
 ### 🚀 Novidades da Versão v1.5.0 (Otimização de Tokens no MCP e Busca Sem Acento)
 - **🔎 Busca Sem Acento no MCP (`mcp_tier1_service.py` e `mcp_tier2_service.py`):** Normalização via `unicodedata` (`NFKD`) em `get_course_curriculum`, `search_course_knowledge`, `get_student_course_access` e `list_courses`, acertando nomes de cursos na 1ª tentativa mesmo sem acentos (ex.: `"Bussola Astrologica"` encontra `"Bússola Astrológica"`) e evitando chamadas extras ao modelo.

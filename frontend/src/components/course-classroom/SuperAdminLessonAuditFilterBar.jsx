@@ -10,7 +10,8 @@ import {
   RotateCcw,
   ArrowRight,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Database
 } from 'lucide-react';
 import BatchVideoOptimizationModal from './BatchVideoOptimizationModal';
 import BatchAiFixModal from './BatchAiFixModal';
@@ -61,7 +62,7 @@ export function useSuperAdminLessonAudit(courseId, modules = [], currentUser = n
     const map = {};
     const totals = {
       all: 0, any_issue: 0, unoptimized_video: 0, bad_title: 0,
-      missing_description: 0, missing_chapters: 0, missing_thumbnail: 0
+      missing_description: 0, missing_chapters: 0, missing_thumbnail: 0, missing_rag: 0
     };
     const matchingList = [];
     const unoptList = [];
@@ -90,6 +91,7 @@ export function useSuperAdminLessonAudit(courseId, modules = [], currentUser = n
         if (audit.missing_description) totals.missing_description += 1;
         if (audit.missing_chapters) totals.missing_chapters += 1;
         if (audit.missing_thumbnail) totals.missing_thumbnail += 1;
+        if (audit.missing_rag) totals.missing_rag += 1;
 
         if (audit.bad_title || audit.missing_description || audit.missing_chapters) {
           aiList.push({ mod, lesson, audit });
@@ -162,6 +164,14 @@ const FILTER_BUTTONS = [
     color: '#f472b6',
     bgActive: 'rgba(244, 114, 182, 0.22)',
     borderActive: 'rgba(244, 114, 182, 0.6)'
+  },
+  {
+    key: 'missing_rag',
+    label: 'Sem RAG',
+    icon: Database,
+    color: '#34d399',
+    bgActive: 'rgba(52, 211, 153, 0.22)',
+    borderActive: 'rgba(52, 211, 153, 0.6)'
   },
   {
     key: 'any_issue',
