@@ -5,6 +5,7 @@ aprofundamento por aula e consulta de acesso comercial do aluno com links de ven
 """
 import inspect
 import json
+import unicodedata
 from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -127,13 +128,22 @@ def _resolve_course_sales_url(
     return fallback_map.get(course.id)
 
 
+def _normalize_text(text: Optional[str]) -> str:
+    """Remove acentos e normaliza texto para comparação case-insensitive."""
+    if not text:
+        return ""
+    decomposed = unicodedata.normalize("NFKD", str(text))
+    stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return stripped.lower().strip()
+
+
 def _resolve_course_by_id_or_name(
     db: Session,
     course_id: Optional[int],
     course_name: Optional[str],
     require_one: bool = True,
 ) -> Optional[Course]:
-    """Localiza um curso por ID ou nome (priorizando match exato case-insensitive)."""
+    """Localiza um curso por ID ou nome (case-insensitive e sem acento)."""
     cleaned_name = course_name.strip() if course_name else ""
     if course_id is None and not cleaned_name:
         if require_one:
@@ -146,19 +156,34 @@ def _resolve_course_by_id_or_name(
             raise ValueError(f"Curso ID {course_id} não encontrado.")
         return course
 
-    exact = db.query(Course).filter(func.lower(Course.title) == cleaned_name.lower()).first()
-    if exact:
-        return exact
-
-    partial = (
-        db.query(Course)
-        .filter(Course.title.ilike(f"%{cleaned_name}%"))
+    norm_query = _normalize_text(cleaned_name)
+    candidates = (
+        db.query(Course.id, Course.title, Course.order_index)
         .order_by(Course.order_index.asc(), Course.id.asc())
-        .first()
+        .all()
     )
-    if not partial:
-        raise ValueError(f"Curso '{cleaned_name}' não encontrado.")
-    return partial
+
+    exact_id: Optional[int] = None
+    partial_id: Optional[int] = None
+    for cid, title, _ in candidates:
+        norm_title = _normalize_text(title)
+        if norm_title == norm_query:
+            exact_id = cid
+            break
+        if partial_id is None and norm_query in norm_title:
+            partial_id = cid
+
+    target_id = exact_id or partial_id
+    if target_id is None:
+        available_titles = [title for _, title, _ in candidates[:12] if title]
+        hint = (
+            f" Cursos disponíveis: {', '.join(available_titles)}."
+            if available_titles
+            else ""
+        )
+        raise ValueError(f"Curso '{cleaned_name}' não encontrado.{hint}")
+
+    return db.query(Course).filter(Course.id == target_id).first()
 
 
 # ==============================================================================
@@ -170,6 +195,9 @@ class GetCourseCurriculumInput(BaseModel):
 
     course_id: Optional[int] = Field(default=None, ge=1)
     course_name: Optional[str] = Field(default=None, max_length=150)
+    module_id: Optional[int] = Field(default=None, ge=1)
+    include_lessons: bool = False
+    include_descriptions: bool = False
 
 
 class SearchCourseKnowledgeInput(BaseModel):
@@ -178,7 +206,7 @@ class SearchCourseKnowledgeInput(BaseModel):
     query: str = Field(..., min_length=2, max_length=500)
     course_id: Optional[int] = Field(default=None, ge=1)
     course_name: Optional[str] = Field(default=None, max_length=150)
-    top_k: int = Field(default=5, ge=1, le=20)
+    top_k: int = Field(default=4, ge=1, le=20)
     min_similarity: float = Field(default=0.30, ge=0.0, le=1.0)
     enable_multi_query: bool = False
 
@@ -187,7 +215,7 @@ class GetLessonKnowledgeInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     lesson_id: int = Field(..., ge=1)
-    include_transcript: bool = True
+    include_transcript: bool = False
     include_qa_pairs: bool = True
 
 
@@ -257,6 +285,11 @@ def tool_get_course_curriculum(args: GetCourseCurriculumInput, db: Session) -> D
         )
         chunks_count_by_lesson = {lid: int(cnt) for lid, cnt in chunk_rows}
 
+    if args.module_id is not None and not any(m.id == args.module_id for m in modules):
+        raise ValueError(f"Módulo ID {args.module_id} não pertence ao curso '{course.title}'.")
+
+    should_include_lessons = args.include_lessons or (args.module_id is not None)
+
     total_duration_seconds = 0
     transcribed_lessons = 0
     summarized_lessons = 0
@@ -291,33 +324,44 @@ def tool_get_course_curriculum(args: GetCourseCurriculumInput, db: Session) -> D
                 indexed_lessons += 1
                 total_chunks += chunks_cnt
 
-            lessons_payload.append({
-                "id": lesson.id,
-                "title": lesson.title,
-                "description": lesson.description,
-                "order_index": lesson.order_index or 0,
-                "content_type": lesson.content_type or "video",
-                "availability_status": lesson.availability_status or "available",
-                "duration_seconds": dur_sec,
-                "duration_formatted": _format_duration_human(dur_sec),
-                "has_transcript": has_transcript,
-                "has_summary": has_summary,
-                "is_indexed": is_indexed,
-                "chunks_count": chunks_cnt,
-            })
+            if should_include_lessons and (args.module_id is None or mod.id == args.module_id):
+                lesson_entry: Dict[str, Any] = {
+                    "id": lesson.id,
+                    "title": lesson.title,
+                    "content_type": lesson.content_type or "video",
+                    "duration_seconds": dur_sec,
+                    "duration_formatted": _format_duration_human(dur_sec),
+                    "has_transcript": has_transcript,
+                    "has_summary": has_summary,
+                    "is_indexed": is_indexed,
+                }
+                if args.include_descriptions and lesson.description:
+                    lesson_entry["description"] = lesson.description
+                lessons_payload.append(lesson_entry)
 
         total_duration_seconds += mod_duration_seconds
-        modules_payload.append({
+        if args.module_id is not None and mod.id != args.module_id:
+            continue
+
+        mod_entry: Dict[str, Any] = {
             "id": mod.id,
             "title": mod.title,
-            "description": mod.description,
             "order_index": mod.order_index or 0,
             "lessons_count": len(mod_lessons),
             "duration_seconds": mod_duration_seconds,
             "duration_hours": round(mod_duration_seconds / 3600, 2),
             "duration_formatted": _format_duration_human(mod_duration_seconds),
-            "lessons": lessons_payload,
-        })
+        }
+        if args.include_descriptions and mod.description:
+            mod_entry["description"] = mod.description
+        if should_include_lessons:
+            mod_entry["lessons"] = lessons_payload
+        modules_payload.append(mod_entry)
+
+    total_lessons_count = len(all_lessons)
+    avg_lesson_seconds = (
+        total_duration_seconds // total_lessons_count if total_lessons_count > 0 else 0
+    )
 
     return {
         "course_id": course.id,
@@ -329,10 +373,12 @@ def tool_get_course_curriculum(args: GetCourseCurriculumInput, db: Session) -> D
         "sales_page_url": _resolve_course_sales_url(db, course),
         "workload_hours": course.workload_hours,
         "total_modules": len(modules),
-        "total_lessons": len(all_lessons),
+        "total_lessons": total_lessons_count,
         "total_duration_seconds": total_duration_seconds,
         "total_duration_hours": round(total_duration_seconds / 3600, 2),
         "total_duration_formatted": _format_duration_human(total_duration_seconds),
+        "avg_lesson_duration_seconds": avg_lesson_seconds,
+        "avg_lesson_duration_formatted": _format_duration_human(avg_lesson_seconds),
         "rag_coverage": {
             "transcribed_lessons": transcribed_lessons,
             "summarized_lessons": summarized_lessons,
@@ -363,8 +409,9 @@ async def tool_search_course_knowledge(args: SearchCourseKnowledgeInput, db: Ses
         enable_multi_query=args.enable_multi_query,
     )
 
-    results = [
-        {
+    results = []
+    for item in chunks:
+        entry: Dict[str, Any] = {
             "chunk_id": item.get("chunk_id"),
             "chunk_type": item.get("chunk_type", "transcript"),
             "similarity": round(float(item.get("similarity") or 0.0), 4),
@@ -377,11 +424,12 @@ async def tool_search_course_knowledge(args: SearchCourseKnowledgeInput, db: Ses
             "start_time_seconds": item.get("start_time_seconds"),
             "end_time_seconds": item.get("end_time_seconds"),
             "content": item.get("content"),
-            "question_text": item.get("question_text"),
-            "answer_text": item.get("answer_text"),
         }
-        for item in chunks
-    ]
+        if item.get("question_text") is not None:
+            entry["question_text"] = item.get("question_text")
+        if item.get("answer_text") is not None:
+            entry["answer_text"] = item.get("answer_text")
+        results.append(entry)
 
     return {
         "query": args.query.strip(),
@@ -524,7 +572,6 @@ def tool_get_student_course_access(args: GetStudentCourseAccessInput, db: Sessio
             locked_courses.append({
                 "course_id": course.id,
                 "title": course.title,
-                "description": course.description,
                 "item_type": course.item_type or "course",
                 "sales_page_url": sales_url,
             })
@@ -600,25 +647,25 @@ MCP_TIER2_TOOL_NAMES = frozenset(_TIER2_REGISTRY.keys())
 MCP_TIER2_TOOLS_METADATA: List[Dict[str, Any]] = [
     {
         "name": "get_course_curriculum",
-        "description": "Retorna a grade completa de um curso com metadados (total de módulos, aulas, carga horária cadastrada e duração real somada por módulo e curso), além da cobertura de transcrição/resumo/RAG.",
+        "description": "Retorna um resumo enxuto do curso (descrição, totais de módulos/aulas, carga horária, duração real total e média por aula, mais lista de módulos). Busca sem acento. Para listar aulas de um módulo específico, passe module_id (ou include_lessons=true).",
         "inputSchema": GetCourseCurriculumInput.model_json_schema(),
         "annotations": {"readOnlyHint": True, "destructiveHint": False},
     },
     {
         "name": "search_course_knowledge",
-        "description": "Busca semântica vetorial (RAG) na base de conhecimento das aulas indexadas (transcrições e P&R), retornando trechos relevantes com curso, módulo, aula, minutagem e similaridade.",
+        "description": "Busca semântica vetorial (RAG) na base de conhecimento das aulas indexadas (transcrições e P&R), retornando trechos relevantes com curso, módulo, aula, minutagem e similaridade. Aceita course_name sem acento.",
         "inputSchema": SearchCourseKnowledgeInput.model_json_schema(),
         "annotations": {"readOnlyHint": True, "destructiveHint": False},
     },
     {
         "name": "get_lesson_knowledge",
-        "description": "Obtém o conhecimento detalhado de uma aula específica: resumo em Markdown, pontos-chave, capítulos com minutagem, pares de P&R, anexos e transcrição completa opcional.",
+        "description": "Obtém o conhecimento detalhado de uma aula específica: resumo em Markdown, pontos-chave, capítulos com minutagem, pares de P&R e anexos. Por padrão include_transcript=false para economizar tokens; passe include_transcript=true apenas se precisar da transcrição completa.",
         "inputSchema": GetLessonKnowledgeInput.model_json_schema(),
         "annotations": {"readOnlyHint": True, "destructiveHint": False},
     },
     {
         "name": "get_student_course_access",
-        "description": "Verifica quais cursos um aluno possui acesso ativo, quais expiraram e quais não possui (já incluindo o link de venda/checkout de cada curso para oferta automática).",
+        "description": "Verifica quais cursos um aluno possui acesso ativo, quais expiraram e quais não possui (já incluindo o link de venda/checkout de cada curso para oferta automática). Aceita course_name sem acento.",
         "inputSchema": GetStudentCourseAccessInput.model_json_schema(),
         "annotations": {"readOnlyHint": True, "destructiveHint": False},
     },

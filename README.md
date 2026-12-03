@@ -1,11 +1,15 @@
 # Área de Membros - Plataforma de Cursos e Treinamentos
-> **Versão Oficial: `v1.4.9`** | **Docker Hub: `backend-1.4.9` / `frontend-1.4.9`**
+> **Versão Oficial: `v1.5.0`** | **Docker Hub: `backend-1.5.0` / `frontend-1.5.0`**
 
 Plataforma de alta performance para **Área de Membros e Gestão de Cursos Online**, construída com arquitetura moderna, responsiva e escalável utilizando **FastAPI (Backend em Python)**, **React + Vite (Frontend)**, banco de dados relacional **PostgreSQL**, armazenamento em nuvem no **Backblaze B2 (compatível com S3)** e orquestração completa via **Docker**.
 
 ---
 
 ## ✨ Principais Funcionalidades
+
+### 🚀 Novidades da Versão v1.5.0 (Otimização de Tokens no MCP e Busca Sem Acento)
+- **🔎 Busca Sem Acento no MCP (`mcp_tier1_service.py` e `mcp_tier2_service.py`):** Normalização via `unicodedata` (`NFKD`) em `get_course_curriculum`, `search_course_knowledge`, `get_student_course_access` e `list_courses`, acertando nomes de cursos na 1ª tentativa mesmo sem acentos (ex.: `"Bussola Astrologica"` encontra `"Bússola Astrológica"`) e evitando chamadas extras ao modelo.
+- **⚡ Retorno Enxuto e JSON Compacto no MCP:** `get_course_curriculum` agora retorna por padrão apenas um resumo enxuto (descrição geral do curso, módulos, horas totais, média por aula e cobertura RAG), com filtros sob demanda (`module_id`, `include_lessons`, `include_descriptions`); `get_lesson_knowledge` usa `include_transcript=false` por padrão; `search_course_knowledge` usa `top_k=4` omitindo campos nulos; `get_student_course_access` omite descrições longas em `locked_courses`; e `/api/v1/mcp` serializa JSON compacto (`separators=(",", ":")`).
 
 ### 🚀 Novidades da Versão v1.4.9 (Servidor MCP Tier 2: RAG Vetorial, Grade/Metadados de Cursos e Acesso Comercial)
 - **🧠 Servidor MCP Tier 2 (`POST /api/v1/mcp` v1.1.0 — 13 Ferramentas):** Expansão do servidor MCP com 4 ferramentas de leitura para agentes externos (`get_course_curriculum`, `search_course_knowledge`, `get_lesson_knowledge` e `get_student_course_access`), permitindo consultar grade completa e carga horária real (módulos/aulas), fazer busca semântica vetorial (RAG) direto no `AiKnowledgeChunk`, extrair resumo/pontos-chave/transcrição por aula e verificar acessos ativos/expirados/bloqueados do aluno já com links de venda (`sales_page_url` e fallback de upsell).

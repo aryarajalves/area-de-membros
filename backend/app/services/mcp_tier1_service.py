@@ -5,6 +5,7 @@ concessão/revogação incremental de cursos e geração de link de redefiniçã
 """
 import json
 import secrets
+import unicodedata
 from datetime import date, datetime, timedelta, timezone
 from math import ceil
 from typing import Any, Dict, List, Literal, Optional
@@ -272,24 +273,39 @@ class SetStudentAiTutorInput(BaseModel):
 # Implementação das 8 Tools MCP Tier 1
 # ==============================================================================
 
+def _normalize_search_text(text: Optional[str]) -> str:
+    """Remove acentos e normaliza texto para busca accent-insensitive."""
+    if not text:
+        return ""
+    decomposed = unicodedata.normalize("NFKD", str(text))
+    stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return stripped.lower().strip()
+
+
 def tool_list_courses(args: ListCoursesInput, db: Session) -> Dict[str, Any]:
     query = db.query(Course)
-    if args.search and args.search.strip():
-        term = f"%{args.search.strip()}%"
-        query = query.filter(or_(Course.title.ilike(term), Course.description.ilike(term)))
     if args.item_type:
         query = query.filter(Course.item_type == args.item_type)
 
-    total = query.count()
-    total_pages = max(1, ceil(total / args.limit)) if total > 0 else 1
-    offset = (args.page - 1) * args.limit
-
-    courses = (
-        query.order_by(Course.order_index.asc(), Course.id.desc())
-        .offset(offset)
-        .limit(args.limit)
-        .all()
-    )
+    ordered_query = query.order_by(Course.order_index.asc(), Course.id.desc())
+    if args.search and args.search.strip():
+        norm_term = _normalize_search_text(args.search)
+        all_candidates = ordered_query.all()
+        filtered = [
+            c
+            for c in all_candidates
+            if norm_term in _normalize_search_text(c.title)
+            or norm_term in _normalize_search_text(c.description)
+        ]
+        total = len(filtered)
+        total_pages = max(1, ceil(total / args.limit)) if total > 0 else 1
+        offset = (args.page - 1) * args.limit
+        courses = filtered[offset : offset + args.limit]
+    else:
+        total = ordered_query.count()
+        total_pages = max(1, ceil(total / args.limit)) if total > 0 else 1
+        offset = (args.page - 1) * args.limit
+        courses = ordered_query.offset(offset).limit(args.limit).all()
     bundles_map = get_all_bundles_map(db, [c.id for c in courses])
 
     items = [

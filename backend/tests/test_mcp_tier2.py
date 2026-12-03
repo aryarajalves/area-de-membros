@@ -122,9 +122,9 @@ def mcp_tier2_env():
     db.refresh(student)
     created_user_ids.append(student.id)
 
-    # 1. Curso ativo: Astrologia (com 2 módulos e 4 aulas variadas)
+    # 1. Curso ativo: Bússola Astrológica (com 2 módulos e 4 aulas variadas)
     course_astro = Course(
-        title=f"Astrologia {suffix}",
+        title=f"Bússola Astrológica {suffix}",
         description="Curso completo de astrologia prática.",
         instructor_name="Expert Astro",
         workload_hours=20,
@@ -338,6 +338,8 @@ def mcp_tier2_env():
         "course_astrowake_id": course_astrowake.id,
         "course_astrowake_title": course_astrowake.title,
         "course_upsell_only_id": course_upsell_only.id,
+        "mod1_id": mod1.id,
+        "mod2_id": mod2.id,
         "lesson1_id": lesson1.id,
         "lesson4_id": lesson4.id,
     }
@@ -358,6 +360,7 @@ def mcp_tier2_env():
 def test_get_course_curriculum_by_id_and_name(mcp_tier2_env):
     headers = mcp_tier2_env["admin_headers"]
 
+    # Modo enxuto padrão (sem aulas e sem descrições individuais, mantendo description do curso)
     res = _call_tool(headers, "get_course_curriculum", {"course_id": mcp_tier2_env["course_astro_id"]})
     assert res.status_code == 200
     body = res.json()["result"]
@@ -365,14 +368,17 @@ def test_get_course_curriculum_by_id_and_name(mcp_tier2_env):
     data = body["structuredContent"]
 
     assert data["title"] == mcp_tier2_env["course_astro_title"]
+    assert data["description"] == "Curso completo de astrologia prática."
     assert data["instructor_name"] == "Expert Astro"
     assert data["workload_hours"] == 20
     assert data["sales_page_url"] == "https://vendas.exemplo.com/astrologia"
     assert data["total_modules"] == 2
     assert data["total_lessons"] == 4
-    # 600s + 1200s + 300s + 0s = 2100s (35min)
+    # 600s + 1200s + 300s + 0s = 2100s (35min) | média = 525s (8min)
     assert data["total_duration_seconds"] == 2100
     assert data["total_duration_formatted"] == "35min"
+    assert data["avg_lesson_duration_seconds"] == 525
+    assert data["avg_lesson_duration_formatted"] == "8min"
     assert data["rag_coverage"] == {
         "transcribed_lessons": 3,
         "summarized_lessons": 2,
@@ -382,16 +388,58 @@ def test_get_course_curriculum_by_id_and_name(mcp_tier2_env):
     assert data["modules"][0]["lessons_count"] == 2
     assert data["modules"][0]["duration_seconds"] == 1800
     assert data["modules"][1]["duration_seconds"] == 300
+    assert "lessons" not in data["modules"][0]
+    assert "description" not in data["modules"][0]
 
-    # Busca por nome parcial
+    # Busca sem acento ("Bussola Astrologica") acertando "Bússola Astrológica" na 1ª tentativa
     res_name = _call_tool(
         headers,
         "get_course_curriculum",
-        {"course_name": f"Astrologia {mcp_tier2_env['suffix']}"},
+        {"course_name": f"Bussola Astrologica {mcp_tier2_env['suffix']}"},
     )
     assert res_name.json()["result"]["structuredContent"]["course_id"] == mcp_tier2_env["course_astro_id"]
 
-    # Curso inexistente -> isError True
+    # Busca list_courses sem acento também funciona
+    res_list = _call_tool(
+        headers,
+        "list_courses",
+        {"search": f"bussola astrologica {mcp_tier2_env['suffix']}"},
+    )
+    list_items = res_list.json()["result"]["structuredContent"]["items"]
+    assert len(list_items) == 1
+    assert list_items[0]["id"] == mcp_tier2_env["course_astro_id"]
+
+    # Filtro por module_id retorna apenas aquele módulo com suas aulas
+    res_mod = _call_tool(
+        headers,
+        "get_course_curriculum",
+        {
+            "course_id": mcp_tier2_env["course_astro_id"],
+            "module_id": mcp_tier2_env["mod1_id"],
+        },
+    )
+    mod_data = res_mod.json()["result"]["structuredContent"]
+    assert len(mod_data["modules"]) == 1
+    assert mod_data["modules"][0]["id"] == mcp_tier2_env["mod1_id"]
+    assert len(mod_data["modules"][0]["lessons"]) == 2
+    assert "description" not in mod_data["modules"][0]["lessons"][0]
+
+    # include_lessons=True retorna aulas em todos os módulos
+    res_full = _call_tool(
+        headers,
+        "get_course_curriculum",
+        {"course_id": mcp_tier2_env["course_astro_id"], "include_lessons": True},
+    )
+    full_data = res_full.json()["result"]["structuredContent"]
+    assert len(full_data["modules"][0]["lessons"]) == 2
+    assert len(full_data["modules"][1]["lessons"]) == 2
+
+    # Curso inexistente por nome -> isError True com dica de cursos disponíveis
+    res_err_name = _call_tool(headers, "get_course_curriculum", {"course_name": "Curso Que Nao Existe XYZ"})
+    assert res_err_name.json()["result"]["isError"] is True
+    assert "Cursos disponíveis:" in res_err_name.json()["result"]["content"][0]["text"]
+
+    # Curso inexistente por ID -> isError True
     res_err = _call_tool(headers, "get_course_curriculum", {"course_id": 99999999})
     assert res_err.json()["result"]["isError"] is True
 
@@ -432,7 +480,7 @@ def test_search_course_knowledge_rag(mcp_tier2_env):
             "search_course_knowledge",
             {
                 "query": "Tema inexistente",
-                "course_name": f"Astrologia {mcp_tier2_env['suffix']}",
+                "course_name": f"Bussola Astrologica {mcp_tier2_env['suffix']}",
                 "min_similarity": 0.8,
             },
         )
@@ -442,7 +490,19 @@ def test_search_course_knowledge_rag(mcp_tier2_env):
 def test_get_lesson_knowledge_video_and_text(mcp_tier2_env):
     headers = mcp_tier2_env["admin_headers"]
 
-    # Aula de vídeo completa
+    # Por padrão, include_transcript=False (economiza tokens)
+    res_default = _call_tool(
+        headers,
+        "get_lesson_knowledge",
+        {"lesson_id": mcp_tier2_env["lesson1_id"]},
+    )
+    data_default = res_default.json()["result"]["structuredContent"]
+    assert data_default["full_transcript"] is None
+    assert data_default["has_transcript"] is True
+    assert "3 pilares" in data_default["summary_markdown"]
+    assert len(data_default["qa_pairs"]) == 1
+
+    # Aula de vídeo completa sob demanda (include_transcript=True)
     res = _call_tool(
         headers,
         "get_lesson_knowledge",
@@ -472,8 +532,12 @@ def test_get_lesson_knowledge_video_and_text(mcp_tier2_env):
     assert data_min["full_transcript"] is None
     assert data_min["qa_pairs"] is None
 
-    # Aula em texto puro
-    res_text = _call_tool(headers, "get_lesson_knowledge", {"lesson_id": mcp_tier2_env["lesson4_id"]})
+    # Aula em texto puro com include_transcript=True
+    res_text = _call_tool(
+        headers,
+        "get_lesson_knowledge",
+        {"lesson_id": mcp_tier2_env["lesson4_id"], "include_transcript": True},
+    )
     data_text = res_text.json()["result"]["structuredContent"]
     assert data_text["content_type"] == "text"
     assert "conjunção" in data_text["full_transcript"]
@@ -508,6 +572,7 @@ def test_get_student_course_access_and_sales_links(mcp_tier2_env):
 
     locked_by_id = {c["course_id"]: c for c in data["locked_courses"]}
     assert mcp_tier2_env["course_astrowake_id"] in locked_by_id
+    assert "description" not in locked_by_id[mcp_tier2_env["course_astrowake_id"]]
     assert locked_by_id[mcp_tier2_env["course_astrowake_id"]]["sales_page_url"] == "https://vendas.exemplo.com/astrowake"
     # Fallback de upsell quando sales_page_url está vazio
     assert locked_by_id[mcp_tier2_env["course_upsell_only_id"]]["sales_page_url"] == "https://checkout.exemplo.com/upsell-bonus"

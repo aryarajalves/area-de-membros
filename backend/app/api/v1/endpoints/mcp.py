@@ -251,7 +251,12 @@ async def handle_mcp_jsonrpc(
                 "content": [
                     {
                         "type": "text",
-                        "text": json.dumps(result_data, ensure_ascii=False, default=str),
+                        "text": json.dumps(
+                            result_data,
+                            ensure_ascii=False,
+                            separators=(",", ":"),
+                            default=str,
+                        ),
                     }
                 ],
                 "structuredContent": result_data,
