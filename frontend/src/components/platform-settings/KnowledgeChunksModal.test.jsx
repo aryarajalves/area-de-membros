@@ -166,4 +166,86 @@ describe('KnowledgeChunksModal Component', () => {
     );
     expect(container.firstChild).toBeNull();
   });
+
+  it('permite editar uma pergunta e resposta (Q&A) e enviar novamente para o banco vetorial', async () => {
+    const fetchMock = vi.fn().mockImplementation((url, opts) => {
+      if (url.includes('/api/v1/tutor-ia/knowledge-base/chunks/2/qa') && opts?.method === 'PUT') {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              status: 'success',
+              message: 'Pergunta e resposta atualizadas e re-indexadas no banco vetorial com sucesso!',
+              chunk: {
+                id: 2,
+                chunk_index: 1,
+                chunk_type: 'qa_pair',
+                question_text: 'Qual a verdadeira origem de Kiron?',
+                answer_text: 'Kiron é filho de Cronos e da ninfa Filira.',
+                start_time_str: '01:00',
+                end_time_str: '02:00',
+                token_count: 18,
+                content: 'Pergunta: Qual a verdadeira origem de Kiron?\nResposta: Kiron é filho de Cronos e da ninfa Filira.'
+              }
+            })
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve([
+            {
+              id: 2,
+              chunk_index: 1,
+              chunk_type: 'qa_pair',
+              question_text: 'Qual é a origem do mito de Kiron?',
+              answer_text: 'Texto antigo incorreto.',
+              start_time_str: '01:00',
+              end_time_str: '02:00',
+              token_count: 10,
+              content: 'Pergunta: Qual é a origem do mito de Kiron?\nResposta: Texto antigo incorreto.'
+            }
+          ])
+      });
+    });
+    global.fetch = fetchMock;
+
+    render(
+      <KnowledgeChunksModal
+        isOpen={true}
+        onClose={vi.fn()}
+        lesson={{ lesson_id: 12, lesson_title: 'Kiron' }}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('tab-chunk-qa'));
+
+    const editBtn = await screen.findByTestId('btn-edit-qa-2');
+    fireEvent.click(editBtn);
+
+    const questionInput = screen.getByTestId('input-edit-qa-question-2');
+    const answerInput = screen.getByTestId('input-edit-qa-answer-2');
+
+    fireEvent.change(questionInput, { target: { value: 'Qual a verdadeira origem de Kiron?' } });
+    fireEvent.change(answerInput, { target: { value: 'Kiron é filho de Cronos e da ninfa Filira.' } });
+
+    fireEvent.click(screen.getByTestId('btn-save-edit-qa-2'));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/v1/tutor-ia/knowledge-base/chunks/2/qa',
+        expect.objectContaining({
+          method: 'PUT',
+          body: JSON.stringify({
+            question_text: 'Qual a verdadeira origem de Kiron?',
+            answer_text: 'Kiron é filho de Cronos e da ninfa Filira.'
+          })
+        })
+      );
+    });
+
+    expect(await screen.findByText(/Qual a verdadeira origem de Kiron\?/i)).toBeInTheDocument();
+    expect(screen.getByText(/Kiron é filho de Cronos e da ninfa Filira\./i)).toBeInTheDocument();
+    expect(screen.getByText('~18 palavras/tokens')).toBeInTheDocument();
+  });
 });

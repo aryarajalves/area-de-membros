@@ -30,6 +30,7 @@ from app.schemas.tutor_ia import (
     AiTutorSuggestionUpdate,
     AiTutorSuggestionResponse,
     RagSimulateSearchRequest,
+    QaChunkUpdateRequest,
 )
 from app.services.ai_tutor_service import (
     get_or_create_tutor_settings,
@@ -377,6 +378,23 @@ async def trigger_generate_lesson_qa(
     res = await generate_and_save_lesson_qa(db, lesson_id)
     if res.get("status") == "error":
         raise HTTPException(status_code=400, detail=res.get("message", "Falha ao gerar perguntas e respostas"))
+    return res
+
+
+@router.put("/knowledge-base/chunks/{chunk_id}/qa")
+async def update_qa_chunk_and_reembed(
+    chunk_id: int,
+    payload: QaChunkUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin_or_superadmin),
+):
+    """Edita um par de Pergunta & Resposta (Q&A) e regenera seu vetor no banco vetorial."""
+    from app.services.ai_rag_service import update_and_reembed_qa_chunk
+    res = await update_and_reembed_qa_chunk(db, chunk_id, payload.question_text, payload.answer_text)
+    if res.get("status") == "not_found":
+        raise HTTPException(status_code=404, detail=res.get("message", "Fragmento não encontrado"))
+    if res.get("status") == "error":
+        raise HTTPException(status_code=400, detail=res.get("message", "Falha ao atualizar Q&A no banco vetorial"))
     return res
 
 

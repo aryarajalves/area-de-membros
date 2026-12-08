@@ -7,9 +7,11 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status, Header, UploadFile, File, Request
 from app.core.limiter import limiter
 from fastapi.responses import FileResponse
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.config import settings
+from app.core.logger import logger
 from app.core.security import (
     verify_password, get_password_hash, create_access_token, decode_access_token
 )
@@ -24,7 +26,8 @@ from app.schemas.user import (
     PaginatedUsersResponse, PaginatedInvitesResponse,
     InviteValidateResponse, RegisterWithInvite, RegisterInitiateResponse,
     VerifyCodeRequest, ResendCodeRequest, PasswordResetRequestResponse,
-    PasswordResetConfirm, PasswordResetValidateResponse, validate_password_strength_func
+    PasswordResetConfirm, PasswordResetValidateResponse, validate_password_strength_func,
+    ForgotPasswordRequest
 )
 
 router = APIRouter(prefix="/auth", tags=["Autenticação e Usuários"])
@@ -557,6 +560,53 @@ def request_password_reset(
         user_email=target_user.email,
         user_name=target_user.name
     )
+
+
+@router.post(
+    "/forgot-password",
+    summary="Solicitar Redefinição de Senha por E-mail",
+    description="Envia um link de redefinição de senha (validade de 30 minutos) para o e-mail informado, sem expor se a conta existe."
+)
+@limiter.limit("5/minute")
+async def forgot_password(
+    request: Request,
+    payload: ForgotPasswordRequest,
+    db: Session = Depends(get_db)
+):
+    from app.services.email import send_password_reset_email
+    from app.core.config import settings
+
+    clean_email = payload.email.strip().lower()
+    generic_msg = "Se o e-mail estiver cadastrado, enviaremos um link para redefinir sua senha."
+
+    target_user = db.query(User).filter(func.lower(User.email) == clean_email).first()
+    if not target_user or not target_user.is_active:
+        return {"message": generic_msg}
+
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(minutes=30)
+    token = secrets.token_urlsafe(32)
+
+    reset_token = PasswordResetToken(
+        user_id=target_user.id,
+        token=token,
+        expires_at=expires_at,
+        is_used=False
+    )
+    db.add(reset_token)
+    db.commit()
+
+    base_url = (getattr(settings, "FRONTEND_URL", None) or str(request.base_url)).rstrip("/")
+    reset_url = f"{base_url}/reset-password?token={token}"
+
+    await send_password_reset_email(
+        to_email=target_user.email,
+        to_name=target_user.name,
+        reset_url=reset_url
+    )
+
+    logger.info(f"[AUTH] Solicitação de redefinição de senha processada para o usuário ID {target_user.id}")
+    return {"message": generic_msg}
 
 @router.get(
     "/reset-password/validate",

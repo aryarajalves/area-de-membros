@@ -1504,3 +1504,8 @@ ecording_url: VARCHAR(1024).
   - Índices: `ix_freelance_jobs_user_id`, `ix_freelance_jobs_category`, `ix_freelance_jobs_status`
 - **Auto-migração no Startup:** Incluído no `lifespan` de `backend/app/main.py` (PostgreSQL e SQLite).
 - **Script de Migração:** `backend/scripts/migrate_freelance_jobs.py`
+
+### 2026-12-08 — Reações em Comentários do Feed da Comunidade
+- **Tabela criada:** `community_comment_reactions` (`id`, `comment_id`, `user_id`, `emoji`, `created_at`) com `UniqueConstraint(comment_id, user_id, emoji)` e índice `ix_community_comment_reactions_comment`.
+- **Auto-migração:** registrada em `backend/app/models/__init__.py` (`Base.metadata.create_all` no `lifespan` do `main.py`).
+- **Script:** `backend/scripts/migrate_community_comment_reactions.py`.

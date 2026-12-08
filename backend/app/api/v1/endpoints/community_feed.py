@@ -547,10 +547,26 @@ def create_comment(
     if not post:
         raise HTTPException(status_code=404, detail="Publicação não encontrada.")
 
+    resolved_parent_id = None
+    parent_comment = None
+    if data.parent_id is not None:
+        parent_comment = (
+            db.query(CommunityPostComment)
+            .filter(
+                CommunityPostComment.id == data.parent_id,
+                CommunityPostComment.post_id == post_id,
+            )
+            .first()
+        )
+        if not parent_comment:
+            raise HTTPException(status_code=404, detail="Comentário pai não encontrado nesta publicação.")
+        # Garante 1 nível de thread: se responder a uma resposta, agrupa no comentário pai raiz
+        resolved_parent_id = parent_comment.parent_id or parent_comment.id
+
     comment = CommunityPostComment(
         post_id=post_id,
         user_id=current_user.id,
-        parent_id=data.parent_id,
+        parent_id=resolved_parent_id,
         content=content,
         media_type=data.media_type or "text",
         media_url=data.media_url,
@@ -559,6 +575,16 @@ def create_comment(
     post.comments_count += 1
     db.commit()
     db.refresh(comment)
+
+    if parent_comment and parent_comment.user_id not in (current_user.id, post.user_id):
+        _notify_user(
+            db,
+            user_id=parent_comment.user_id,
+            actor_id=current_user.id,
+            post_id=post_id,
+            notif_type="comment",
+            message=f"{current_user.name} respondeu ao seu comentário.",
+        )
 
     # Notificação social para o autor da publicação
     if post.user_id != current_user.id:

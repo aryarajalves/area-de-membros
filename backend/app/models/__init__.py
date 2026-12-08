@@ -46,6 +46,7 @@ from app.models.introduction import IntroductionPost, IntroductionComment, Intro
 from app.models.community_feed import (
     CommunityPost,
     CommunityPostComment,
+    CommunityCommentReaction,
     CommunityPostLike,
     CommunityPostBookmark,
     CommunityNotification,
@@ -115,6 +116,7 @@ __all__ = [
     "IntroductionLike",
     "CommunityPost",
     "CommunityPostComment",
+    "CommunityCommentReaction",
     "CommunityPostLike",
     "CommunityPostBookmark",
     "CommunityNotification",

@@ -169,6 +169,19 @@ export const deleteFeedPostComment = async (postId, commentId) => {
 export const createFeedComment = createFeedPostComment;
 export const deleteFeedComment = deleteFeedPostComment;
 
+export const toggleCommentReaction = async (commentId, emoji) => {
+  const res = await fetch(`${API_BASE}/feed/comments/${commentId}/react`, {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify({ emoji }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'Erro ao reagir ao comentário.');
+  }
+  return res.json();
+};
+
 export const fetchFeedCourses = async () => {
   const res = await fetch(`${API_BASE}/feed/courses`, {
     headers: getHeaders(),

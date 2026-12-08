@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Database, X, Clock, Hash, Loader2, Sparkles, FileText } from 'lucide-react';
+import { Database, X, Clock, Loader2, Sparkles } from 'lucide-react';
+import KnowledgeQaChunkCard from './KnowledgeQaChunkCard';
 
 export default function KnowledgeChunksModal({
   isOpen,
@@ -61,6 +62,12 @@ export default function KnowledgeChunksModal({
     } finally {
       setGeneratingQa(false);
     }
+  };
+
+  const handleQaChunkUpdated = (updatedChunk) => {
+    setChunks((prev) =>
+      prev.map((item) => (item.id === updatedChunk.id ? { ...item, ...updatedChunk } : item))
+    );
   };
 
   if (!isOpen) return null;
@@ -315,67 +322,66 @@ export default function KnowledgeChunksModal({
               )}
               {chunks
                 .filter((c) => (chunkTab === 'qa' ? c.chunk_type === 'qa_pair' : c.chunk_type !== 'qa_pair'))
-                .map((c, i) => (
-                <div
-                  key={c.id || i}
-                  data-testid={`chunk-item-${i}`}
-                  style={{
-                    padding: '14px 16px',
-                    borderRadius: '10px',
-                    backgroundColor: isLightBg ? '#f8fafc' : 'rgba(255, 255, 255, 0.03)',
-                    border: `1px solid ${borderColor}`,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '8px'
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span
-                        style={{
-                          backgroundColor: c.chunk_type === 'qa_pair' ? '#7c3aed' : '#0d9488',
-                          color: '#fff',
-                          fontWeight: 700,
-                          padding: '2px 8px',
-                          borderRadius: '6px'
-                        }}
-                      >
-                        {c.chunk_type === 'qa_pair' ? `Q&A #${i + 1}` : `Chunk #${c.chunk_index + 1}`}
-                      </span>
-                      <span style={{ color: subTextColor, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <Clock size={12} />
-                        {c.start_time_str} até {c.end_time_str}
-                      </span>
-                    </div>
-                    <span style={{ color: subTextColor }}>
-                      ~{c.token_count} palavras/tokens
-                    </span>
-                  </div>
-
-                  {c.chunk_type === 'qa_pair' && c.question_text ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      <span style={{ fontSize: '13.5px', fontWeight: 700, color: textColor }}>
-                        ❓ {c.question_text}
-                      </span>
-                      <p style={{ margin: 0, fontSize: '12.5px', lineHeight: 1.5, color: subTextColor }}>
-                        💡 {c.answer_text}
-                      </p>
-                    </div>
+                .map((c, i) =>
+                  chunkTab === 'qa' && c.chunk_type === 'qa_pair' ? (
+                    <KnowledgeQaChunkCard
+                      key={c.id || i}
+                      chunk={c}
+                      index={i}
+                      isLightBg={isLightBg}
+                      onChunkUpdated={handleQaChunkUpdated}
+                    />
                   ) : (
-                    <p
+                    <div
+                      key={c.id || i}
+                      data-testid={`chunk-item-${i}`}
                       style={{
-                        margin: 0,
-                        fontSize: '13px',
-                        lineHeight: 1.6,
-                        color: isLightBg ? '#334155' : '#cbd5e1',
-                        whiteSpace: 'pre-wrap'
+                        padding: '14px 16px',
+                        borderRadius: '10px',
+                        backgroundColor: isLightBg ? '#f8fafc' : 'rgba(255, 255, 255, 0.03)',
+                        border: `1px solid ${borderColor}`,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '8px'
                       }}
                     >
-                      {c.content}
-                    </p>
-                  )}
-                </div>
-              ))}
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11.5px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <span
+                            style={{
+                              backgroundColor: '#0d9488',
+                              color: '#fff',
+                              fontWeight: 700,
+                              padding: '2px 8px',
+                              borderRadius: '6px'
+                            }}
+                          >
+                            Chunk #{c.chunk_index + 1}
+                          </span>
+                          <span style={{ color: subTextColor, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            <Clock size={12} />
+                            {c.start_time_str} até {c.end_time_str}
+                          </span>
+                        </div>
+                        <span style={{ color: subTextColor }}>
+                          ~{c.token_count} palavras/tokens
+                        </span>
+                      </div>
+
+                      <p
+                        style={{
+                          margin: 0,
+                          fontSize: '13px',
+                          lineHeight: 1.6,
+                          color: isLightBg ? '#334155' : '#cbd5e1',
+                          whiteSpace: 'pre-wrap'
+                        }}
+                      >
+                        {c.content}
+                      </p>
+                    </div>
+                  )
+                )}
             </>
           )}
         </div>

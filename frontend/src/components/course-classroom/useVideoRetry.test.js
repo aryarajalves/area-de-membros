@@ -204,12 +204,29 @@ describe('useVideoRetry', () => {
     expect(bodyStall.ready_state).toBe(1);
     expect(bodyStall.network_state).toBe(2);
 
+    // Nas primeiras 3 tentativas automáticas não deve poluir com VIDEO_STREAM_ERROR
+    act(() => {
+      result.current.handleVideoError();
+      result.current.handleVideoError();
+      result.current.handleVideoError();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Na 4ª falha, aciona fallback automático de proxy antes de desistir
     act(() => {
       result.current.handleVideoError();
     });
-    const bodyError = JSON.parse(fetchMock.mock.calls[1][1].body);
+    const bodyFallback = JSON.parse(fetchMock.mock.calls[1][1].body);
+    expect(bodyFallback.event_type).toBe('VIDEO_PROXY_FALLBACK_ACTIVATED');
+
+    // Se falhar também no proxy fallback, aí sim envia VIDEO_STREAM_ERROR definitivo
+    act(() => {
+      result.current.handleVideoError();
+    });
+    const bodyError = JSON.parse(fetchMock.mock.calls[2][1].body);
     expect(bodyError.event_type).toBe('VIDEO_STREAM_ERROR');
     expect(bodyError.error_code).toBe(2);
+    expect(bodyError.retry_attempt).toBe(0);
     localStorage.clear();
   });
 
@@ -244,17 +261,15 @@ describe('useVideoRetry', () => {
       await Promise.resolve();
     });
 
-    expect(result.current.networkDiagnosis).toBe('corporate_block');
     expect(result.current.isUsingProxyFallback).toBe(true);
     expect(result.current.activeSrc).toBe(
       `/api/v1/courses/video-proxy?video_url=${encodeURIComponent(externalSrc)}`
     );
-    expect(setHasError).toHaveBeenCalledWith(false);
 
     act(() => {
       vi.advanceTimersByTime(60);
     });
-    expect(loadMock).toHaveBeenCalledTimes(4);
+    expect(loadMock).toHaveBeenCalledTimes(5);
   });
 
   it('permite acionar manualmente switchToProxyFallback e preserva a posição atual', () => {

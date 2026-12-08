@@ -338,6 +338,63 @@ async def upload_comment_audio(
     return {"audio_url": f"/api/v1/feed/media/{filename}"}
 
 
+@router.post(
+    "/feed/comments/{comment_id}/react",
+    summary="Reagir a um Comentário",
+    description="Adiciona ou remove uma reação (emoji) em um comentário do Feed da Comunidade.",
+)
+@limiter.limit("60/minute")
+def toggle_comment_reaction(
+    request: Request,
+    comment_id: int,
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_community_manager),
+):
+    from app.models.community_feed import CommunityPostComment, CommunityCommentReaction
+    from app.schemas.community_feed import CommentReactionToggleRequest
+    from app.services.community_feed_service import get_comment_reactions_summary
+
+    parsed = CommentReactionToggleRequest(**payload)
+    emoji = parsed.emoji.strip()
+
+    comment = db.query(CommunityPostComment).filter(CommunityPostComment.id == comment_id).first()
+    if not comment:
+        raise HTTPException(status_code=404, detail="Comentário não encontrado.")
+
+    existing = (
+        db.query(CommunityCommentReaction)
+        .filter(
+            CommunityCommentReaction.comment_id == comment_id,
+            CommunityCommentReaction.user_id == current_user.id,
+            CommunityCommentReaction.emoji == emoji,
+        )
+        .first()
+    )
+
+    if existing:
+        db.delete(existing)
+        active = False
+    else:
+        db.add(
+            CommunityCommentReaction(
+                comment_id=comment_id,
+                user_id=current_user.id,
+                emoji=emoji,
+            )
+        )
+        active = True
+
+    db.commit()
+    reactions = get_comment_reactions_summary(db, comment_id, current_user.id)
+    return {
+        "comment_id": comment_id,
+        "emoji": emoji,
+        "active": active,
+        "reactions": [r.model_dump() for r in reactions],
+    }
+
+
 @router.get("/feed/post/{post_id}", response_model=CommunityPostOut, summary="Obter Publicação por ID", description="Retorna os dados completos e atualizados de uma publicação individual.")
 @limiter.limit("60/minute")
 def get_post_detail(

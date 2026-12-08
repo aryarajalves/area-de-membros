@@ -55,7 +55,11 @@ export function useSuperAdminLessonAudit(courseId, modules = [], currentUser = n
     if (!isSuperAdmin) return undefined;
     const onUpdated = () => fetchServerAudit();
     window.addEventListener('lesson-title-updated', onUpdated);
-    return () => window.removeEventListener('lesson-title-updated', onUpdated);
+    window.addEventListener('lesson-rag-updated', onUpdated);
+    return () => {
+      window.removeEventListener('lesson-title-updated', onUpdated);
+      window.removeEventListener('lesson-rag-updated', onUpdated);
+    };
   }, [isSuperAdmin, fetchServerAudit]);
 
   const { auditByLessonId, counts, filteredFlatLessons, unoptimizedItems, aiPendingItems } = useMemo(() => {

@@ -13,6 +13,7 @@ import TutorEmptyState from './TutorEmptyState';
 import TutorMaintenanceBanner from './TutorMaintenanceBanner';
 import TutorConfirmNavigateLessonModal from './TutorConfirmNavigateLessonModal';
 import TutorClearHistoryModal from './TutorClearHistoryModal';
+import TutorRagIndexingModal from './TutorRagIndexingModal';
 import { useTutorChatStream } from '../../hooks/useTutorChatStream';
 
 export default function TutorChatTab({
@@ -225,7 +226,7 @@ export default function TutorChatTab({
       }
       const data = await res.json();
       addToast(`RAG sincronizado: ${data.chunks_created} fragmentos indexados na base!`, 'success');
-      fetchStatusAndHistory();
+      fetchStatusAndHistory(); window.dispatchEvent(new CustomEvent('lesson-rag-updated', { detail: { lessonId } }));
     } catch (err) {
       addToast(err.message || 'Erro ao sincronizar RAG.', 'error');
     } finally {
@@ -486,7 +487,6 @@ export default function TutorChatTab({
         isLightBg={isLightBg}
       />
 
-      {/* Modal de Confirmação para Limpeza do Histórico */}
       <TutorClearHistoryModal
         isOpen={isClearModalOpen}
         onClose={() => setIsClearModalOpen(false)}
@@ -494,6 +494,7 @@ export default function TutorChatTab({
         loading={clearingHistory}
         isLightBg={isLightBg}
       />
+      <TutorRagIndexingModal isOpen={indexingRag} isLightBg={isLightBg} />
     </div>
   );
 }

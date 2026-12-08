@@ -73,22 +73,13 @@ export default function LessonAiTranscriptionTab({
         window.dispatchEvent(new CustomEvent('lesson-transcription-status-updated', {
           detail: { lessonId: lesson.id, status: json?.status, isCompleted: isDone }
         }));
-        if (isDone && activeVideoId && onLessonUpdated && Array.isArray(lesson?.videos)) {
-          const targetVid = lesson.videos.find((v) => v.id === activeVideoId);
-          if (targetVid && targetVid.is_transcribed === false) {
-            onLessonUpdated({
-              ...lesson,
-              videos: lesson.videos.map((v) => (v.id === activeVideoId ? { ...v, is_transcribed: true } : v))
-            });
-          }
-        }
       }
     } catch (err) {
       console.error('Erro ao buscar transcrição da aula:', err);
     } finally {
       setLoading(false);
     }
-  }, [courseId, moduleId, lesson, activeVideoId, selectedLang, onLessonUpdated]);
+  }, [courseId, moduleId, lesson, activeVideoId, selectedLang]);
 
   useEffect(() => {
     const existing = cacheKey ? transcriptionMemoryCache.get(cacheKey) : null;

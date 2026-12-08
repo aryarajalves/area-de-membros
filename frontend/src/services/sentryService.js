@@ -71,6 +71,10 @@ export async function initFrontendSentry() {
       tracesSampleRate: config?.traces_sample_rate ?? 0.2,
       replaysSessionSampleRate: config?.replays_session_sample_rate ?? 0.05,
       replaysOnErrorSampleRate: config?.replays_on_error_sample_rate ?? 1.0,
+      ignoreErrors: [
+        'The media resource indicated by the src attribute or assigned media provider object was not suitable.',
+        'The operation is not supported.',
+      ],
     });
     _isInitialized = true;
 

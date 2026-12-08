@@ -79,32 +79,31 @@ describe('ResetPassword Component', () => {
     expect(await screen.findByText('Senha atualizada com sucesso!')).toBeInTheDocument();
   });
 
-  it('redirects to home if user already has an active session', async () => {
+  it('renders reset password form even if user already has an active session', async () => {
     localStorage.setItem('auth_token', 'active-jwt-token');
     const onRedirectToHome = vi.fn();
 
     global.fetch.mockImplementation((url) => {
-      if (url.includes('/api/v1/auth/me')) {
+      if (url.includes('/api/v1/auth/reset-password/validate')) {
         return Promise.resolve({
           ok: true,
-          json: async () => ({ id: 1, email: 'aluno@teste.com' }),
+          json: async () => ({ valid: true, email: 'aluno@teste.com', name: 'Aluno Teste' }),
         });
       }
       if (url.includes('platform-theme')) {
         return Promise.resolve({ ok: true, json: async () => ({}) });
       }
-      return Promise.reject(new Error('Should not validate reset token when logged in'));
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
     });
 
     render(
       <ToastProvider>
-        <ResetPassword token="used-reset-token" onRedirectToHome={onRedirectToHome} />
+        <ResetPassword token="valid-reset-token" onRedirectToHome={onRedirectToHome} />
       </ToastProvider>
     );
 
-    await waitFor(() => {
-      expect(onRedirectToHome).toHaveBeenCalledWith('/');
-    });
+    expect(await screen.findByTestId('reset-password-input')).toBeInTheDocument();
+    expect(onRedirectToHome).not.toHaveBeenCalled();
   });
 
   it('redirects to login and prefills email when reset link was already used', async () => {

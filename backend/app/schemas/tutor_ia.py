@@ -157,3 +157,8 @@ class AiTutorSuggestionResponse(BaseModel):
 class RagSimulateSearchRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=1000)
     course_id: Optional[int] = Field(None, ge=1)
+
+
+class QaChunkUpdateRequest(BaseModel):
+    question_text: str = Field(..., min_length=3, max_length=1000)
+    answer_text: str = Field(..., min_length=3, max_length=6000)

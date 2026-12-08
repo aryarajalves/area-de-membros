@@ -11,6 +11,7 @@ import {
 import loginBanner from '../assets/login-banner.jpg';
 import { useToast } from '../context/ToastContext';
 import PublicRegisterCard from './PublicRegisterCard';
+import ForgotPasswordModal from './ForgotPasswordModal';
 import { getLogoSizePx, DEFAULT_LOGO_SIZE } from '../utils/logoSizeUtils';
 
 export default function Login({ onLoginSuccess }) {
@@ -23,6 +24,7 @@ export default function Login({ onLoginSuccess }) {
       return false;
     }
   });
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [email, setEmail] = useState(() => {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -340,6 +342,25 @@ export default function Login({ onLoginSuccess }) {
                 Criar conta
               </button>
             </p>
+            <p style={{ margin: '8px 0 0 0', fontSize: '0.875rem', color: '#64748b' }}>
+              Esqueceu sua senha?{' '}
+              <button
+                type="button"
+                onClick={() => setShowForgotPassword(true)}
+                data-testid="go-to-forgot-password-btn"
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#0284c7',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  padding: 0,
+                  textDecoration: 'underline',
+                }}
+              >
+                Redefinir senha
+              </button>
+            </p>
             <div style={{ marginTop: '12px', display: 'flex', justifyContent: 'center', gap: '12px', fontSize: '0.75rem', color: '#94a3b8' }}>
               <a href="/privacidade" style={{ color: '#64748b', textDecoration: 'underline' }}>Política de Privacidade</a>
               <span>•</span>
@@ -367,6 +388,11 @@ export default function Login({ onLoginSuccess }) {
           </div>
         </div>
       </div>
+
+      <ForgotPasswordModal
+        isOpen={showForgotPassword}
+        onClose={() => setShowForgotPassword(false)}
+      />
     </div>
   );
 }

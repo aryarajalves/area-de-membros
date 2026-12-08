@@ -11,6 +11,7 @@ import BatchCourseImportModal from './BatchCourseImportModal';
 import BatchLessonThumbnailModal from './BatchLessonThumbnailModal';
 import BatchLessonOrderModal from './BatchLessonOrderModal';
 import BatchMindmapModal from './BatchMindmapModal';
+import BatchModuleRagModal from './BatchModuleRagModal';
 import CourseUpsellManager from './CourseUpsellManager';
 import CourseCertificateManager from './CourseCertificateManager';
 import TutorFloatingWidget from '../tutor-ia/TutorFloatingWidget';
@@ -101,6 +102,7 @@ export default function CourseClassroom({
   const [batchOrderModule, setBatchOrderModule] = useState(null);
   const [batchMindmapOpen, setBatchMindmapOpen] = useState(false);
   const [batchMindmapModule, setBatchMindmapModule] = useState(null);
+  const [batchRagState, setBatchRagState] = useState({ isOpen: false, module: null });
 
   const [deleteModalState, setDeleteModalState] = useState({ isOpen: false, type: null, id: null, parentId: null, title: '', message: '' });
 
@@ -185,7 +187,7 @@ export default function CourseClassroom({
       onOpenEditLesson={handleOpenEditLesson} onPromptDeleteLesson={handlePromptDeleteLesson}
       onOpenBatchThumbnail={(mod) => { setBatchThumbnailModule(mod); setBatchThumbnailOpen(true); }}
       onOpenBatchOrder={(mod) => { setBatchOrderModule(mod); setBatchOrderOpen(true); }}
-      onOpenBatchMindmap={(mod) => { setBatchMindmapModule(mod); setBatchMindmapOpen(true); }}
+      onOpenBatchMindmap={(mod) => { setBatchMindmapModule(mod); setBatchMindmapOpen(true); }} onOpenBatchRag={(mod) => setBatchRagState({ isOpen: true, module: mod })}
     />
   );
 
@@ -476,10 +478,10 @@ export default function CourseClassroom({
         />
       )}
 
-      {/* Modais de Lote: Capas, Ordem e Mapas Mentais (IA) */}
       <BatchLessonThumbnailModal isOpen={batchThumbnailOpen} onClose={() => { setBatchThumbnailOpen(false); setBatchThumbnailModule(null); }} courseId={course?.id || initialCourse.id} module={batchThumbnailModule} onUploadThumbnail={uploadLessonThumbnail} onSuccess={fetchCourseData} isLightBg={isLightBg} />
       <BatchLessonOrderModal isOpen={batchOrderOpen} onClose={() => { setBatchOrderOpen(false); setBatchOrderModule(null); }} courseId={course?.id || initialCourse.id} module={batchOrderModule} onSuccess={fetchCourseData} isLightBg={isLightBg} />
       <BatchMindmapModal isOpen={batchMindmapOpen} onClose={() => { setBatchMindmapOpen(false); setBatchMindmapModule(null); }} courseId={course?.id || initialCourse.id} module={batchMindmapModule} modules={modules} onSuccess={fetchCourseData} isLightBg={isLightBg} />
+      <BatchModuleRagModal isOpen={batchRagState.isOpen} onClose={() => setBatchRagState({ isOpen: false, module: null })} courseId={course?.id || initialCourse.id} module={batchRagState.module} isLightBg={isLightBg} />
 
       {/* Gerenciadores: Certificados, Upsell e Tutor IA */}
       <CourseCertificateManager isManager={isManager} courseId={course?.id || initialCourse.id} completedCount={completedLessonIds?.length || 0} totalCount={totalLessonsCount || 0} />

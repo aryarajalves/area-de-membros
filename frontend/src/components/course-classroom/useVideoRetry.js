@@ -246,15 +246,6 @@ export function useVideoRetry({
   const handleVideoError = () => {
     clearStallTimer();
     setIsStalledTooLong(false);
-    const nextAttempt = retryCountRef.current < MAX_AUTO_RETRIES ? retryCountRef.current + 1 : retryCountRef.current;
-    reportVideoTelemetry({
-      eventType: 'VIDEO_STREAM_ERROR',
-      title,
-      src: activeSrc,
-      videoEl: videoRef.current,
-      currentTime,
-      retryAttempt: nextAttempt,
-    });
     if (activeSrc && retryCountRef.current < MAX_AUTO_RETRIES) {
       retryCountRef.current += 1;
       snapshotResumeState(isBuffering);
@@ -269,6 +260,25 @@ export function useVideoRetry({
       }, retryCountRef.current * 800);
       return;
     }
+
+    // Se esgotou as tentativas na rota direta/CDN, tenta fallback automático para proxy antes de desistir
+    if (!isUsingProxyFallback && switchToProxyFallback()) {
+      snapshotResumeState(isBuffering);
+      setIsLoading(false);
+      setIsBuffering(true);
+      return;
+    }
+
+    snapshotResumeState(isBuffering);
+    reportVideoTelemetry({
+      eventType: 'VIDEO_STREAM_ERROR',
+      title,
+      src: activeSrc,
+      videoEl: videoRef.current,
+      currentTime,
+      retryAttempt: retryCountRef.current,
+    });
+
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       setNetworkDiagnosis('offline');
     } else if (isExternalVideoUrl(src)) {

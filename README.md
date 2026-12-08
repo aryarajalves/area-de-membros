@@ -1,11 +1,16 @@
 # Área de Membros - Plataforma de Cursos e Treinamentos
-> **Versão Oficial: `v1.5.1`** | **Docker Hub: `backend-1.5.1` / `frontend-1.5.1`**
+> **Versão Oficial: `v1.5.2`** | **Docker Hub: `backend-1.5.2` / `frontend-1.5.2`**
 
 Plataforma de alta performance para **Área de Membros e Gestão de Cursos Online**, construída com arquitetura moderna, responsiva e escalável utilizando **FastAPI (Backend em Python)**, **React + Vite (Frontend)**, banco de dados relacional **PostgreSQL**, armazenamento em nuvem no **Backblaze B2 (compatível com S3)** e orquestração completa via **Docker**.
 
 ---
 
 ## ✨ Principais Funcionalidades
+
+### 🚀 Novidades da Versão v1.5.2 (Reações e Threads no Feed, Reset de Senha por E-mail e Melhorias de RAG/Player)
+- **💬 Reações e Threads nos Comentários do Feed (`FeedCommentItem.jsx`, `FeedCommentsSection.jsx` & `community_comment_reactions`):** Suporte a curtida rápida (`❤️`), seletor de emojis (`❤️`, `👍`, `😂`, `😮`, `👏`, `🔥`) e respostas em thread de 1 nível nos comentários da comunidade.
+- **🔑 Redefinição de Senha por E-mail na Tela de Login (`ForgotPasswordModal.jsx` & `POST /api/v1/auth/forgot-password`):** Link "Esqueceu sua senha? Redefinir senha" abaixo de "Criar conta", envio de link seguro com expiração de 30 minutos via Brevo e acesso direto ao formulário de nova senha mesmo com sessão ativa.
+- **🧠 RAG por Módulo em Lote, Edição de Q&A Vetorial e Estabilidade do Player (`BatchModuleRagModal.jsx`, `KnowledgeQaChunkCard.jsx` & `useVideoRetry.js`):** Indexação RAG em lote por módulo, edição inline de Q&A com re-embedding na OpenAI, correção de reload na aba de transcrição, fallback automático para proxy após 3 falhas e redução de ruído no Sentry.
 
 ### 🚀 Novidades da Versão v1.5.1 (Histórico do Tutor IA por Etapas, RAG Parcial/Multiparte e Melhorias no MCP)
 - **🧭 Histórico de Conversas do Tutor IA em 3 Etapas (`tutor_ia_history.py` & `TutorConversationsTab.jsx`):** Navegação paginada por **Alunos → Aulas do Aluno → Mensagens em Ordem Cronológica**, com breadcrumb, filtro por curso, busca por texto e preservação da rota legada `/admin/messages`.

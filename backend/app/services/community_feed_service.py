@@ -12,16 +12,46 @@ from app.models.user import User
 from app.models.community_feed import (
     CommunityPost,
     CommunityPostComment,
+    CommunityCommentReaction,
     CommunityNotification,
 )
 from app.schemas.community_feed import (
     CommunityCommentOut,
+    CommentReactionOut,
     CommunityNotificationOut,
     CommunityPostOut,
 )
 
 
-def format_comment(c: CommunityPostComment) -> CommunityCommentOut:
+def get_comment_reactions_summary(
+    db: Optional[Session],
+    comment_id: int,
+    current_user_id: Optional[int] = None,
+) -> List[CommentReactionOut]:
+    if db is None:
+        return []
+    rows = (
+        db.query(CommunityCommentReaction)
+        .filter(CommunityCommentReaction.comment_id == comment_id)
+        .all()
+    )
+    grouped = {}
+    for row in rows:
+        entry = grouped.setdefault(row.emoji, {"count": 0, "user_reacted": False})
+        entry["count"] += 1
+        if current_user_id is not None and row.user_id == current_user_id:
+            entry["user_reacted"] = True
+    return [
+        CommentReactionOut(emoji=emoji, count=info["count"], user_reacted=info["user_reacted"])
+        for emoji, info in grouped.items()
+    ]
+
+
+def format_comment(
+    c: CommunityPostComment,
+    db: Optional[Session] = None,
+    current_user_id: Optional[int] = None,
+) -> CommunityCommentOut:
     level_title = None
     level_badge = None
     if c.user:
@@ -44,6 +74,7 @@ def format_comment(c: CommunityPostComment) -> CommunityCommentOut:
         media_url=getattr(c, "media_url", None),
         user_level_title=level_title,
         user_level_badge=level_badge,
+        reactions=get_comment_reactions_summary(db, c.id, current_user_id),
         created_at=c.created_at,
     )
 
@@ -152,7 +183,7 @@ def format_post(post: CommunityPost, current_user_id: int) -> CommunityPostOut:
     if post.bookmarks:
         bookmarked = any(b.user_id == current_user_id for b in post.bookmarks)
 
-    comments_out = [format_comment(c) for c in (post.comments or [])]
+    comments_out = [format_comment(c, db=db, current_user_id=current_user_id) for c in (post.comments or [])]
 
     # Nível RPG / Elo do autor do post
     level_title = None

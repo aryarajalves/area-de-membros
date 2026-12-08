@@ -10,6 +10,16 @@ class CommunityCommentCreate(BaseModel):
     media_url: Optional[str] = None
 
 
+class CommentReactionOut(BaseModel):
+    emoji: str
+    count: int
+    user_reacted: bool = False
+
+
+class CommentReactionToggleRequest(BaseModel):
+    emoji: str = Field(..., min_length=1, max_length=16)
+
+
 class CommunityCommentOut(BaseModel):
     id: int
     post_id: int
@@ -23,6 +33,7 @@ class CommunityCommentOut(BaseModel):
     media_url: Optional[str] = None
     user_level_title: Optional[str] = None
     user_level_badge: Optional[str] = None
+    reactions: List[CommentReactionOut] = Field(default_factory=list)
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

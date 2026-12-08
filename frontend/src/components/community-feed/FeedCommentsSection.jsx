@@ -1,10 +1,9 @@
-import React, { useState, useRef } from 'react';
-import { Send, Trash2, Loader2, Mic, Square, Sparkles } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import { Send, Loader2, Mic, Square, Sparkles, X } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
-import { createFeedComment, deleteFeedComment, uploadCommentAudio } from './communityFeedApi';
-import FeedAudioPlayer from './FeedAudioPlayer';
+import { createFeedComment, deleteFeedComment, uploadCommentAudio, toggleCommentReaction } from './communityFeedApi';
+import FeedCommentItem from './FeedCommentItem';
 import FeedGifPickerModal from './FeedGifPickerModal';
-import { renderTextWithLinks } from '../../utils/linkifyUtils';
 
 export default function FeedCommentsSection({
   postId,
@@ -17,6 +16,14 @@ export default function FeedCommentsSection({
   const [content, setContent] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingCommentId, setDeletingCommentId] = useState(null);
+  const [reactingCommentId, setReactingCommentId] = useState(null);
+  const [replyingTo, setReplyingTo] = useState(null);
+  const [localComments, setLocalComments] = useState(comments);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    setLocalComments(comments);
+  }, [comments]);
 
   // Áudio
   const [isRecording, setIsRecording] = useState(false);
@@ -32,14 +39,17 @@ export default function FeedCommentsSection({
 
     setIsSubmitting(true);
     try {
-      const newComment = await createFeedComment(postId, content.trim(), null, {
+      const parentId = replyingTo ? (replyingTo.parent_id || replyingTo.id) : null;
+      const newComment = await createFeedComment(postId, content.trim(), parentId, {
         mediaType: 'text',
       });
       setContent('');
+      setReplyingTo(null);
+      setLocalComments((prev) => [...prev, newComment]);
       if (onCommentAdded) {
         onCommentAdded(newComment);
       }
-      addToast('Comentário enviado!', 'success');
+      addToast(parentId ? 'Resposta enviada!' : 'Comentário enviado!', 'success');
     } catch (err) {
       addToast(err.message || 'Erro ao enviar comentário.', 'error');
     } finally {
@@ -139,71 +149,82 @@ export default function FeedCommentsSection({
     }
   };
 
-  const isManager = ['admin', 'superadmin'].includes(currentUser?.role);
+  const handleReactComment = async (commentId, emoji) => {
+    try {
+      setReactingCommentId(commentId);
+      const res = await toggleCommentReaction(commentId, emoji);
+      setLocalComments((prev) =>
+        prev.map((c) => (c.id === commentId ? { ...c, reactions: res.reactions || [] } : c))
+      );
+    } catch (err) {
+      addToast(err.message || 'Erro ao reagir ao comentário.', 'error');
+    } finally {
+      setReactingCommentId(null);
+    }
+  };
+
+  const handleReplyClick = (comment) => {
+    setReplyingTo(comment);
+    setTimeout(() => inputRef.current?.focus(), 0);
+  };
+
+  const rootComments = localComments.filter((c) => !c.parent_id);
+  const repliesByParentId = localComments.reduce((acc, c) => {
+    if (c.parent_id) {
+      acc[c.parent_id] = acc[c.parent_id] || [];
+      acc[c.parent_id].push(c);
+    }
+    return acc;
+  }, {});
 
   return (
     <div className="feed-comments-section" data-testid={`feed-comments-section-${postId}`}>
       {/* Lista de comentários */}
-      {comments && comments.length > 0 && (
+      {rootComments.length > 0 && (
         <div className="feed-comments-list" data-testid="feed-comments-list">
-          {comments.map((comm) => {
-            const canDelete = isManager || comm.user_id === currentUser?.id;
-            const initial = comm.user_name ? comm.user_name.charAt(0).toUpperCase() : 'M';
-            const isDeleting = deletingCommentId === comm.id;
+          {rootComments.map((comm) => (
+            <FeedCommentItem
+              key={comm.id}
+              comment={comm}
+              replies={repliesByParentId[comm.id] || []}
+              currentUser={currentUser}
+              deletingCommentId={deletingCommentId}
+              reactingCommentId={reactingCommentId}
+              onDelete={handleDelete}
+              onReact={handleReactComment}
+              onReply={handleReplyClick}
+            />
+          ))}
+        </div>
+      )}
 
-            return (
-              <div key={comm.id} className="feed-comment-item" data-testid={`feed-comment-${comm.id}`}>
-                <div className="feed-comment-avatar">
-                  {comm.user_avatar ? (
-                    <img src={comm.user_avatar} alt={comm.user_name} />
-                  ) : (
-                    <span>{initial}</span>
-                  )}
-                </div>
-                <div className="feed-comment-bubble">
-                  <div className="feed-comment-header">
-                    <span className="feed-comment-author">{comm.user_name}</span>
-                    {comm.user_level_badge && (
-                      <span className="feed-comment-elo-badge" title={comm.user_level_title || 'Nível'}>
-                        {comm.user_level_badge}
-                      </span>
-                    )}
-                    {comm.user_role === 'superadmin' && (
-                      <span className="feed-role-badge superadmin">Super Admin</span>
-                    )}
-                    {comm.user_role === 'admin' && (
-                      <span className="feed-role-badge admin">Admin</span>
-                    )}
-                    {canDelete && (
-                      <button
-                        type="button"
-                        className="feed-comment-delete-btn"
-                        onClick={() => handleDelete(comm.id)}
-                        disabled={isDeleting}
-                        title="Excluir comentário"
-                        data-testid={`feed-delete-comment-btn-${comm.id}`}
-                      >
-                        {isDeleting ? <Loader2 size={12} className="feed-spinner" /> : <Trash2 size={12} />}
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Renderização de Conteúdo: Áudio, GIF ou Texto */}
-                  {comm.media_type === 'audio' && comm.media_url ? (
-                    <div className="feed-comment-audio-wrap">
-                      <FeedAudioPlayer src={comm.media_url} />
-                    </div>
-                  ) : comm.media_type === 'gif' && comm.media_url ? (
-                    <div className="feed-comment-gif-wrap">
-                      <img src={comm.media_url} alt="GIF" className="feed-comment-gif-img" />
-                    </div>
-                  ) : (
-                    <p className="feed-comment-content">{renderTextWithLinks(comm.content)}</p>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+      {replyingTo && (
+        <div
+          data-testid="feed-comment-replying-banner"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '6px 10px',
+            marginBottom: '6px',
+            borderRadius: '8px',
+            backgroundColor: 'rgba(56, 189, 248, 0.1)',
+            border: '1px solid rgba(56, 189, 248, 0.25)',
+            fontSize: '12px',
+            color: '#bae6fd',
+          }}
+        >
+          <span>
+            Respondendo a <strong>{replyingTo.user_name}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => setReplyingTo(null)}
+            data-testid="feed-cancel-reply-btn"
+            style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', display: 'flex' }}
+          >
+            <X size={14} />
+          </button>
         </div>
       )}
 
@@ -225,9 +246,10 @@ export default function FeedCommentsSection({
         ) : (
           <>
             <input
+              ref={inputRef}
               type="text"
               className="feed-comment-input"
-              placeholder="Escreva um comentário ou grave um áudio..."
+              placeholder={replyingTo ? `Responder a ${replyingTo.user_name}...` : 'Escreva um comentário ou grave um áudio...'}
               value={content}
               onChange={(e) => setContent(e.target.value)}
               maxLength={1000}

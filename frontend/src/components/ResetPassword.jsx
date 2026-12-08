@@ -105,26 +105,7 @@ export default function ResetPassword({
       }
 
       try {
-        // 1. Verifica sessão existente antes de validar o link de redefinição
-        const savedToken = localStorage.getItem('auth_token');
-        if (savedToken) {
-          try {
-            const meRes = await fetch('/api/v1/auth/me', {
-              headers: { Authorization: `Bearer ${savedToken}` },
-            });
-            if (!isMounted) return;
-            if (meRes && meRes.ok) {
-              redirectToHome('Você já está logado! Redirecionando para a tela principal...', 'info');
-              return;
-            }
-          } catch {
-            // Token inválido ou erro de rede na checagem: limpa e segue fluxo normal
-          }
-          localStorage.removeItem('auth_token');
-          localStorage.removeItem('auth_user');
-        }
-
-        // 2. Valida o token de redefinição
+        // Valida o token de redefinição diretamente, mesmo que exista sessão ativa no navegador
         const res = await fetch(`/api/v1/auth/reset-password/validate?token=${currentToken}`);
         const data = await res.json();
         if (!isMounted) return;

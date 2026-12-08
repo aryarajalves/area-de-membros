@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Plus, Edit2, Trash2, ChevronDown, ChevronRight, Image as ImageIcon, ArrowUpDown, Lock, Clock, Trophy, Brain } from 'lucide-react';
+import { Plus, Edit2, Trash2, ChevronDown, ChevronRight, Image as ImageIcon, ArrowUpDown, Lock, Clock, Trophy, Brain, Database } from 'lucide-react';
 import { calculateModuleStats, calculateCourseStats } from './lessonUtils';
 import CourseSidebarUpsellCard from './CourseSidebarUpsellCard';
 import { fetchSidebarUpsellOffer } from '../course-management/courseUpsellApi';
@@ -30,7 +30,8 @@ export default function ModuleTimelineSidebar({
   onPromptDeleteLesson,
   onOpenBatchThumbnail,
   onOpenBatchOrder,
-  onOpenBatchMindmap
+  onOpenBatchMindmap,
+  onOpenBatchRag
 }) {
   const [sidebarOffer, setSidebarOffer] = useState(sidebarUpsellOffer || null);
   const [studentSearchQuery, setStudentSearchQuery] = useState('');
@@ -399,6 +400,15 @@ export default function ModuleTimelineSidebar({
                       style={{ background: 'transparent', border: 'none', color: '#c084fc', padding: '3px', cursor: 'pointer', display: 'flex' }}
                     >
                       <Brain size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      title="Sincronizar RAG das aulas deste módulo em lote"
+                      onClick={(e) => { e.stopPropagation(); onOpenBatchRag?.(mod); }}
+                      data-testid={`timeline-batch-rag-btn-${mod.id}`}
+                      style={{ background: 'transparent', border: 'none', color: '#2dd4bf', padding: '3px', cursor: 'pointer', display: 'flex' }}
+                    >
+                      <Database size={13} />
                     </button>
                     <button
                       type="button"

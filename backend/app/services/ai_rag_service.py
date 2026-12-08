@@ -524,6 +524,88 @@ async def generate_and_save_lesson_qa(db: Session, lesson_id: int) -> Dict[str, 
     }
 
 
+async def update_and_reembed_qa_chunk(
+    db: Session,
+    chunk_id: int,
+    question_text: str,
+    answer_text: str,
+) -> Dict[str, Any]:
+    """Atualiza pergunta e resposta de um chunk Q&A e regenera o embedding no banco vetorial."""
+    chunk = db.query(AiKnowledgeChunk).filter(AiKnowledgeChunk.id == chunk_id).first()
+    if not chunk:
+        return {"status": "not_found", "message": f"Fragmento {chunk_id} não encontrado."}
+
+    if (getattr(chunk, "chunk_type", None) or "transcript") != "qa_pair":
+        return {"status": "error", "message": "Apenas fragmentos do tipo Pergunta & Resposta (Q&A) podem ser editados por esta rota."}
+
+    clean_q = (question_text or "").strip()
+    clean_a = (answer_text or "").strip()
+    if len(clean_q) < 3 or len(clean_a) < 3:
+        return {"status": "error", "message": "Pergunta e resposta devem ter pelo menos 3 caracteres."}
+
+    lesson = db.query(Lesson).filter(Lesson.id == chunk.lesson_id).first()
+    module = db.query(Module).filter(Module.id == chunk.module_id).first()
+    course = db.query(Course).filter(Course.id == chunk.course_id).first()
+
+    course_title = course.title if course else "Curso"
+    module_title = module.title if module else "Módulo"
+    lesson_title = lesson.title if lesson else "Aula"
+
+    text_to_embed = (
+        f"Curso: {course_title} | Módulo: {module_title} | Aula: {lesson_title}\n"
+        f"Pergunta: {clean_q}\nResposta: {clean_a}"
+    )
+
+    try:
+        embeddings = await generate_embeddings_batch([text_to_embed])
+    except Exception as exc:
+        logger.error(f"[RAG Q&A] Erro ao gerar novo embedding para chunk {chunk_id}: {exc}")
+        return {"status": "error", "message": "Falha ao gerar novo vetor de embedding na OpenAI. Tente novamente."}
+
+    if not embeddings or not embeddings[0]:
+        logger.error(f"[RAG Q&A] Embedding vazio retornado para chunk {chunk_id}.")
+        return {"status": "error", "message": "Não foi possível gerar o vetor de embedding para este Q&A."}
+
+    emb = embeddings[0]
+    qa_content = f"Pergunta: {clean_q}\nResposta: {clean_a}"
+    now = datetime.utcnow()
+
+    chunk.question_text = clean_q
+    chunk.answer_text = clean_a
+    chunk.content = qa_content
+    chunk.token_count = len(qa_content.split())
+    chunk.embedding_json = json.dumps(emb)
+    if hasattr(chunk, "embedding"):
+        chunk.embedding = emb
+    chunk.updated_at = now
+
+    db.commit()
+    db.refresh(chunk)
+
+    logger.info(
+        f"[RAG Q&A] Chunk Q&A {chunk.id} (aula {chunk.lesson_id}) atualizado e re-vetorizado com sucesso."
+    )
+
+    return {
+        "status": "success",
+        "message": "Pergunta e resposta atualizadas e re-indexadas no banco vetorial com sucesso!",
+        "chunk": {
+            "id": chunk.id,
+            "chunk_index": chunk.chunk_index,
+            "chunk_type": chunk.chunk_type or "qa_pair",
+            "question_text": chunk.question_text,
+            "answer_text": chunk.answer_text,
+            "content": chunk.content,
+            "start_time_seconds": chunk.start_time_seconds,
+            "end_time_seconds": chunk.end_time_seconds,
+            "start_time_str": seconds_to_time(chunk.start_time_seconds),
+            "end_time_str": seconds_to_time(chunk.end_time_seconds),
+            "token_count": chunk.token_count,
+            "created_at": chunk.created_at.isoformat() if chunk.created_at else None,
+        },
+    }
+
+
 async def batch_index_lessons_rag(db: Session, lesson_ids: List[int]) -> Dict[str, Any]:
     """Indexa uma lista específica de aulas no RAG vetorial sob demanda."""
     indexed_count = 0

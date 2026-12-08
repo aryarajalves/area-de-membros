@@ -517,6 +517,42 @@ describe('LessonAiTranscriptionTab Component', () => {
     expect(screen.getByText('Parte 2 sem Transcrição & Resumo')).toBeInTheDocument();
     expect(screen.queryByText('Resumo da Parte 1')).not.toBeInTheDocument();
   });
+
+  it('não chama onLessonUpdated na leitura inicial da transcrição para evitar reload da aula', async () => {
+    const onLessonUpdated = vi.fn();
+    const lessonWithUntranscribedVideo = {
+      ...mockLesson,
+      videos: [{ id: 99, part_number: 1, is_transcribed: false }]
+    };
+
+    global.fetch = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        id: 1,
+        lesson_id: 1,
+        status: 'completed',
+        full_transcript: 'Transcrição pronta',
+        summary_markdown: 'Resumo pronto'
+      })
+    });
+
+    render(
+      <LessonAiTranscriptionTab
+        courseId={10}
+        moduleId={5}
+        lesson={lessonWithUntranscribedVideo}
+        currentUser={adminUser}
+        activeVideoId={99}
+        onLessonUpdated={onLessonUpdated}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Resumo pronto')).toBeInTheDocument();
+    });
+
+    expect(onLessonUpdated).not.toHaveBeenCalled();
+  });
 });
 
 

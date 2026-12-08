@@ -1,8 +1,8 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ModuleTimelineSidebar from './ModuleTimelineSidebar';
-import SuperAdminLessonAuditFilterBar from './SuperAdminLessonAuditFilterBar';
+import SuperAdminLessonAuditFilterBar, { useSuperAdminLessonAudit } from './SuperAdminLessonAuditFilterBar';
 import { buildClientLessonAudit } from './lessonAuditUtils';
 import { ToastProvider } from '../../context/ToastContext';
 
@@ -118,5 +118,34 @@ describe('Item 2 - Limpeza do Cabeçalho dos Módulos e Filtros Super Admin Retr
     );
     expect(auditOnlyNoRag.missing_rag).toBe(true);
     expect(auditOnlyNoRag.any_issue).toBe(false);
+  });
+
+  it('recarrega a auditoria Super Admin automaticamente ao receber evento lesson-rag-updated', async () => {
+    let auditCalls = 0;
+    global.fetch = vi.fn().mockImplementation((url) => {
+      if (url.includes('/superadmin-audit')) {
+        auditCalls += 1;
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({
+            lessons: {
+              101: { missing_rag: auditCalls === 1, rag_chunks_count: auditCalls === 1 ? 0 : 10 }
+            }
+          })
+        });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    });
+
+    function AuditHarness() {
+      const { counts } = useSuperAdminLessonAudit(1, sampleModules, { role: 'superadmin' });
+      return <span data-testid="rag-count-val">{counts.missing_rag}</span>;
+    }
+
+    render(<AuditHarness />);
+    await waitFor(() => expect(screen.getByTestId('rag-count-val')).toHaveTextContent('1'));
+
+    window.dispatchEvent(new CustomEvent('lesson-rag-updated', { detail: { lessonId: 101 } }));
+    await waitFor(() => expect(screen.getByTestId('rag-count-val')).toHaveTextContent('0'));
   });
 });

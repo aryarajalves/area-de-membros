@@ -234,6 +234,11 @@ describe('TutorChatTab Component', () => {
   });
 
   it('allows manager to manually trigger RAG indexing for current lesson', async () => {
+    let resolveIndex;
+    const indexPromise = new Promise((resolve) => {
+      resolveIndex = resolve;
+    });
+
     global.fetch = vi.fn().mockImplementation((url, opts) => {
       if (url.includes('/api/v1/tutor-ia/status')) {
         return Promise.resolve({
@@ -252,10 +257,7 @@ describe('TutorChatTab Component', () => {
         return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
       }
       if (url.includes('/api/v1/tutor-ia/knowledge-base/lessons/10/index') && opts?.method === 'POST') {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ success: true, chunks_created: 8 })
-        });
+        return indexPromise;
       }
       return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
@@ -272,13 +274,26 @@ describe('TutorChatTab Component', () => {
 
     const ragBtn = await screen.findByTestId('btn-index-lesson-rag');
     expect(ragBtn).toBeInTheDocument();
+    expect(screen.queryByTestId('tutor-rag-indexing-modal')).not.toBeInTheDocument();
+
     fireEvent.click(ragBtn);
+
+    // Popup deve abrir enquanto a indexação está em andamento
+    expect(await screen.findByTestId('tutor-rag-indexing-modal')).toBeInTheDocument();
+    expect(screen.getByText('Indexando aula no RAG...')).toBeInTheDocument();
+
+    // Resolve a requisição e valida que o popup fecha sozinho
+    resolveIndex({
+      ok: true,
+      json: () => Promise.resolve({ success: true, chunks_created: 8 })
+    });
 
     await waitFor(() => {
       expect(global.fetch).toHaveBeenCalledWith(
         '/api/v1/tutor-ia/knowledge-base/lessons/10/index',
         expect.objectContaining({ method: 'POST' })
       );
+      expect(screen.queryByTestId('tutor-rag-indexing-modal')).not.toBeInTheDocument();
     });
   });
 

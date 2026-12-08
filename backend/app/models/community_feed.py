@@ -73,6 +73,20 @@ class CommunityPostComment(Base):
     user = relationship("User", foreign_keys=[user_id], primaryjoin="CommunityPostComment.user_id == User.id")
 
 
+class CommunityCommentReaction(Base):
+    __tablename__ = "community_comment_reactions"
+    __table_args__ = (
+        UniqueConstraint("comment_id", "user_id", "emoji", name="uq_community_comment_reaction_user_emoji"),
+        Index("ix_community_comment_reactions_comment", "comment_id"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    comment_id = Column(Integer, ForeignKey("community_post_comments.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, nullable=False, index=True)
+    emoji = Column(String(24), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 class CommunityPostLike(Base):
     __tablename__ = "community_post_likes"
 

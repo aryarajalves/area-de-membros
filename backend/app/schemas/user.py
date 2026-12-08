@@ -155,6 +155,10 @@ class InviteValidateResponse(BaseModel):
     used_by_email: Optional[str] = None
     is_expired: Optional[bool] = False
 
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
 class UserProfileUpdate(BaseModel):
     name: Optional[str] = Field(None, max_length=150)
     email: Optional[EmailStr] = None
