@@ -121,14 +121,14 @@ export default function LessonReportsManagement({ onUpdateSummary, bgColor = '#0
       };
     }
     const total = reports.length;
-    const pending = reports.filter(r => r.status === 'open').length;
+    const pending = reports.filter(r => r.status === 'open' || r.status === 'resolving').length;
     const resolved = reports.filter(r => r.status === 'resolved').length;
     return { total, pending, resolved };
   }, [isServerPaginated, serverMeta, reports]);
 
-  // Alternar status (open <-> resolved)
-  const handleToggleStatus = async (report) => {
-    const newStatus = report.status === 'open' ? 'resolved' : 'open';
+  // Alternar status (open / resolving / resolved)
+  const handleToggleStatus = async (report, explicitStatus = null) => {
+    const newStatus = explicitStatus || (report.status === 'resolved' ? 'open' : 'resolved');
     setActionLoadingId(report.id);
     const token = localStorage.getItem('auth_token');
     try {
@@ -149,7 +149,9 @@ export default function LessonReportsManagement({ onUpdateSummary, bgColor = '#0
         addToast(
           newStatus === 'resolved'
             ? 'Relato marcado como resolvido! Notificação enviada ao aluno na DM.'
-            : 'Relato reaberto.',
+            : newStatus === 'resolving'
+              ? 'Relato marcado como Resolvendo!'
+              : 'Relato reaberto.',
           'success'
         );
         if (onUpdateSummary) onUpdateSummary();
@@ -380,6 +382,7 @@ export default function LessonReportsManagement({ onUpdateSummary, bgColor = '#0
             >
               <option value="all">Todos os Status</option>
               <option value="open">Em Aberto</option>
+              <option value="resolving">Resolvendo</option>
               <option value="resolved">Resolvido</option>
             </select>
           </div>
@@ -423,6 +426,7 @@ export default function LessonReportsManagement({ onUpdateSummary, bgColor = '#0
                 onOpenLesson={handleOpenLesson}
                 onOpenDm={handleOpenDm}
                 onRequestResolve={(rep) => setResolveModalState({ isOpen: true, report: rep })}
+                onMarkResolving={(rep) => handleToggleStatus(rep, 'resolving')}
                 onToggleStatus={handleToggleStatus}
                 onRequestDelete={(rep) => setDeleteModalState({ isOpen: true, id: rep.id, title: `Relato #${rep.id}` })}
               />

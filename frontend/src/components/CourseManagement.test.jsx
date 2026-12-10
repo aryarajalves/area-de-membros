@@ -63,7 +63,7 @@ describe('CourseManagement Component', () => {
       </ToastProvider>
     );
 
-    expect(screen.getByText('Cursos da Plataforma')).toBeInTheDocument();
+    expect(screen.getByText('Meus Cursos')).toBeInTheDocument();
     expect(screen.queryByTestId('create-course-btn')).not.toBeInTheDocument();
 
     await waitFor(() => {

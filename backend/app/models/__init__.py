@@ -67,6 +67,7 @@ from app.models.tutor_ia import AiTutorSetting, AiTutorMessage, AiKnowledgeChunk
 from app.models.push_token import UserDeviceToken
 from app.models.user_block import UserBlock
 from app.models.freelance import FreelanceJob
+from app.models.course_audit import CourseHealthAudit
 
 __all__ = [
     "User",

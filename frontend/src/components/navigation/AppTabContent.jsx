@@ -3,8 +3,10 @@ import UserManagement from '../UserManagement';
 import AutomatedBackup from '../AutomatedBackup';
 import LogManagement from '../LogManagement';
 import { InfrastructureManagement } from '../infrastructure';
+import CourseHealthAuditPanel from '../infrastructure/CourseHealthAuditPanel';
 import CourseManagement from '../CourseManagement';
 import LessonReportsManagement from '../LessonReportsManagement';
+import LessonCommentsManagement from '../lesson-reports/LessonCommentsManagement';
 import PlatformSettings from '../PlatformSettings';
 import StudentManagement from '../student-management';
 import IntegrationManagement from '../integration-management';
@@ -74,13 +76,14 @@ export default function AppTabContent({
           onNavigateTab={handleSelectTab}
         />
       )}
-      {['support', 'lesson-reports'].includes(activeTab) && isAllRoles && (
+      {['support', 'lesson-reports', 'course-comments'].includes(activeTab) && isAllRoles && (
         <SupportReportsSubTabs
           activeTab={activeTab}
           onSelectTab={handleSelectTab}
           pendingSupportCount={pendingSupportCount}
           pendingReportsCount={pendingReportsCount}
           isLightBg={isLightBg}
+          isManager={isAdminOrSuper}
         />
       )}
       {activeTab === 'support' && isAllRoles && (
@@ -111,6 +114,9 @@ export default function AppTabContent({
           bgColor={memberAreaBgColor}
         />
       )}
+      {activeTab === 'course-comments' && isAdminOrSuper && (
+        <LessonCommentsManagement bgColor={memberAreaBgColor} />
+      )}
       {activeTab === 'students' && isAdminOrSuper && <StudentManagement bgColor={memberAreaBgColor} />}
       {activeTab === 'users' && isAdminOrSuper && <UserManagement currentUser={user} bgColor={memberAreaBgColor} />}
       {activeTab === 'funnels' && isAdminOrSuper && <FunnelManagement onFunnelViewChange={setIsInsideFunnel} />}
@@ -127,13 +133,14 @@ export default function AppTabContent({
           onNavigateTab={handleSelectTab}
         />
       )}
-      {isSuperAdmin && ['infrastructure', 'backup', 'logs'].includes(activeTab) && (
+      {isSuperAdmin && ['infrastructure', 'backup', 'logs', 'course-audit'].includes(activeTab) && (
         <ServerSystemSubTabs activeTab={activeTab} onSelectTab={handleSelectTab} isLightBg={isLightBg} />
       )}
       {isSuperAdmin && (
         <>
           {activeTab === 'backup' && <AutomatedBackup currentUser={user} bgColor={memberAreaBgColor} />}
           {activeTab === 'logs' && <LogManagement currentUser={user} bgColor={memberAreaBgColor} />}
+          {activeTab === 'course-audit' && <CourseHealthAuditPanel bgColor={memberAreaBgColor} />}
           {activeTab === 'infrastructure' && (
             <InfrastructureManagement currentUser={user} onSelectTab={handleSelectTab} bgColor={memberAreaBgColor} />
           )}

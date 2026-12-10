@@ -85,4 +85,19 @@ describe('TutorConfirmNavigateLessonModal Component', () => {
     fireEvent.click(confirmBtn);
     expect(handleConfirm).toHaveBeenCalledTimes(1);
   });
+
+  it('displays lesson_number and other-course warning when target course differs from currentCourseId', () => {
+    render(
+      <TutorConfirmNavigateLessonModal
+        isOpen={true}
+        targetLesson={{ ...mockLesson, course_id: 99, lesson_number: 4 }}
+        currentCourseId={1}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Aula 4 - Sol na Casa 7: Relacionamentos e Parcerias')).toBeInTheDocument();
+    expect(screen.getByTestId('other-course-navigation-warning')).toHaveTextContent('indo para outro curso');
+  });
 });

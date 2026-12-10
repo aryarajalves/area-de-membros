@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { CheckCircle2, Star, Flag, AlertTriangle, X, Loader2, Bookmark } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import LessonRatingsModal from './LessonRatingsModal';
 
 export default function LessonActionToolbar({
   courseId,
@@ -26,6 +27,8 @@ export default function LessonActionToolbar({
   const [togglingProgress, setTogglingProgress] = useState(false);
   const [isLessonFavorited, setIsLessonFavorited] = useState(false);
   const [togglingFavorite, setTogglingFavorite] = useState(false);
+  const [showRatingsModal, setShowRatingsModal] = useState(false);
+  const isManager = currentUser?.role === 'superadmin' || currentUser?.role === 'admin';
 
   // Busca status de favorito da aula
   useEffect(() => {
@@ -296,9 +299,30 @@ export default function LessonActionToolbar({
         </div>
 
         {ratingData.total_ratings > 0 ? (
-          <span style={{ fontSize: '12px', color: '#94a3b8', fontWeight: 500 }} data-testid="lesson-rating-stats">
-            {ratingData.average_rating} ({ratingData.total_ratings} {ratingData.total_ratings === 1 ? 'avaliação' : 'avaliações'})
-          </span>
+          isManager ? (
+            <button
+              type="button"
+              onClick={() => setShowRatingsModal(true)}
+              title="Ver quem avaliou esta aula"
+              data-testid="lesson-rating-stats"
+              style={{
+                background: 'rgba(255, 255, 255, 0.05)',
+                border: '1px solid rgba(255, 255, 255, 0.12)',
+                borderRadius: '999px',
+                padding: '4px 10px',
+                fontSize: '12px',
+                color: '#cbd5e1',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              {ratingData.average_rating} ({ratingData.total_ratings} {ratingData.total_ratings === 1 ? 'avaliação' : 'avaliações'})
+            </button>
+          ) : (
+            <span style={{ fontSize: '12px', color: '#94a3b8', fontWeight: 500 }} data-testid="lesson-rating-stats">
+              {ratingData.average_rating} ({ratingData.total_ratings} {ratingData.total_ratings === 1 ? 'avaliação' : 'avaliações'})
+            </span>
+          )
         ) : (
           <span style={{ fontSize: '12px', color: '#64748b' }}>
             Avaliar aula
@@ -457,6 +481,12 @@ export default function LessonActionToolbar({
           </div>
         </div>
       )}
+      <LessonRatingsModal
+        isOpen={showRatingsModal}
+        onClose={() => setShowRatingsModal(false)}
+        courseId={courseId}
+        lessonId={lessonId}
+      />
     </div>
   );
 }

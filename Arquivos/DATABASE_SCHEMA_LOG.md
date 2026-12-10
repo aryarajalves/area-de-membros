@@ -1509,3 +1509,11 @@ ecording_url: VARCHAR(1024).
 - **Tabela criada:** `community_comment_reactions` (`id`, `comment_id`, `user_id`, `emoji`, `created_at`) com `UniqueConstraint(comment_id, user_id, emoji)` e índice `ix_community_comment_reactions_comment`.
 - **Auto-migração:** registrada em `backend/app/models/__init__.py` (`Base.metadata.create_all` no `lifespan` do `main.py`).
 - **Script:** `backend/scripts/migrate_community_comment_reactions.py`.
+
+---
+
+### 2026-12-10 — Tabela `course_health_audits` (Auditoria de Integridade e Velocidade de Cursos)
+- **Tabela:** `course_health_audits`
+- **Colunas:** `id`, `trigger_type`, `scope`, `target_course_id`, `target_course_title`, `triggered_by_user_id`, `status`, `total_courses`, `total_lessons`, `healthy_lessons`, `warning_count`, `error_count`, `duration_ms`, `avg_db_query_ms`, `max_db_query_ms`, `total_sql_queries`, `issues_json`, `perf_metrics_json`, `created_at`
+- **Índices:** `ix_course_health_audits_trigger_type`, `ix_course_health_audits_status`, `ix_course_health_audits_created_id`
+- **Script:** `backend/scripts/migrate_course_health_audits.py` (e auto-migração no startup via `backend/app/services/startup_migrations.py`)

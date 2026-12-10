@@ -86,11 +86,13 @@ export default function SupportTopicDetailModal({
     }
   };
 
-  const handleToggleStatus = async () => {
+  const handleToggleStatus = async (explicitStatus = null) => {
     if (!topic) return;
     setUpdatingStatus(true);
     const token = localStorage.getItem('auth_token');
-    const newStatus = topic.status === 'resolved' ? 'open' : 'resolved';
+    const newStatus = typeof explicitStatus === 'string'
+      ? explicitStatus
+      : (topic.status === 'resolved' ? 'open' : 'resolved');
     try {
       const res = await fetch(`/api/v1/support/topics/${topic.id}/status`, {
         method: 'PATCH',
@@ -390,7 +392,8 @@ export default function SupportTopicDetailModal({
                   topic={topic}
                   currentUser={currentUser}
                   onToggleLike={handleToggleLike}
-                  onToggleStatus={handleToggleStatus}
+                  onToggleStatus={() => handleToggleStatus()}
+                  onMarkResolving={() => handleToggleStatus('resolving')}
                   updatingStatus={updatingStatus}
                   onImageClick={(url, title) => setLightboxImage({ url, title })}
                   onCloseModal={onClose}

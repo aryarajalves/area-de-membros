@@ -248,7 +248,7 @@ export default function HomeTutorials({
           >
             <div className="tutorials-playlist-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Layers size={18} color="#3b82f6" />
+                <Layers size={18} color="#10b981" />
                 <h3 style={{ margin: 0, fontSize: '1rem', color: '#f8fafc' }}>
                   Aulas de Tutorial ({tutorials.length})
                 </h3>
@@ -272,7 +272,7 @@ export default function HomeTutorials({
                         width: '32px',
                         height: '32px',
                         borderRadius: '8px',
-                        background: isActive ? '#3b82f6' : 'rgba(255, 255, 255, 0.06)',
+                        background: isActive ? '#10b981' : 'rgba(255, 255, 255, 0.06)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -294,7 +294,7 @@ export default function HomeTutorials({
                         style={{
                           fontSize: '13.5px',
                           fontWeight: isActive ? 600 : 500,
-                          color: isActive ? '#60a5fa' : '#f8fafc',
+                          color: isActive ? '#34d399' : '#f8fafc',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
                           whiteSpace: 'nowrap',
@@ -304,7 +304,7 @@ export default function HomeTutorials({
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', color: '#94a3b8', marginTop: '2px' }}>
                         {isItemText ? (
-                          <span style={{ color: '#60a5fa', fontWeight: 600, fontSize: '10.5px', textTransform: 'uppercase' }}>
+                          <span style={{ color: '#34d399', fontWeight: 600, fontSize: '10.5px', textTransform: 'uppercase' }}>
                             Artigo
                           </span>
                         ) : (

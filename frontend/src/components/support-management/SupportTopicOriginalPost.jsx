@@ -7,6 +7,7 @@ export default function SupportTopicOriginalPost({
   currentUser,
   onToggleLike,
   onToggleStatus,
+  onMarkResolving,
   onImageClick,
   onCloseModal,
 }) {
@@ -113,31 +114,55 @@ export default function SupportTopicOriginalPost({
           </div>
         </div>
 
-        {/* Botão de Alternar Status (Resolvida / Em Aberto) */}
+        {/* Botão de Alternar Status (Resolvida / Resolvendo / Em Aberto) */}
         {canManageStatus && (
-          <button
-            type="button"
-            onClick={onToggleStatus}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '6px 12px',
-              borderRadius: '8px',
-              fontSize: '12px',
-              fontWeight: 600,
-              backgroundColor: isResolved ? 'rgba(16, 185, 129, 0.15)' : 'rgba(245, 158, 11, 0.15)',
-              color: isResolved ? '#34d399' : '#fbbf24',
-              border: `1px solid ${isResolved ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.35)'}`,
-              cursor: 'pointer',
-              transition: 'all 0.15s ease',
-            }}
-            data-testid="toggle-topic-status-btn"
-            title={isResolved ? 'Clique para reabrir esta dúvida' : 'Clique para marcar como dúvida resolvida'}
-          >
-            <CheckCircle2 size={13} />
-            <span>{isResolved ? '✓ Resolvida (Reabrir)' : 'Marcar como Resolvida'}</span>
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            {!isResolved && topic.status !== 'resolving' && onMarkResolving && (
+              <button
+                type="button"
+                onClick={onMarkResolving}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '6px 12px',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  backgroundColor: 'rgba(245, 158, 11, 0.15)',
+                  color: '#fbbf24',
+                  border: '1px solid rgba(245, 158, 11, 0.35)',
+                  cursor: 'pointer',
+                }}
+                data-testid="mark-topic-resolving-btn"
+              >
+                <span>Resolvendo</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onToggleStatus}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '6px 12px',
+                borderRadius: '8px',
+                fontSize: '12px',
+                fontWeight: 600,
+                backgroundColor: isResolved ? 'rgba(16, 185, 129, 0.15)' : 'rgba(245, 158, 11, 0.15)',
+                color: isResolved ? '#34d399' : '#fbbf24',
+                border: `1px solid ${isResolved ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.35)'}`,
+                cursor: 'pointer',
+                transition: 'all 0.15s ease',
+              }}
+              data-testid="toggle-topic-status-btn"
+              title={isResolved ? 'Clique para reabrir esta dúvida' : 'Clique para marcar como dúvida resolvida'}
+            >
+              <CheckCircle2 size={13} />
+              <span>{isResolved ? '✓ Resolvida (Reabrir)' : topic.status === 'resolving' ? 'Resolvendo (Concluir)' : 'Marcar como Resolvida'}</span>
+            </button>
+          </div>
         )}
       </div>
 

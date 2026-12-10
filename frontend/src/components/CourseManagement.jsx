@@ -1,17 +1,24 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { Plus, BookOpen, Search, GraduationCap, ChevronLeft, ChevronRight } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import CourseClassroom from './course-classroom/CourseClassroom';
-import { CourseCard, CourseBundleGroup, groupCoursesByBundles, CourseFormModal, CourseDeleteModal, CourseSalesHistoryModal } from './course-management';
-import { toDatetimeLocalValue } from './course-management/CourseReleaseScheduleCard';
-import { preloadCourseImages } from '../utils/imagePreloader';
+import {
+  CourseCard,
+  CourseBundleGroup,
+  groupCoursesByBundles,
+  CourseFormModal,
+  CourseDeleteModal,
+  CourseSalesHistoryModal,
+  CourseShowcaseToolbar,
+  ContinueWatchingStrip,
+  useCourseManagement,
+} from './course-management';
 
 const ITEMS_PER_PAGE = 20;
 
 export default function CourseManagement({ currentUser, onCourseViewChange, bgColor: propBgColor = '#090d16', onThemeColorChange, onNavigateTab }) {
-  const [courses, setCourses] = useState([]);
-  const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedCourse, setSelectedCourse] = useState(null);
   const [initialTargetLesson, setInitialTargetLesson] = useState(null);
@@ -19,6 +26,25 @@ export default function CourseManagement({ currentUser, onCourseViewChange, bgCo
 
   const { addToast } = useToast();
   const isManager = currentUser?.role === 'superadmin' || currentUser?.role === 'admin';
+
+  const {
+    courses, loading, activeBgColor, fetchCourses,
+    modalOpen, setModalOpen, deleteModalOpen, setDeleteModalOpen,
+    courseToDelete, editingCourse, salesHistoryCourse, setSalesHistoryCourse,
+    title, setTitle, description, setDescription,
+    thumbnailUrl, setThumbnailUrl, coverImageUrl, setCoverImageUrl,
+    coverImagePosition, setCoverImagePosition, salesPageUrl, setSalesPageUrl,
+    orderIndex, setOrderIndex, agentflowKbId, setAgentflowKbId,
+    agentflowKbName, setAgentflowKbName, itemType, setItemType,
+    toolUrl, setToolUrl, bundledCourseIds, setBundledCourseIds,
+    bundleTitle, setBundleTitle, watermarkEnabled, setWatermarkEnabled,
+    releaseType, setReleaseType, releaseDate, setReleaseDate,
+    channelReleaseType, setChannelReleaseType, channelReleaseDate, setChannelReleaseDate,
+    lockedChannels, setLockedChannels, uploading, saving,
+    handleOpenCreateModal, handleOpenEditModal,
+    handleUploadThumbnail, handleUploadCoverImage, handleSaveCourse,
+    handlePromptDelete, handleConfirmDelete,
+  } = useCourseManagement({ addToast, propBgColor, onThemeColorChange });
 
   const navigateToCourseTarget = useCallback((course, targetInfo) => {
     if (!course) return;
@@ -72,235 +98,32 @@ export default function CourseManagement({ currentUser, onCourseViewChange, bgCo
     };
   }, [selectedCourse, onCourseViewChange]);
 
-  const [modalOpen, setModalOpen] = useState(false), [deleteModalOpen, setDeleteModalOpen] = useState(false);
-  const [courseToDelete, setCourseToDelete] = useState(null), [editingCourse, setEditingCourse] = useState(null);
-  const [salesHistoryCourse, setSalesHistoryCourse] = useState(null);
-
-  // Form states
-  const [title, setTitle] = useState(''), [description, setDescription] = useState('');
-  const [thumbnailUrl, setThumbnailUrl] = useState(''), [coverImageUrl, setCoverImageUrl] = useState('');
-  const [coverImagePosition, setCoverImagePosition] = useState(50), [salesPageUrl, setSalesPageUrl] = useState('');
-  const [orderIndex, setOrderIndex] = useState(0), [agentflowKbId, setAgentflowKbId] = useState(null);
-  const [agentflowKbName, setAgentflowKbName] = useState(null), [itemType, setItemType] = useState('course');
-  const [toolUrl, setToolUrl] = useState(''), [bundledCourseIds, setBundledCourseIds] = useState([]);
-  const [bundleTitle, setBundleTitle] = useState(''), [watermarkEnabled, setWatermarkEnabled] = useState(true);
-  const [releaseType, setReleaseType] = useState('immediate'), [releaseDate, setReleaseDate] = useState('');
-  const [channelReleaseType, setChannelReleaseType] = useState('immediate'), [channelReleaseDate, setChannelReleaseDate] = useState('');
-  const [lockedChannels, setLockedChannels] = useState([]), [uploading, setUploading] = useState(false), [saving, setSaving] = useState(false);
-
-  const activeBgColor = (courses[0]?.bg_color && propBgColor === '#090d16' ? courses[0].bg_color : propBgColor) || '#090d16';
-
-  const fetchCourses = async () => {
-    setLoading(true);
-    const token = localStorage.getItem('auth_token');
-    try {
-      const res = await fetch('/api/v1/courses', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setCourses(data);
-        preloadCourseImages(data);
-        if (data.length > 0 && data[0].bg_color && onThemeColorChange) {
-          onThemeColorChange(data[0].bg_color);
-        }
-      } else {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || (res.status >= 500 ? 'O servidor está iniciando. Aguarde instantes e tente novamente.' : 'Erro ao carregar cursos.'));
-      }
-    } catch (err) {
-      addToast(err.message || 'Erro ao conectar à API.', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchCourses();
-  }, []);
-
-  // Atualização em Tempo Real via WebSocket (quando um curso é liberado/atualizado para o aluno)
-  useEffect(() => {
-    const handleCoursesAccessUpdated = (e) => {
-      fetchCourses();
-      if (e?.detail?.message) {
-        addToast(e.detail.message, 'success');
-      }
-    };
-    window.addEventListener('courses_access_updated', handleCoursesAccessUpdated);
-    return () => window.removeEventListener('courses_access_updated', handleCoursesAccessUpdated);
-  }, [addToast]);
-
   useEffect(() => {
     setCurrentPage(1);
   }, [search]);
 
-  const handleOpenCreateModal = () => {
-    setEditingCourse(null); setTitle(''); setDescription(''); setThumbnailUrl('');
-    setCoverImageUrl(''); setCoverImagePosition(50); setSalesPageUrl(''); setOrderIndex(0);
-    setAgentflowKbId(null); setAgentflowKbName(null); setItemType('course'); setToolUrl('');
-    setBundledCourseIds([]); setBundleTitle(''); setWatermarkEnabled(true);
-    setReleaseType('immediate'); setReleaseDate(''); setChannelReleaseType('immediate'); setChannelReleaseDate(''); setLockedChannels([]); setModalOpen(true);
-  };
+  const filteredCourses = useMemo(() => {
+    const query = search.toLowerCase();
+    return courses.filter((c) => {
+      const matchesSearch =
+        c.title.toLowerCase().includes(query) ||
+        (c.description && c.description.toLowerCase().includes(query));
+      if (!matchesSearch) return false;
+      const hasAccess = isManager || c.has_access !== false;
+      const isTool = c.item_type === 'tool';
+      if (statusFilter === 'unlocked') return hasAccess && !isTool;
+      if (statusFilter === 'locked') return !hasAccess;
+      if (statusFilter === 'tools') return isTool;
+      return true;
+    });
+  }, [courses, search, statusFilter, isManager]);
 
-  const handleOpenEditModal = (course) => {
-    setEditingCourse(course); setTitle(course.title); setDescription(course.description || '');
-    setThumbnailUrl(course.thumbnail_url || ''); setCoverImageUrl(course.cover_image_url || '');
-    setCoverImagePosition(course.cover_image_position !== undefined && course.cover_image_position !== null ? course.cover_image_position : 50);
-    setSalesPageUrl(course.sales_page_url || ''); setOrderIndex(course.order_index ?? 0);
-    setAgentflowKbId(course.agentflow_kb_id || null); setAgentflowKbName(course.agentflow_kb_name || null);
-    setItemType(course.item_type || 'course'); setToolUrl(course.tool_url || '');
-    setBundledCourseIds(course.bundled_course_ids || (course.bundled_courses ? course.bundled_courses.map((b) => b.id) : []));
-    setBundleTitle(course.bundle_title || ''); setWatermarkEnabled(course.watermark_enabled !== false);
-    setReleaseType(course.release_type || 'immediate'); setReleaseDate(toDatetimeLocalValue(course.release_date));
-    setChannelReleaseType(course.channel_release_type || 'immediate'); setChannelReleaseDate(toDatetimeLocalValue(course.channel_release_date));
-    setLockedChannels(Array.isArray(course.locked_channels) ? course.locked_channels : []);
-    setModalOpen(true);
-  };
+  const resumeCourse = useMemo(() => {
+    return courses.find((c) => (isManager || c.has_access !== false) && c.item_type !== 'tool') || null;
+  }, [courses, isManager]);
 
-  const handleUploadImageField = async (e, setter, successMsg) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (file.size > 5 * 1024 * 1024) {
-      addToast('A imagem excede o limite máximo permitido de 5 MB.', 'error');
-      return;
-    }
-
-    setUploading(true);
-    const formData = new FormData();
-    formData.append('file', file);
-
-    try {
-      const token = localStorage.getItem('auth_token');
-      const res = await fetch('/api/v1/courses/upload-thumbnail', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData,
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        setter(data.thumbnail_url);
-        addToast(successMsg, 'success');
-      } else {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || `Erro no envio da imagem (Status ${res.status}).`);
-      }
-    } catch (err) {
-      addToast(err.message || 'Erro ao fazer upload da imagem.', 'error');
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const handleUploadThumbnail = (e) =>
-    handleUploadImageField(e, (url) => { setThumbnailUrl(url); if (!coverImageUrl) setCoverImageUrl(url); }, 'Thumbnail carregada com sucesso!');
-
-  const handleUploadCoverImage = (e) =>
-    handleUploadImageField(e, (url) => { setCoverImageUrl(url); if (!thumbnailUrl) setThumbnailUrl(url); }, 'Banner Hero carregado com sucesso!');
-
-  const handleSaveCourse = async (e) => {
-    e.preventDefault();
-    if (!title.trim()) {
-      addToast(itemType === 'tool' ? 'O nome da ferramenta é obrigatório.' : 'O título do curso é obrigatório.', 'error');
-      return;
-    }
-    if (itemType === 'tool' && !toolUrl.trim()) {
-      addToast('O link de acesso da ferramenta é obrigatório.', 'error');
-      return;
-    }
-    if (itemType !== 'tool' && releaseType === 'specific_date' && !releaseDate) {
-      addToast('Escolha a data e hora em que o curso será liberado.', 'error');
-      return;
-    }
-    if (itemType !== 'tool' && channelReleaseType !== 'immediate' && (!lockedChannels || lockedChannels.length === 0)) {
-      addToast('Selecione pelo menos 1 canal para bloquear.', 'error');
-      return;
-    }
-    if (itemType !== 'tool' && channelReleaseType === 'specific_date' && !channelReleaseDate) {
-      addToast('Escolha a data e hora em que os canais serão liberados.', 'error');
-      return;
-    }
-
-    setSaving(true);
-    const token = localStorage.getItem('auth_token');
-    const payload = {
-      title: title.trim(), description: description.trim() || null,
-      thumbnail_url: thumbnailUrl.trim() || null, cover_image_url: coverImageUrl.trim() || null,
-      cover_image_position: parseInt(coverImagePosition, 10) || 50,
-      sales_page_url: salesPageUrl.trim() || null, order_index: parseInt(orderIndex, 10) || 0,
-      agentflow_kb_id: agentflowKbId, agentflow_kb_name: agentflowKbName, bg_color: activeBgColor,
-      item_type: itemType, tool_url: itemType === 'tool' ? (toolUrl.trim() || null) : null,
-      bundle_title: bundleTitle.trim() || null, watermark_enabled: Boolean(watermarkEnabled),
-      release_type: itemType === 'tool' ? 'immediate' : (releaseType || 'immediate'),
-      release_date: itemType !== 'tool' && releaseType === 'specific_date' && releaseDate ? new Date(releaseDate).toISOString() : null,
-      channel_release_type: itemType === 'tool' ? 'immediate' : (channelReleaseType || 'immediate'),
-      channel_release_date: itemType !== 'tool' && channelReleaseType === 'specific_date' && channelReleaseDate ? new Date(channelReleaseDate).toISOString() : null,
-      locked_channels: itemType === 'tool' || channelReleaseType === 'immediate' ? [] : lockedChannels,
-      bundled_course_ids: bundledCourseIds
-    };
-
-    try {
-      const url = editingCourse ? `/api/v1/courses/${editingCourse.id}` : '/api/v1/courses';
-      const method = editingCourse ? 'PATCH' : 'POST';
-
-      const res = await fetch(url, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify(payload)
-      });
-
-      if (res.ok) {
-        const itemLabel = itemType === 'tool' ? 'Ferramenta' : 'Curso';
-        addToast(editingCourse ? `${itemLabel} atualizado com sucesso!` : `${itemLabel} criado com sucesso!`, 'success');
-        setModalOpen(false);
-        fetchCourses();
-      } else {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || 'Erro ao salvar curso.');
-      }
-    } catch (err) {
-      addToast(err.message || 'Falha ao salvar curso.', 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handlePromptDelete = (course) => { setCourseToDelete(course); setDeleteModalOpen(true); };
-
-  const handleConfirmDelete = async () => {
-    if (!courseToDelete) return;
-    const token = localStorage.getItem('auth_token');
-    try {
-      const res = await fetch(`/api/v1/courses/${courseToDelete.id}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (res.ok) {
-        addToast('Curso excluído com sucesso!', 'success');
-        setDeleteModalOpen(false);
-        setCourseToDelete(null);
-        fetchCourses();
-      } else {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || 'Erro ao excluir curso.');
-      }
-    } catch (err) {
-      addToast(err.message || 'Falha ao excluir curso.', 'error');
-    }
-  };
-
-  const filteredCourses = courses.filter((c) =>
-    c.title.toLowerCase().includes(search.toLowerCase()) ||
-    (c.description && c.description.toLowerCase().includes(search.toLowerCase()))
-  );
   const groupedDisplayItems = useMemo(() => groupCoursesByBundles(filteredCourses), [filteredCourses]);
 
-  // Se um curso estiver selecionado para visualização/conteúdo
   if (selectedCourse) {
     return (
       <CourseClassroom
@@ -335,7 +158,7 @@ export default function CourseManagement({ currentUser, onCourseViewChange, bgCo
     onOpenEditModal: handleOpenEditModal,
     onPromptDelete: handlePromptDelete,
     onOpenSalesHistoryModal: (c) => setSalesHistoryCourse(c),
-    onShowInfoToast: (msg) => addToast(msg, 'info')
+    onShowInfoToast: (msg) => addToast(msg, 'info'),
   };
 
   return (
@@ -344,54 +167,36 @@ export default function CourseManagement({ currentUser, onCourseViewChange, bgCo
       data-testid="courses-page"
       style={{ backgroundColor: activeBgColor, color: textColor, minHeight: '100vh', width: '100%', maxWidth: '100%', margin: 0, boxSizing: 'border-box', transition: 'background-color 0.3s ease' }}
     >
-      {/* Cabeçalho com o botão de Criar Curso à direita */}
-      <div className="backup-page-header courses-header-box" style={{ backgroundColor: cardBg, border: cardBorder }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div className="logo-icon" style={{ backgroundColor: '#2563eb' }}>
-              <GraduationCap size={18} />
-            </div>
-            <h1 style={{ color: textColor }}>Cursos da Plataforma</h1>
-          </div>
-          <p style={{ color: subTextColor }}>Acesse os cursos, módulos e aulas disponíveis para os alunos.</p>
-        </div>
+      <CourseShowcaseToolbar
+        isManager={isManager}
+        isLightBg={isLightBg}
+        textColor={textColor}
+        subTextColor={subTextColor}
+        cardBorder={cardBorder}
+        search={search}
+        onSearchChange={(val) => {
+          setSearch(val);
+          setCurrentPage(1);
+        }}
+        statusFilter={statusFilter}
+        onStatusFilterChange={(val) => {
+          setStatusFilter(val);
+          setCurrentPage(1);
+        }}
+        filteredCount={filteredCourses.length}
+        onOpenCreateModal={handleOpenCreateModal}
+      />
 
-        {isManager && (
-          <button
-            type="button"
-            className="primary-btn"
-            onClick={handleOpenCreateModal}
-            data-testid="create-course-btn"
-            style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 18px', fontWeight: 600 }}
-          >
-            <Plus size={18} />
-            <span>Criar Curso</span>
-          </button>
-        )}
-      </div>
+      {!loading && !search && statusFilter === 'all' && (
+        <ContinueWatchingStrip
+          course={resumeCourse}
+          isLightBg={isLightBg}
+          textColor={textColor}
+          subTextColor={subTextColor}
+          onSelectCourse={setSelectedCourse}
+        />
+      )}
 
-      {/* Barra de Filtro / Busca Otimizada e Compacta */}
-      <div className="course-search-card" style={{ marginBottom: '16px', backgroundColor: cardBg, border: cardBorder }}>
-        <div className="course-search-toolbar">
-          <div className="course-search-input-box">
-            <Search size={16} color={subTextColor} />
-            <input
-              type="text"
-              placeholder="Buscar curso por título ou descrição..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="form-control-modern course-search-input"
-              style={{ backgroundColor: isLightBg ? '#fff' : 'rgba(15, 23, 42, 0.65)', color: textColor, border: cardBorder }}
-              data-testid="search-courses-input"
-            />
-          </div>
-          <span className="course-search-count" style={{ fontSize: '13px', color: subTextColor }}>
-            {filteredCourses.length} curso(s) cadastrado(s)
-          </span>
-        </div>
-      </div>
-
-      {/* Grid de Cursos (Cards modernos) */}
       {loading ? (
         <div style={{ textAlign: 'center', padding: '40px 0', color: subTextColor }}>
           Carregando cursos...
@@ -408,7 +213,7 @@ export default function CourseManagement({ currentUser, onCourseViewChange, bgCo
         </div>
       ) : (
         <>
-          <div className="courses-grid" data-testid="courses-grid">
+          <div className="courses-grid kiwify-courses-grid" data-testid="courses-grid">
             {paginatedItems.map((item) =>
               item.type === 'bundle' ? (
                 <CourseBundleGroup key={item.key} bundle={item} {...commonCardProps} />
@@ -418,7 +223,6 @@ export default function CourseManagement({ currentUser, onCourseViewChange, bgCo
             )}
           </div>
 
-          {/* Barra de Paginação (20 cursos por página) */}
           <div className="table-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 18px', marginTop: '20px', flexWrap: 'wrap', gap: '12px', backgroundColor: cardBg, border: cardBorder }} data-testid="courses-pagination">
             <span style={{ fontSize: '13px', color: subTextColor }}>
               Exibindo {startIndex + 1}–{Math.min(startIndex + ITEMS_PER_PAGE, groupedDisplayItems.length)} de {filteredCourses.length} cursos
@@ -493,4 +297,3 @@ export default function CourseManagement({ currentUser, onCourseViewChange, bgCo
     </div>
   );
 }
-

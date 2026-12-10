@@ -9,6 +9,7 @@ from app.core.logger import logger
 from app.core.database import SessionLocal
 from app.models.backup import BackupSchedule
 from app.services.backup_service import create_backup_record
+from app.services.course_health_audit_service import run_course_health_audit
 
 scheduler = BackgroundScheduler(timezone="UTC")
 
@@ -49,6 +50,24 @@ def run_scheduled_backup_job():
     finally:
         db.close()
 
+
+def run_scheduled_course_audit_job():
+    """Job diário agendado para auditar integridade e performance de todos os cursos."""
+    logger.info("[CourseHealthAudit] Executando auditoria diária automática dos cursos...")
+    db = SessionLocal()
+    try:
+        run_course_health_audit(
+            db,
+            course_id=None,
+            trigger_type="scheduled",
+            check_media_urls=True,
+            simulate_completion=True,
+        )
+    except Exception as e:
+        logger.error(f"[CourseHealthAudit] Erro na auditoria diária automática: {e}")
+    finally:
+        db.close()
+
 def setup_scheduler():
     """Inicia ou reconfigura o agendamento a partir das preferências do banco."""
     db = SessionLocal()
@@ -84,6 +103,17 @@ def setup_scheduler():
             logger.info(f"Agendador de backup configurado com sucesso (a cada {hours}h).")
         else:
             logger.info("Agendador de backup configurado como desativado.")
+
+        if scheduler.get_job("daily_course_health_audit_job"):
+            scheduler.remove_job("daily_course_health_audit_job")
+        scheduler.add_job(
+            run_scheduled_course_audit_job,
+            trigger=IntervalTrigger(hours=24),
+            id="daily_course_health_audit_job",
+            name="Auditoria Diária de Integridade e Velocidade dos Cursos",
+            replace_existing=True
+        )
+        logger.info("Agendador de auditoria diária de cursos configurado (a cada 24h).")
 
         if not scheduler.running:
             scheduler.start()

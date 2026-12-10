@@ -1,5 +1,5 @@
 import React from 'react';
-import { HelpCircle, AlertTriangle, Server, Database, Terminal, ChevronDown, ExternalLink } from 'lucide-react';
+import { HelpCircle, AlertTriangle, MessageSquare, Server, Database, Terminal, Activity, ChevronDown, ExternalLink } from 'lucide-react';
 import { getLinkIcon, getLinkColor } from '../platform-settings/linkIcons';
 
 export function SupportReportsSubTabs({
@@ -8,6 +8,7 @@ export function SupportReportsSubTabs({
   pendingSupportCount = 0,
   pendingReportsCount = 0,
   isLightBg = false,
+  isManager = false,
 }) {
   const tabs = [
     {
@@ -24,6 +25,11 @@ export function SupportReportsSubTabs({
       badge: pendingReportsCount,
       badgeTestId: 'subtab-pending-reports-badge',
     },
+    ...(isManager ? [{
+      id: 'course-comments',
+      label: 'Comentários das Aulas',
+      icon: MessageSquare,
+    }] : []),
   ];
 
   return (
@@ -121,6 +127,11 @@ export function ServerSystemSubTabs({ activeTab, onSelectTab, isLightBg = false 
       id: 'logs',
       label: 'Logs do Sistema',
       icon: Terminal,
+    },
+    {
+      id: 'course-audit',
+      label: 'Auditoria de Cursos',
+      icon: Activity,
     },
   ];
 

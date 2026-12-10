@@ -42,6 +42,10 @@ export default function CourseClassroom({
   const [hasAppliedInitialSelection, setHasAppliedInitialSelection] = useState(false);
 
   useEffect(() => {
+    setHasAppliedInitialSelection(false);
+  }, [initialCourse.id, initialLessonId, initialModuleId]);
+
+  useEffect(() => {
     if (activeLesson?.module_id) setSelectedModuleId(activeLesson.module_id);
   }, [activeLesson?.id, activeLesson?.module_id]);
 
@@ -350,18 +354,7 @@ export default function CourseClassroom({
                     type="button"
                     onClick={() => setSelectedModuleId(null)}
                     title="Fechar visualização de aula"
-                    style={{
-                      background: 'rgba(255,255,255,0.06)',
-                      border: '1px solid rgba(255,255,255,0.12)',
-                      color: subTextColor,
-                      borderRadius: '8px',
-                      padding: '6px 12px',
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      fontSize: '12px'
-                    }}
+                  style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)', color: subTextColor, borderRadius: '8px', padding: '6px 12px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '12px' }}
                   >
                     <X size={14} />
                     <span>Fechar</span>

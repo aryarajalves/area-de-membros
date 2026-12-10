@@ -186,7 +186,7 @@ describe('App Component', () => {
 
     // O aluno não tem acesso a backup e deve ser redirecionado para a aba Cursos
     expect(screen.getByRole('complementary', { name: /menu lateral/i })).toBeInTheDocument();
-    expect(screen.getByText('Cursos da Plataforma')).toBeInTheDocument();
+    expect(screen.getByText('Meus Cursos')).toBeInTheDocument();
     expect(screen.queryByTestId('automated-backup-page')).not.toBeInTheDocument();
     expect(localStorage.getItem('active_tab')).toBe('courses');
   });

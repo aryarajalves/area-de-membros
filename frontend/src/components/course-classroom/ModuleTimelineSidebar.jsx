@@ -243,9 +243,9 @@ export default function ModuleTimelineSidebar({
                 title={isLocked ? (mod.locked_reason === 'elo' ? `Exclusivo para o Elo ${mod.required_tier || 'Superior'}` : 'Módulo bloqueado por agendamento') : (isExpanded ? 'Clique para fechar o módulo' : 'Clique para abrir o módulo')}
                 style={{
                   display: 'flex',
-                  alignItems: 'flex-start',
-                  justifyContent: 'space-between',
-                  gap: '10px',
+                  flexDirection: 'column',
+                  alignItems: 'stretch',
+                  gap: '6px',
                   cursor: isLocked ? 'not-allowed' : 'pointer',
                   padding: '4px 2px',
                   borderRadius: '6px',
@@ -253,7 +253,7 @@ export default function ModuleTimelineSidebar({
                   userSelect: 'none'
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', minWidth: 0, flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', width: '100%', minWidth: 0 }}>
                   <div style={{ marginTop: '1px' }}>
                     {isLocked ? (
                       <div
@@ -295,7 +295,7 @@ export default function ModuleTimelineSidebar({
                         transition: 'color 0.15s ease'
                       }}
                     >
-                      <span style={{ wordBreak: 'break-word' }}>{mod.title}</span>
+                      <span style={{ overflowWrap: 'break-word' }}>{mod.title}</span>
                       <span
                         style={{
                           display: 'inline-flex',
@@ -361,7 +361,7 @@ export default function ModuleTimelineSidebar({
 
                 {isManager && (
                   <div
-                    style={{ display: 'flex', alignItems: 'center', gap: '3px', flexShrink: 0 }}
+                    style={{ display: 'flex', alignItems: 'center', gap: '6px', paddingLeft: '36px', flexWrap: 'wrap' }}
                     onClick={(e) => e.stopPropagation()}
                     onMouseDown={(e) => e.stopPropagation()}
                   >

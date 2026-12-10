@@ -163,7 +163,7 @@ export default function Sidebar({
           ? [
               {
                 id: 'support',
-                matchIds: ['support', 'lesson-reports'],
+                matchIds: ['support', 'lesson-reports', 'course-comments'],
                 label: 'Suporte & Relatos',
                 icon: HelpCircle,
                 badge: pendingReportsCount,
@@ -221,7 +221,7 @@ export default function Sidebar({
           ? [
               {
                 id: 'infrastructure',
-                matchIds: ['infrastructure', 'backup', 'logs'],
+                matchIds: ['infrastructure', 'backup', 'logs', 'course-audit'],
                 label: 'Servidor & Logs',
                 icon: Server,
               },
@@ -255,11 +255,11 @@ export default function Sidebar({
         />
       )}
       <aside
-        className={`sidebar ${isMobileOpen ? 'mobile-open' : ''}`}
+        className={`sidebar ${!isLightBg ? 'kiwify-sidebar' : ''} ${isMobileOpen ? 'mobile-open' : ''}`}
         aria-label="Menu Lateral"
         style={{
           backgroundColor: bgColor,
-          borderRight: isLightBg ? '1px solid #eef0f3' : '1px solid rgba(255, 255, 255, 0.08)',
+          borderRight: isLightBg ? '1px solid #eef0f3' : '1px solid rgba(255, 255, 255, 0.07)',
           transition: 'background-color 0.3s ease, transform 0.3s ease'
         }}
       >

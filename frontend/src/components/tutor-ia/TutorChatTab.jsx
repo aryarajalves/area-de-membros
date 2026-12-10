@@ -239,12 +239,12 @@ export default function TutorChatTab({
   };
 
   const handleConfirmNavigateLesson = () => {
-    if (pendingNavigateLesson && onSelectLesson) {
-      onSelectLesson({
-        id: pendingNavigateLesson.lesson_id,
-        title: pendingNavigateLesson.lesson_title,
-        module_id: pendingNavigateLesson.module_id
-      });
+    if (pendingNavigateLesson?.course_id) {
+      window.dispatchEvent(new CustomEvent('open_course_lesson', {
+        detail: { courseId: pendingNavigateLesson.course_id, moduleId: pendingNavigateLesson.module_id, lessonId: pendingNavigateLesson.lesson_id },
+      }));
+    } else if (pendingNavigateLesson && onSelectLesson) {
+      onSelectLesson({ id: pendingNavigateLesson.lesson_id, title: pendingNavigateLesson.lesson_title, module_id: pendingNavigateLesson.module_id });
     }
     setPendingNavigateLesson(null);
   };
@@ -479,13 +479,7 @@ export default function TutorChatTab({
       />
 
       {/* Modal de Confirmação para Acessar Aula Recomendada */}
-      <TutorConfirmNavigateLessonModal
-        isOpen={Boolean(pendingNavigateLesson)}
-        targetLesson={pendingNavigateLesson}
-        onClose={() => setPendingNavigateLesson(null)}
-        onConfirm={handleConfirmNavigateLesson}
-        isLightBg={isLightBg}
-      />
+      <TutorConfirmNavigateLessonModal isOpen={Boolean(pendingNavigateLesson)} targetLesson={pendingNavigateLesson} currentCourseId={courseId} onClose={() => setPendingNavigateLesson(null)} onConfirm={handleConfirmNavigateLesson} isLightBg={isLightBg} />
 
       <TutorClearHistoryModal
         isOpen={isClearModalOpen}

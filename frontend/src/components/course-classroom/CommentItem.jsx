@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Send, CornerDownRight, Trash2, ChevronDown, ChevronUp, Reply, Heart, Bookmark } from 'lucide-react';
 import { formatToBrasilia } from './LessonComments';
+import LessonCommentLikesModal from './LessonCommentLikesModal';
 
 export default function CommentItem({
   comment,
@@ -18,6 +19,8 @@ export default function CommentItem({
   const [submittingReply, setSubmittingReply] = useState(false);
   const [showReplies, setShowReplies] = useState(true);
   const [isFavorited, setIsFavorited] = useState(!!comment.is_favorited);
+  const [showLikesModal, setShowLikesModal] = useState(false);
+  const isManager = currentUser?.role === 'superadmin' || currentUser?.role === 'admin';
 
   const handleToggleFavorite = async () => {
     if (onToggleFavorite) {
@@ -101,19 +104,7 @@ export default function CommentItem({
       {/* Comentário Raiz */}
       <div style={{ display: 'flex', gap: '12px' }}>
         {/* Avatar */}
-        <div style={{
-          width: '38px',
-          height: '38px',
-          borderRadius: '50%',
-          backgroundColor: avatarBg,
-          color: avatarColor,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontSize: '13.5px',
-          fontWeight: 700,
-          flexShrink: 0
-        }}>
+        <div style={{ width: '38px', height: '38px', borderRadius: '50%', backgroundColor: avatarBg, color: avatarColor, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13.5px', fontWeight: 700, flexShrink: 0 }}>
           {initials}
         </div>
 
@@ -193,6 +184,22 @@ export default function CommentItem({
               />
               <span>{comment.likes_count || 0}</span>
             </button>
+
+            {isManager && (comment.likes_count || 0) > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowLikesModal(true)}
+                data-testid={`view-comment-likes-btn-${comment.id}`}
+                title="Ver quem curtiu este comentário"
+                style={{
+                  background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
+                  borderRadius: '6px', padding: '2px 7px', fontSize: '11px',
+                  fontWeight: 600, color: subColor, cursor: 'pointer',
+                }}
+              >
+                Ver curtidas
+              </button>
+            )}
 
             <button
               type="button"
@@ -480,6 +487,7 @@ export default function CommentItem({
           })}
         </div>
       )}
+      <LessonCommentLikesModal isOpen={showLikesModal} onClose={() => setShowLikesModal(false)} commentId={comment.id} />
     </div>
   );
 }

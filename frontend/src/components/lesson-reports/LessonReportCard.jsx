@@ -50,12 +50,15 @@ export default function LessonReportCard({
   onOpenLesson,
   onOpenDm,
   onRequestResolve,
+  onMarkResolving,
   onToggleStatus,
   onRequestDelete
 }) {
   const config = ISSUE_TYPE_CONFIG[report.issue_type] || ISSUE_TYPE_CONFIG.other;
   const Icon = config.icon;
   const isOpen = report.status === 'open';
+  const isResolving = report.status === 'resolving';
+  const isPending = isOpen || isResolving;
 
   return (
     <div
@@ -64,8 +67,12 @@ export default function LessonReportCard({
         padding: '20px',
         borderRadius: '10px',
         backgroundColor: cardBg,
-        border: isOpen ? (isLightBg ? '1px solid #fecaca' : '1px solid rgba(239, 68, 68, 0.3)') : cardBorder,
-        borderLeft: isOpen ? '4px solid #ef4444' : '4px solid #10b981',
+        border: isOpen
+          ? (isLightBg ? '1px solid #fecaca' : '1px solid rgba(239, 68, 68, 0.3)')
+          : isResolving
+            ? (isLightBg ? '1px solid #fde68a' : '1px solid rgba(245, 158, 11, 0.35)')
+            : cardBorder,
+        borderLeft: isOpen ? '4px solid #ef4444' : isResolving ? '4px solid #f59e0b' : '4px solid #10b981',
         transition: 'all 0.15s ease'
       }}
       data-testid={`report-card-${report.id}`}
@@ -83,9 +90,9 @@ export default function LessonReportCard({
               display: 'inline-flex',
               alignItems: 'center',
               gap: '4px',
-              backgroundColor: isOpen ? '#fef2f2' : '#ecfdf5',
-              color: isOpen ? '#b91c1c' : '#047857',
-              border: isOpen ? '1px solid #fca5a5' : '1px solid #a7f3d0',
+              backgroundColor: isOpen ? '#fef2f2' : isResolving ? '#fffbeb' : '#ecfdf5',
+              color: isOpen ? '#b91c1c' : isResolving ? '#b45309' : '#047857',
+              border: isOpen ? '1px solid #fca5a5' : isResolving ? '1px solid #fcd34d' : '1px solid #a7f3d0',
               padding: '3px 8px',
               borderRadius: '6px',
               fontSize: '11.5px',
@@ -93,7 +100,7 @@ export default function LessonReportCard({
             }}
             data-testid={`report-status-${report.id}`}
           >
-            {isOpen ? 'Em Aberto' : 'Resolvido'}
+            {isOpen ? 'Em Aberto' : isResolving ? 'Resolvendo' : 'Resolvido'}
           </span>
         </div>
 
@@ -238,24 +245,46 @@ export default function LessonReportCard({
 
           {isManager && (
             <>
+              {isOpen && onMarkResolving && (
+                <button
+                  type="button"
+                  onClick={() => onMarkResolving(report)}
+                  disabled={actionLoadingId === report.id}
+                  className="secondary-btn"
+                  style={{
+                    fontSize: '12px',
+                    padding: '6px 12px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    backgroundColor: 'rgba(245, 158, 11, 0.14)',
+                    borderColor: 'rgba(245, 158, 11, 0.45)',
+                    color: isLightBg ? '#b45309' : '#fbbf24'
+                  }}
+                  data-testid={`mark-resolving-btn-${report.id}`}
+                >
+                  <span>Resolvendo</span>
+                </button>
+              )}
+
               <button
                 type="button"
-                onClick={() => (isOpen ? onRequestResolve(report) : onToggleStatus(report))}
+                onClick={() => (isPending ? onRequestResolve(report) : onToggleStatus(report))}
                 disabled={actionLoadingId === report.id}
-                className={isOpen ? 'primary-btn' : 'secondary-btn'}
+                className={isPending ? 'primary-btn' : 'secondary-btn'}
                 style={{
                   fontSize: '12px',
                   padding: '6px 12px',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '6px',
-                  backgroundColor: isOpen ? '#16a34a' : 'transparent',
-                  borderColor: isOpen ? '#16a34a' : '#cbd5e1',
-                  color: isOpen ? '#ffffff' : textColor
+                  backgroundColor: isPending ? '#16a34a' : 'transparent',
+                  borderColor: isPending ? '#16a34a' : '#cbd5e1',
+                  color: isPending ? '#ffffff' : textColor
                 }}
                 data-testid={`toggle-status-btn-${report.id}`}
               >
-                {isOpen ? (
+                {isPending ? (
                   <>
                     <Check size={14} />
                     <span>Marcar como Resolvido</span>

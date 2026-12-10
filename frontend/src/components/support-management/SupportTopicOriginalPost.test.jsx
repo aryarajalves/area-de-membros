@@ -140,4 +140,22 @@ describe('SupportTopicOriginalPost Component', () => {
     fireEvent.click(img2);
     expect(handleImageClick).toHaveBeenCalledWith('https://example.com/print2.png', 'Como rodar o build no Docker?');
   });
+
+  it('renders Resolvendo button for open topic and triggers onMarkResolving', () => {
+    const onMarkResolving = vi.fn();
+    render(
+      <SupportTopicOriginalPost
+        topic={{ ...mockTopic, status: 'open' }}
+        currentUser={mockUser}
+        onToggleLike={vi.fn()}
+        onToggleStatus={vi.fn()}
+        onMarkResolving={onMarkResolving}
+      />
+    );
+
+    const resolvingBtn = screen.getByTestId('mark-topic-resolving-btn');
+    expect(resolvingBtn).toHaveTextContent('Resolvendo');
+    fireEvent.click(resolvingBtn);
+    expect(onMarkResolving).toHaveBeenCalledTimes(1);
+  });
 });

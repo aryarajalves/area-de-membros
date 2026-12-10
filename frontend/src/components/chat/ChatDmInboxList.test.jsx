@@ -26,6 +26,7 @@ describe('ChatDmInboxList Component', () => {
 
     expect(screen.getByText('Lucas Colega')).toBeInTheDocument();
     expect(screen.getByText('Oi, tudo bem?')).toBeInTheDocument();
+    expect(screen.getByText('10/11/2026')).toBeInTheDocument();
   });
 
   it('renders empty state when no conversations and allows clicking new conversation', () => {

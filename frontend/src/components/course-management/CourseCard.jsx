@@ -71,14 +71,14 @@ export default function CourseCard({
 
   return (
     <div
-      className="table-card"
+      className="table-card kiwify-course-card"
       style={{
         padding: '0',
         overflow: 'hidden',
         display: 'flex',
         flexDirection: 'column',
-        borderRadius: '12px',
-        backgroundColor: cardBg,
+        borderRadius: '14px',
+        backgroundColor: isLightBg ? '#ffffff' : '#161b24',
         border: cardBorder,
         position: 'relative'
       }}
@@ -251,10 +251,17 @@ export default function CourseCard({
 
         {/* Overlay de Cadeado com Correntes para produto fechado */}
         {(!hasAccess || isLockedForStudent) && <ChainedLockOverlay isLightBg={isLightBg} />}
+
+        {/* Gradiente e pill discreta na base da thumbnail */}
+        <div className="kiwify-thumb-gradient" />
+        <div className="kiwify-thumb-meta-pill">
+          {isTool ? <Wrench size={11} /> : <Layers size={11} />}
+          <span>{isTool ? 'Ferramenta' : bundledCount > 0 ? `Combo • ${bundledCount} itens` : 'Treinamento'}</span>
+        </div>
       </div>
 
       {/* Informações do Curso */}
-      <div className="course-card-body">
+      <div className="course-card-body kiwify-card-body">
         <h3
           onClick={handleCardClick}
           style={{ fontSize: '16px', fontWeight: 700, color: textColor, margin: 0, cursor: 'pointer' }}
@@ -317,10 +324,10 @@ export default function CourseCard({
             ) : (
               <button
                 type="button"
-                className="primary-btn"
+                className="primary-btn kiwify-card-access-btn"
                 onClick={() => onSelectCourse(course)}
                 data-testid={`access-course-btn-${course.id}`}
-                style={{ padding: '6px 12px', fontSize: '12.5px', gap: '6px' }}
+                style={{ padding: '7px 14px', fontSize: '12.5px', gap: '6px' }}
               >
                 <PlayCircle size={14} />
                 <span>Acessar Curso</span>

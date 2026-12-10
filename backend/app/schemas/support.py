@@ -135,7 +135,7 @@ class SupportReplyCreate(BaseModel):
 
 
 class SupportStatusUpdate(BaseModel):
-    status: str = Field(..., pattern="^(open|resolved|closed)$")
+    status: str = Field(..., pattern="^(open|resolving|resolved|closed)$")
 
 
 class SupportStatsResponse(BaseModel):

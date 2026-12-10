@@ -319,7 +319,7 @@ async def prepare_tutor_chat_context(
                 lesson_transcription_text = "\n\n".join(parts)
 
     # 5. Busca Semântica Vetorial (RAG) e Aulas Correlatas nos cursos permitidos
-    from app.services.ai_rag_service import search_rag_chunks, get_course_structure_metadata
+    from app.services.ai_rag_service import search_rag_chunks, get_course_structure_metadata, parse_lesson_duration_seconds
 
     rag_chunks = []
     try:
@@ -354,6 +354,24 @@ async def prepare_tutor_chat_context(
                     "module_id": rc["module_id"],
                     "module_title": rc.get("module_title") or "Módulo da Aula"
                 })
+
+    # Enriquece com o número sequencial (1-based) da aula dentro do respectivo módulo
+    if related_lessons:
+        mod_ids = list({r["module_id"] for r in related_lessons if r.get("module_id")})
+        lesson_num_map = {}
+        if mod_ids:
+            mod_lessons = (
+                db.query(Lesson.id, Lesson.module_id)
+                .filter(Lesson.module_id.in_(mod_ids))
+                .order_by(Lesson.order_index.asc(), Lesson.id.asc())
+                .all()
+            )
+            counters = {}
+            for lid, mid in mod_lessons:
+                counters[mid] = counters.get(mid, 0) + 1
+                lesson_num_map[lid] = counters[mid]
+        for r in related_lessons:
+            r["lesson_number"] = lesson_num_map.get(r["lesson_id"])
 
     rag_chunks_text = ""
     if rag_chunks:
@@ -406,9 +424,21 @@ async def prepare_tutor_chat_context(
                             .replace("{cursos_nao_adquiridos}", unowned_courses_str)
     system_prompt += guidelines_prompt
 
+    lesson_duration_line = ""
+    if lesson:
+        total_sec = parse_lesson_duration_seconds(lesson)
+        parts_count = len(getattr(lesson, "videos", None) or [])
+        if total_sec > 0:
+            hrs, rem = divmod(total_sec, 3600)
+            mins, secs = divmod(rem, 60)
+            dur_formatted = f"{hrs:02d}:{mins:02d}:{secs:02d}" if hrs > 0 else f"{mins:02d}:{secs:02d}"
+            total_mins = round(total_sec / 60)
+            parts_info = f" | Partes/Vídeos: {parts_count}" if parts_count > 1 else ""
+            lesson_duration_line = f"\nDuração Exata da Aula Atual: {dur_formatted} ({total_mins} minutos){parts_info}"
+
     context_prompt = f"""Informações de Apoio para a Resposta:
 Curso: {course.title}
-Aula Atual: {lesson.title if lesson else 'Nenhuma aula específica'}
+Aula Atual: {lesson.title if lesson else 'Nenhuma aula específica'}{lesson_duration_line}
 {lesson_transcription_text}
 {rag_chunks_text}
 {related_hint}

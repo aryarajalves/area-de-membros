@@ -16,7 +16,7 @@ export default function ChatDmAdminConversationItem({
       if (isToday) {
         return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
       }
-      return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+      return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
     } catch {
       return '';
     }

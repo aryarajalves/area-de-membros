@@ -256,7 +256,7 @@ export default function TutorMessageItem({
                   data-testid={`btn-related-lesson-${rel.lesson_id}`}
                 >
                   <span>
-                    📚 {rel.course_title} • {rel.module_title ? `${rel.module_title} • ` : ''}{rel.lesson_title}
+                    📚 {rel.course_title} • {rel.module_title ? `${rel.module_title} • ` : ''}{rel.lesson_number ? `Aula ${rel.lesson_number} - ` : ''}{rel.lesson_title}
                   </span>
                   <ExternalLink size={12} style={{ opacity: 0.6, flexShrink: 0 }} />
                 </button>

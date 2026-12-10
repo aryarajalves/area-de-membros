@@ -437,6 +437,55 @@ def rate_lesson(
     )
 
 
+@router.get(
+    "/{course_id}/lessons/{lesson_id}/ratings",
+    summary="Listar Quem Avaliou a Aula (Admin/Superadmin)",
+    description="Lista paginada dos alunos que avaliaram a aula com suas respectivas notas e datas."
+)
+def list_lesson_ratings_detail(
+    course_id: int,
+    lesson_id: int,
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin_or_superadmin),
+):
+    """Lista quem avaliou a aula (exige Admin ou Superadmin)."""
+    import math
+    query = (
+        db.query(LessonRating, User)
+        .join(User, User.id == LessonRating.user_id)
+        .filter(LessonRating.lesson_id == lesson_id, LessonRating.rating > 0)
+    )
+    total = query.count()
+    total_pages = max(1, math.ceil(total / limit))
+    rows = (
+        query.order_by(LessonRating.created_at.desc(), LessonRating.id.desc())
+        .offset((page - 1) * limit)
+        .limit(limit)
+        .all()
+    )
+    items = [
+        {
+            "id": r.id,
+            "user_id": u.id,
+            "user_name": u.name,
+            "user_email": u.email,
+            "user_avatar": u.avatar_url,
+            "rating": r.rating,
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+        }
+        for r, u in rows
+    ]
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "total_pages": total_pages,
+    }
+
+
 # ============================================================================
 # RELATO DE PROBLEMA NA AULA
 # ============================================================================
@@ -510,7 +559,7 @@ def get_reports_summary(
     current_user: User = Depends(get_current_user)
 ):
     """Retorna contadores de relatórios de aulas (pendentes, resolvidos e total)."""
-    pending = db.query(func.count(LessonReport.id)).filter(LessonReport.status == "open").scalar() or 0
+    pending = db.query(func.count(LessonReport.id)).filter(LessonReport.status.in_(["open", "resolving"])).scalar() or 0
     resolved = db.query(func.count(LessonReport.id)).filter(LessonReport.status == "resolved").scalar() or 0
     total = db.query(func.count(LessonReport.id)).scalar() or 0
     return LessonReportsCountResponse(pending_count=pending, resolved_count=resolved, total_count=total)
@@ -560,8 +609,8 @@ def update_report_status(
         raise HTTPException(status_code=404, detail="Relato não encontrado.")
 
     new_status = report_update.status.strip().lower()
-    if new_status not in ["open", "resolved"]:
-        raise HTTPException(status_code=400, detail="Status inválido. Use 'open' ou 'resolved'.")
+    if new_status not in ["open", "resolving", "resolved"]:
+        raise HTTPException(status_code=400, detail="Status inválido. Use 'open', 'resolving' ou 'resolved'.")
 
     rep.status = new_status
     db.commit()

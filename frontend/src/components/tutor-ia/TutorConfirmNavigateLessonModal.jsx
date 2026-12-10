@@ -9,11 +9,16 @@ import { BookOpen, ArrowRight, X, PlayCircle } from 'lucide-react';
 export default function TutorConfirmNavigateLessonModal({
   isOpen,
   targetLesson,
+  currentCourseId = null,
   onClose,
   onConfirm,
   isLightBg = false
 }) {
   if (!isOpen || !targetLesson) return null;
+
+  const isOtherCourse = Boolean(
+    currentCourseId && targetLesson.course_id && Number(targetLesson.course_id) !== Number(currentCourseId)
+  );
 
   return (
     <div
@@ -148,10 +153,28 @@ export default function TutorConfirmNavigateLessonModal({
                 lineHeight: 1.4
               }}
             >
-              {targetLesson.lesson_title}
+              {targetLesson.lesson_number ? `Aula ${targetLesson.lesson_number} - ` : ''}{targetLesson.lesson_title}
             </div>
           </div>
         </div>
+
+        {isOtherCourse && (
+          <div
+            data-testid="other-course-navigation-warning"
+            style={{
+              backgroundColor: 'rgba(245, 158, 11, 0.14)',
+              border: '1px solid rgba(245, 158, 11, 0.4)',
+              borderRadius: '10px',
+              padding: '10px 12px',
+              fontSize: '12.5px',
+              lineHeight: 1.45,
+              color: isLightBg ? '#b45309' : '#fbbf24',
+              fontWeight: 600,
+            }}
+          >
+            Atenção: você está indo para outro curso ({targetLesson.course_title}), pois esta aula não pertence ao curso atual.
+          </div>
+        )}
 
         {/* Aviso amigável */}
         <p

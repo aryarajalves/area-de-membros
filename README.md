@@ -1,11 +1,18 @@
 # Área de Membros - Plataforma de Cursos e Treinamentos
-> **Versão Oficial: `v1.5.2`** | **Docker Hub: `backend-1.5.2` / `frontend-1.5.2`**
+> **Versão Oficial: `v1.5.3`** | **Docker Hub: `backend-1.5.3` / `frontend-1.5.3`**
 
 Plataforma de alta performance para **Área de Membros e Gestão de Cursos Online**, construída com arquitetura moderna, responsiva e escalável utilizando **FastAPI (Backend em Python)**, **React + Vite (Frontend)**, banco de dados relacional **PostgreSQL**, armazenamento em nuvem no **Backblaze B2 (compatível com S3)** e orquestração completa via **Docker**.
 
 ---
 
 ## ✨ Principais Funcionalidades
+
+### 🚀 Novidades da Versão v1.5.3 (Visual Kiwify Studio, Auditoria de Cursos & Plataforma, Gestão de Comentários e Tutor IA)
+- **🎨 Redesign Kiwify Studio (`kiwify-redesign.css`, `CourseShowcaseToolbar.jsx`, `ContinueWatchingStrip.jsx` & `HomeTutorials.jsx`):** Nova vitrine de cursos `16:9` com filtros por status, faixa compacta *"Continue de onde parou"*, destaque esmeralda na Sidebar, TopNavbar translúcida e adaptação visual da tela *Comece Aqui* e *Sala de Aula*.
+- **🩺 Auditoria Automática de Integridade & Velocidade (`course_health_audits`, `course_health_audit_service.py`, `platform_health_checks.py` & `CourseHealthAuditPanel.jsx`):** Varredura sob demanda e agendada (24h) de aulas, URLs de mídia, quizzes, anexos, *Drip Content*, *Combos*, *Certificados 100%*, *Comece Aqui*, *Webhooks* ativos e integrações (*Redis*, *B2*, *E-mail*, *Tutor IA*), com profiler de latência SQL (`ms` e contagem de queries), simulação de conclusão em *savepoint*, orientações de resolução e histórico paginado.
+- **💬 Gestão Centralizada de Comentários & Quem Reagiu/Avaliou (`course_comments_admin.py`, `LessonCommentsManagement.jsx`, `LessonCommentLikesModal.jsx` & `LessonRatingsModal.jsx`):** Sub-aba *Comentários das Aulas* em *Suporte & Relatos* com filtro por curso/status e resposta inline, além de modais paginados para `admin`/`superadmin` verem quem curtiu comentários e quem avaliou aulas (com data e horário).
+- **🛠️ Melhorias de Suporte, DMs, Timeline e Tutor IA:** Status intermediário **"Resolvendo"** em *Relatos* e *Suporte*, exibição do ano (`DD/MM/YYYY`) na lista de DMs, correção do cabeçalho de módulos na timeline, cálculo preciso de duração multi-parte no Tutor IA e redirecionamento de aulas relacionadas com número da aula e aviso ao trocar de curso.
+- **🧱 Modularização:** Extração de `useCourseManagement.js` (`CourseManagement.jsx`) e divisão de `users.py` em `users_deps.py`, `users_password_reset.py` e `users_invites.py`, mantendo 100% dos arquivos dentro dos limites.
 
 ### 🚀 Novidades da Versão v1.5.2 (Reações e Threads no Feed, Reset de Senha por E-mail e Melhorias de RAG/Player)
 - **💬 Reações e Threads nos Comentários do Feed (`FeedCommentItem.jsx`, `FeedCommentsSection.jsx` & `community_comment_reactions`):** Suporte a curtida rápida (`❤️`), seletor de emojis (`❤️`, `👍`, `😂`, `😮`, `👏`, `🔥`) e respostas em thread de 1 nível nos comentários da comunidade.

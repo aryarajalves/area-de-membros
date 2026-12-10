@@ -787,16 +787,22 @@ async def search_rag_chunks(
 
 
 def parse_lesson_duration_seconds(lesson: Any) -> int:
-    """Extrai a duração da aula em segundos, suportando formato MM:SS ou transcrição."""
+    """Extrai a duração total da aula em segundos (somando partes multi-vídeo quando existirem)."""
     if not lesson:
         return 0
-    if getattr(lesson, "transcription", None) and lesson.transcription and getattr(lesson.transcription, "audio_duration_seconds", None):
-        return int(lesson.transcription.audio_duration_seconds)
+    videos = getattr(lesson, "videos", None) or []
+    parts_seconds = sum(time_to_seconds(str(v.duration)) for v in videos if getattr(v, "duration", None))
+    if parts_seconds > 0:
+        return parts_seconds
     dur = getattr(lesson, "duration", None)
     if dur:
         if str(dur).isdigit():
             return int(dur) * 60
-        return time_to_seconds(str(dur))
+        parsed_dur = time_to_seconds(str(dur))
+        if parsed_dur > 0:
+            return parsed_dur
+    if getattr(lesson, "transcription", None) and lesson.transcription and getattr(lesson.transcription, "audio_duration_seconds", None):
+        return int(lesson.transcription.audio_duration_seconds)
     return 0
 
 

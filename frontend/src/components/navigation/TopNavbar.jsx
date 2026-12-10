@@ -224,21 +224,21 @@ export default function TopNavbar({
 
   return (
     <header
-      className="global-top-navbar mobile-header"
+      className="global-top-navbar mobile-header kiwify-top-navbar"
       data-testid="mobile-header"
       style={{
         width: '100%',
         maxWidth: '100%',
         boxSizing: 'border-box',
-        height: '56px',
+        height: '58px',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: '8px',
-        padding: '0 20px',
-        backgroundColor: 'rgba(15, 23, 42, 0.75)',
+        padding: '0 24px',
+        backgroundColor: 'rgba(11, 14, 20, 0.85)',
         backdropFilter: 'blur(12px)',
-        borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+        borderBottom: '1px solid rgba(255, 255, 255, 0.07)',
         zIndex: isFavoritesOpen ? 999999 : 1000,
         position: 'sticky',
         top: 0,
