@@ -1,5 +1,5 @@
 # Área de Membros - Plataforma de Cursos e Treinamentos
-> **Versão Oficial: `v1.5.3`** | **Docker Hub: `backend-1.5.3` / `frontend-1.5.3`**
+> **Versão Oficial: `v1.5.4`** | **Docker Hub: `backend-1.5.4` / `frontend-1.5.4`**
 
 Plataforma de alta performance para **Área de Membros e Gestão de Cursos Online**, construída com arquitetura moderna, responsiva e escalável utilizando **FastAPI (Backend em Python)**, **React + Vite (Frontend)**, banco de dados relacional **PostgreSQL**, armazenamento em nuvem no **Backblaze B2 (compatível com S3)** e orquestração completa via **Docker**.
 
@@ -710,7 +710,7 @@ docker compose -f docker/docker-compose.yml up -d --build
 
 ---
 
-## ✅ Quality Gate de Produção (v1.5.3)
+## ✅ Quality Gate de Produção (v1.5.4)
 
 | Etapa | Status | Detalhes observados |
 | :--- | :---: | :--- |
