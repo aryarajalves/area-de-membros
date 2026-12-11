@@ -49,8 +49,9 @@ class UserResponse(BaseModel):
 class UserUpdate(BaseModel):
     role: Literal["admin", "user", "aluno", "aluno_interno"]
     is_internal_student: Optional[bool] = None
-    name: Optional[str] = None
-    phone: Optional[str] = None
+    name: Optional[str] = Field(None, max_length=150)
+    email: Optional[EmailStr] = None
+    phone: Optional[str] = Field(None, max_length=30)
     birth_date: Optional[Union[date, str]] = None
     course_ids: Optional[List[int]] = None
     course_access: Optional[List[CourseAccessItem]] = None

@@ -1,5 +1,5 @@
-import React from 'react';
-import { X, ShieldCheck, Check, Copy, KeyRound, BookOpen } from 'lucide-react';
+import React, { useEffect } from 'react';
+import { X, ShieldCheck, Check, Copy, KeyRound, BookOpen, Loader2 } from 'lucide-react';
 import { formatBrasiliaDateTime } from '../student-management/studentDateUtils';
 import {
   CourseSelectionList,
@@ -200,6 +200,9 @@ export function EditUserRoleModal({
   editingUser,
   selectedRole,
   setSelectedRole,
+  editForm,
+  setEditForm = () => {},
+  savingEdit = false,
   courses = [],
   selectedCourseIds = [],
   setSelectedCourseIds = () => {},
@@ -207,7 +210,29 @@ export function EditUserRoleModal({
   setCourseAccessMap = () => {},
   onSave,
 }) {
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && !savingEdit) onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose, savingEdit]);
+
   if (!isOpen || !editingUser) return null;
+
+  const currentName = editForm ? editForm.name : (editingUser.name || '');
+  const currentEmail = editForm ? editForm.email : (editingUser.email || '');
+  const currentPhone = editForm ? editForm.phone : (editingUser.phone || '');
+
+  const updateField = (field, value) => {
+    setEditForm((prev) => ({
+      name: prev?.name ?? editingUser.name ?? '',
+      email: prev?.email ?? editingUser.email ?? '',
+      phone: prev?.phone ?? editingUser.phone ?? '',
+      [field]: value,
+    }));
+  };
 
   const toggleCourse = (courseId, checked) => {
     if (checked) {
@@ -224,24 +249,64 @@ export function EditUserRoleModal({
     <div className="modal-overlay" role="dialog" aria-modal="true">
       <div className="modal-content">
         <div className="modal-header">
-          <h3>Alterar Perfil de Acesso</h3>
+          <h3>Editar Usuário</h3>
           <button
             type="button"
             className="close-modal-btn"
             onClick={onClose}
+            disabled={savingEdit}
             data-testid="close-edit-modal-btn"
           >
             <X size={18} />
           </button>
         </div>
 
-        <form onSubmit={onSave} className="modal-form">
-          <div className="user-details-summary">
-            <p><strong>Nome:</strong> {editingUser.name}</p>
-            <p><strong>E-mail:</strong> {editingUser.email}</p>
-            {editingUser.phone && (
-              <p><strong>WhatsApp:</strong> <span style={{ color: '#22c55e', fontWeight: 600 }}>{editingUser.phone}</span></p>
-            )}
+        <form onSubmit={onSave} className="modal-form" autoComplete="off">
+          <div className="form-group">
+            <label htmlFor="edit-user-name">Nome</label>
+            <input
+              id="edit-user-name"
+              name="edit_member_full_name"
+              type="text"
+              value={currentName}
+              onChange={(e) => updateField('name', e.target.value)}
+              placeholder="Nome completo do usuário"
+              autoComplete="off"
+              maxLength={150}
+              required
+              data-testid="edit-user-name-input"
+            />
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="edit-user-email">E-mail</label>
+            <input
+              id="edit-user-email"
+              name="edit_member_contact_email"
+              type="email"
+              value={currentEmail}
+              onChange={(e) => updateField('email', e.target.value)}
+              placeholder="email@exemplo.com"
+              autoComplete="off"
+              maxLength={150}
+              required
+              data-testid="edit-user-email-input"
+            />
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="edit-user-phone">WhatsApp / Telefone</label>
+            <input
+              id="edit-user-phone"
+              name="edit_member_whatsapp"
+              type="tel"
+              value={currentPhone}
+              onChange={(e) => updateField('phone', e.target.value)}
+              placeholder="Ex: +55 (85) 99999-9999"
+              autoComplete="off"
+              maxLength={30}
+              data-testid="edit-user-phone-input"
+            />
           </div>
 
           <div className="form-group">
@@ -283,11 +348,18 @@ export function EditUserRoleModal({
           )}
 
           <div className="modal-actions">
-            <button type="button" onClick={onClose} className="cancel-btn">
+            <button type="button" onClick={onClose} className="cancel-btn" disabled={savingEdit}>
               Cancelar
             </button>
-            <button type="submit" className="primary-btn" data-testid="save-role-btn">
-              Salvar Alteração
+            <button
+              type="submit"
+              className="primary-btn"
+              disabled={savingEdit}
+              data-testid="save-role-btn"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            >
+              {savingEdit && <Loader2 size={15} className="spin" />}
+              <span>{savingEdit ? 'Salvando...' : 'Salvar Alteração'}</span>
             </button>
           </div>
         </form>

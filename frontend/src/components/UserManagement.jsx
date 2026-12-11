@@ -45,6 +45,9 @@ export default function UserManagement({ currentUser }) {
     editingUser,
     selectedRole,
     setSelectedRole,
+    editForm,
+    setEditForm,
+    savingEdit,
     handleOpenEdit,
     handleSaveRole,
     resetModalOpen,
@@ -297,6 +300,9 @@ export default function UserManagement({ currentUser }) {
         editingUser={editingUser}
         selectedRole={selectedRole}
         setSelectedRole={setSelectedRole}
+        editForm={editForm}
+        setEditForm={setEditForm}
+        savingEdit={savingEdit}
         courses={courses}
         selectedCourseIds={selectedCourseIds}
         setSelectedCourseIds={setSelectedCourseIds}

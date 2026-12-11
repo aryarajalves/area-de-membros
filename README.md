@@ -1,11 +1,15 @@
 # Área de Membros - Plataforma de Cursos e Treinamentos
-> **Versão Oficial: `v1.5.5`** | **Docker Hub: `backend-1.5.5` / `frontend-1.5.5`**
+> **Versão Oficial: `v1.5.6`** | **Docker Hub: `backend-1.5.6` / `frontend-1.5.6`**
 
 Plataforma de alta performance para **Área de Membros e Gestão de Cursos Online**, construída com arquitetura moderna, responsiva e escalável utilizando **FastAPI (Backend em Python)**, **React + Vite (Frontend)**, banco de dados relacional **PostgreSQL**, armazenamento em nuvem no **Backblaze B2 (compatível com S3)** e orquestração completa via **Docker**.
 
 ---
 
 ## ✨ Principais Funcionalidades
+
+### 🚀 Novidades da Versão v1.5.6 (Desbloqueio de Contas por Lockout e Edição Completa na Gestão de Usuários)
+- **🔓 Alerta e Desbloqueio Manual de Contas Bloqueadas (`POST /api/v1/auth/users/{user_id}/unlock`, `LockedUsersAlertBanner.jsx` & `UserTableTab.jsx`):** Banner destacado no topo da Gestão de Usuários quando há contas temporariamente bloqueadas por excesso de tentativas de login (com filtro rápido *"Ver bloqueados"*), badge `Bloqueado (X min)` na coluna Status e botão **Desbloquear** nas ações da linha.
+- **✏️ Edição Completa de Dados do Usuário (`PATCH /api/v1/auth/users/{user_id}` & `EditUserRoleModal`):** Administradores e Super Admins podem corrigir diretamente **Nome**, **E-mail** (com validação de unicidade) e **WhatsApp / Telefone** do usuário na Gestão de Usuários, com proteção contra autofill, fechamento via `ESC` e estado de carregamento.
 
 ### 🚀 Novidades da Versão v1.5.5 (Auditoria Dinâmica de Telas/Botões, Smoke Test Autoatualizável e Correções de Chat/Feed)
 - **🖥️ Auditoria Dinâmica de Telas & Botões da Barra Lateral (`uiAuditRunner.js`, `AuditProgressModal.jsx`, `UiAuditResultsSection.jsx` & `PATCH /api/v1/course-audit/history/{id}/ui-audit`):** Varredura em segundo plano de todas as seções da barra lateral e botões seguros (com proteção contra ações destrutivas), pop-up centralizado com cronômetro em tempo real (`MM:SS.d`), fechamento automático ao concluir e botão **Copiar Relatório** para diagnóstico rápido.

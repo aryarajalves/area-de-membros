@@ -138,4 +138,81 @@ describe('UserModals & Short Trial Access Duration (Hours, Days, Custom)', () =>
     fireEvent.change(roleSelect, { target: { value: 'admin' } });
     expect(mockSetSelectedRole).toHaveBeenCalledWith('admin');
   });
+
+  it('permite editar nome, e-mail e WhatsApp no EditUserRoleModal com autoComplete off', () => {
+    let formState = { name: 'Hokage', email: 'hokage@teste.com', phone: '+55 (85) 8814-6141' };
+    const mockSetEditForm = vi.fn((updater) => {
+      formState = typeof updater === 'function' ? updater(formState) : updater;
+    });
+    const mockOnSave = vi.fn((e) => e.preventDefault());
+
+    render(
+      <EditUserRoleModal
+        isOpen={true}
+        onClose={vi.fn()}
+        editingUser={{ id: 10, name: 'Hokage', email: 'hokage@teste.com', phone: '+55 (85) 8814-6141' }}
+        selectedRole="aluno"
+        setSelectedRole={vi.fn()}
+        editForm={formState}
+        setEditForm={mockSetEditForm}
+        savingEdit={false}
+        courses={[]}
+        selectedCourseIds={[]}
+        setSelectedCourseIds={vi.fn()}
+        courseAccessMap={{}}
+        setCourseAccessMap={vi.fn()}
+        onSave={mockOnSave}
+      />
+    );
+
+    const nameInput = screen.getByTestId('edit-user-name-input');
+    const emailInput = screen.getByTestId('edit-user-email-input');
+    const phoneInput = screen.getByTestId('edit-user-phone-input');
+
+    expect(nameInput).toHaveValue('Hokage');
+    expect(emailInput).toHaveValue('hokage@teste.com');
+    expect(phoneInput).toHaveValue('+55 (85) 8814-6141');
+    expect(nameInput).toHaveAttribute('autocomplete', 'off');
+    expect(emailInput).toHaveAttribute('autocomplete', 'off');
+    expect(phoneInput).toHaveAttribute('autocomplete', 'off');
+
+    fireEvent.change(nameInput, { target: { value: 'Hokage Corrigido' } });
+    fireEvent.change(emailInput, { target: { value: 'novo@teste.com' } });
+    fireEvent.change(phoneInput, { target: { value: '+55 (11) 99999-8888' } });
+
+    expect(mockSetEditForm).toHaveBeenCalledTimes(3);
+    expect(formState).toEqual({
+      name: 'Hokage Corrigido',
+      email: 'novo@teste.com',
+      phone: '+55 (11) 99999-8888',
+    });
+
+    fireEvent.click(screen.getByTestId('save-role-btn'));
+    expect(mockOnSave).toHaveBeenCalledTimes(1);
+  });
+
+  it('desabilita o botão salvar e exibe Salvando enquanto savingEdit é true', () => {
+    render(
+      <EditUserRoleModal
+        isOpen={true}
+        onClose={vi.fn()}
+        editingUser={{ id: 10, name: 'Hokage', email: 'hokage@teste.com' }}
+        selectedRole="aluno"
+        setSelectedRole={vi.fn()}
+        editForm={{ name: 'Hokage', email: 'hokage@teste.com', phone: '' }}
+        setEditForm={vi.fn()}
+        savingEdit={true}
+        courses={[]}
+        selectedCourseIds={[]}
+        setSelectedCourseIds={vi.fn()}
+        courseAccessMap={{}}
+        setCourseAccessMap={vi.fn()}
+        onSave={vi.fn()}
+      />
+    );
+
+    const saveBtn = screen.getByTestId('save-role-btn');
+    expect(saveBtn).toBeDisabled();
+    expect(saveBtn).toHaveTextContent('Salvando...');
+  });
 });

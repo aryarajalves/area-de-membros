@@ -38,6 +38,8 @@ export function useUserManagement(currentUser) {
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
   const [selectedRole, setSelectedRole] = useState('aluno');
+  const [editForm, setEditForm] = useState({ name: '', email: '', phone: '' });
+  const [savingEdit, setSavingEdit] = useState(false);
 
   // Redefinição de Senha
   const [resetModalOpen, setResetModalOpen] = useState(false);
@@ -212,6 +214,7 @@ export function useUserManagement(currentUser) {
           ? 'aluno_interno'
           : user.role;
     setSelectedRole(effectiveRole);
+    setEditForm({ name: user.name || '', email: user.email || '', phone: user.phone || '' });
     setSelectedCourseIds(user.course_ids || []);
     const map = {};
     (user.course_access || []).forEach((item) => {
@@ -226,25 +229,33 @@ export function useUserManagement(currentUser) {
 
   const handleSaveRole = async (e) => {
     e.preventDefault();
-    if (!editingUser) return;
+    if (!editingUser || savingEdit) return;
+    const trimmedName = (editForm.name || '').trim();
+    const trimmedEmail = (editForm.email || '').trim();
+    const trimmedPhone = (editForm.phone || '').trim();
+    if (trimmedName.length < 2) return addToast('O nome deve ter no mínimo 2 caracteres.', 'error');
+    if (!trimmedEmail) return addToast('Informe um e-mail válido.', 'error');
     const token = localStorage.getItem('auth_token');
-    const courseAccessList = selectedCourseIds.map((cid) => ({
-      course_id: cid,
-      access_duration: courseAccessMap[cid] || 'lifetime',
-    }));
+    const courseAccessList = selectedCourseIds.map((cid) => ({ course_id: cid, access_duration: courseAccessMap[cid] || 'lifetime' }));
+    setSavingEdit(true);
     try {
       const isStudentProfile = selectedRole === 'aluno' || selectedRole === 'aluno_interno';
       await updateUserRoleApi(editingUser.id, {
         role: selectedRole,
+        name: trimmedName,
+        email: trimmedEmail,
+        phone: trimmedPhone,
         course_ids: isStudentProfile ? selectedCourseIds : [],
         course_access: isStudentProfile ? courseAccessList : [],
       }, token);
-      addToast(`Perfil de ${editingUser.name} alterado com sucesso!`, 'success');
+      addToast(`Dados de ${trimmedName} atualizados com sucesso!`, 'success');
       setEditModalOpen(false);
       setEditingUser(null);
       fetchUsers();
     } catch (err) {
-      addToast(err.message || 'Erro ao atualizar perfil.', 'error');
+      addToast(err.message || 'Erro ao atualizar usuário.', 'error');
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -459,7 +470,7 @@ export function useUserManagement(currentUser) {
     generatedInvite, setGeneratedInvite, copied, error, setError,
     handleCreateInvite, copyToClipboard,
     editModalOpen, setEditModalOpen, editingUser, selectedRole, setSelectedRole,
-    handleOpenEdit, handleSaveRole,
+    editForm, setEditForm, savingEdit, handleOpenEdit, handleSaveRole,
     resetModalOpen, setResetModalOpen, resetData, resetCopied,
     handleRequestPasswordReset, copyResetLink,
     confirmDeleteModal, closeConfirmDeleteModal, handleDeleteUser, handleBulkDeleteUsers,

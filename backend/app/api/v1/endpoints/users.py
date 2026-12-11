@@ -321,9 +321,35 @@ def update_user(
     target_user.role = normalized_role
     target_user.is_internal_student = is_internal
     if user_update.name is not None:
-        target_user.name = user_update.name
+        cleaned_name = user_update.name.strip()
+        if len(cleaned_name) < 2:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="O nome deve ter no mínimo 2 caracteres."
+            )
+        target_user.name = cleaned_name
+    if user_update.email is not None:
+        cleaned_email = user_update.email.strip().lower()
+        if cleaned_email != (target_user.email or "").lower():
+            duplicate = (
+                db.query(User)
+                .filter(func.lower(User.email) == cleaned_email, User.id != user_id)
+                .first()
+            )
+            if duplicate:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Este e-mail já está em uso por outro usuário."
+                )
+            old_email = target_user.email
+            target_user.email = cleaned_email
+            logger.info(
+                f"[UserUpdate] E-mail do usuário #{user_id} alterado de {old_email} para {cleaned_email} "
+                f"por {current_user.email} (ID: {current_user.id})."
+            )
     if user_update.phone is not None:
-        target_user.phone = user_update.phone.strip() if user_update.phone else None
+        cleaned_phone = user_update.phone.strip()
+        target_user.phone = cleaned_phone if cleaned_phone else None
     if "birth_date" in user_update.model_fields_set:
         target_user.birth_date = user_update.birth_date
 
