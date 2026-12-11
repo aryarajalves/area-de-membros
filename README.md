@@ -710,16 +710,32 @@ docker compose -f docker/docker-compose.yml up -d --build
 
 ---
 
+## ✅ Quality Gate de Produção (v1.5.3)
+
+| Etapa | Status | Detalhes observados |
+| :--- | :---: | :--- |
+| Limpeza da raiz | **PASSOU** | Nenhum arquivo `.png`, `.log` ou `.db` temporário na raiz |
+| Segredos / `.env` | **PASSOU** | `.env` não rastreado pelo Git; variáveis sincronizadas com `.env.example` |
+| Banco / Auto-migração | **PASSOU** | `81` tabelas validadas no PostgreSQL e SQLite (`MISSING_TABLES=[]`, `MISSING_COLS=[]`) + índice `ix_lesson_comments_read_by_user_id` |
+| `pip-audit` (Backend) | **PASSOU** | Executado via `python scripts/audit_security.py`: `No known vulnerabilities found` |
+| `npm audit` (Frontend) | **PASSOU** | Executado via `python scripts/audit_security.py`: `found 0 vulnerabilities` |
+| Build de produção (Frontend) | **PASSOU** | `vite build` concluído em `1.41s` (`2803 modules transformed`) |
+| Testes unitários (Frontend) | **PASSOU** | `vitest run --run`: `357` arquivos / `1.853` testes aprovados (`100%`) |
+| Testes unitários (Backend) | **PASSOU** | `pytest tests -q`: `629` aprovados + `test_pipeline_automation.py` (`9 passed`, validando índices FK) |
+| Limites de código (`check_limits.py`) | **ATENÇÃO** | Frontend `[OK]` (`<= 500` linhas); `backend/app/api/v1/endpoints/chat.py` com `1.009` linhas (`> 1.000`) |
+
+---
+
 ## 🧪 Suíte de Testes Unitários
 
-> 🏆 **Total de 1.312 testes unitários automatizados (100% de aprovação)** cobrindo ponta a ponta as regras de negócio da plataforma.
+> 🏆 **Total de 2.483 testes unitários automatizados** (`1.853` Frontend + `630` Backend) cobrindo ponta a ponta as regras de negócio da plataforma.
 
 ### Frontend (Vitest + React Testing Library)
 ```bash
 cd frontend
 npm test -- --run
 ```
-> **1.042 testes unitários passando (100% de aprovação)** cobrindo Card de Próximo Nível (`CourseSidebarUpsellCard`), upload e preview de mídias de upsell (`CourseUpsellMediaUploader`), gerenciamento de anúncios por progresso (`CourseUpsellManager` e `CourseModalUpsellTab`), monitoramento de infraestrutura (`/infrastructure`), WhiteLabel customizado (`PlatformWhiteLabelTab`), tutoriais de início e onboarding com IA, editor de funis com auto-enquadramento, novos nós lógicos de Teste A/B (`FunnelNodeAbSplit`), condicional de curso (`FunnelNodeCourseCondition`), nó terminal (`FunnelNodeStop`), delay comercial com fuso de Brasília, nós de ação pedagógica (Webhook, Matrícula Automática, Recompensa XP, Notificação Interna), novos gatilhos pedagógicos com modais de configuração dedicados, nós de tags (Adicionar, Remover, Verificar AND/OR), modais de duplicação/exclusão de nós e fluxos com backdrop, histórico de execuções com rastreamento de leads no funil (`FunnelExecutionFlowProgress`), chat privado criptografado com DMs seguras, gravador de vídeo embutido, links internos/externos com preview, vitrine com combos/bundles e histórico de vendas, cópia de link de convite em todos os status (`InviteTableTab`), redirecionamento inteligente de convites já utilizados e redirecionamento automático de convites expirados.
+> **1.853 testes unitários em 357 arquivos passando (100% de aprovação)** cobrindo Card de Próximo Nível (`CourseSidebarUpsellCard`), upload e preview de mídias de upsell (`CourseUpsellMediaUploader`), gerenciamento de anúncios por progresso (`CourseUpsellManager` e `CourseModalUpsellTab`), monitoramento de infraestrutura (`/infrastructure`), WhiteLabel customizado (`PlatformWhiteLabelTab`), tutoriais de início e onboarding com IA, editor de funis com auto-enquadramento, novos nós lógicos de Teste A/B (`FunnelNodeAbSplit`), condicional de curso (`FunnelNodeCourseCondition`), nó terminal (`FunnelNodeStop`), delay comercial com fuso de Brasília, nós de ação pedagógica (Webhook, Matrícula Automática, Recompensa XP, Notificação Interna), novos gatilhos pedagógicos com modais de configuração dedicados, nós de tags (Adicionar, Remover, Verificar AND/OR), modais de duplicação/exclusão de nós e fluxos com backdrop, histórico de execuções com rastreamento de leads no funil (`FunnelExecutionFlowProgress`), chat privado criptografado com DMs seguras, gravador de vídeo embutido, links internos/externos com preview, vitrine com combos/bundles e histórico de vendas, cópia de link de convite em todos os status (`InviteTableTab`), redirecionamento inteligente de convites já utilizados e redirecionamento automático de convites expirados.
 
 ### Backend (Pytest)
 ```bash
@@ -728,7 +744,7 @@ docker exec area_de_membros_backend pytest tests
 cd backend
 pytest
 ```
-> **270 testes unitários passando (100% de aprovação)** cobrindo anúncios de upsell e card de próximo nível (`test_course_upsell.py`), serviços e endpoints de infraestrutura e alertas de hardware (`test_infrastructure.py`), pool de conexões do PostgreSQL (`test_database_pool.py`), segurança avançada com account lockout e invalidação de sessões simultâneas (`test_advanced_security.py` e `test_security_level2.py`), rate limiting (`test_rate_limiting.py`), execução e validação dos novos nós lógicos (`test_funnel_logic_nodes.py`: Teste A/B com split percentual, condicional de posse de curso com verificação de bundles, nó stop com cancelamento de fluxos paralelos e delay com janela de horário comercial), execução dos nós de ação de funil (`test_funnel_action_nodes.py`: webhook com headers, matrícula automática com prazos, gamificação XP e notificação interna), gatilhos pedagógicos (`test_funnel_pedagogical_triggers.py`), auto-migrações preventivas no startup (`main.py`), validação de convites expirados com flag `is_expired` (`test_invite_phone.py`), criptografia simétrica Fernet/AES-128 para DMs (`test_chat_encryption.py`), gerenciamento de membros de chat (`test_chat_members.py`), rastreamento de leads e cliques de vendas (`test_course_sales_clicks.py`), combos/bundles e ferramentas (`test_course_tools_and_bundles.py`), nós de etiquetas e regras de funis (`test_funnel_tag_processor.py`), rotas e validações de convites e registro público (`test_public_register.py`), criação de usuários com senha de 12+ caracteres, tutoriais IA, gamificação RPG, Favoritos, uploads S3 e handler global de exceções.
+> **630 testes unitários** cobrindo anúncios de upsell e card de próximo nível (`test_course_upsell.py`), serviços e endpoints de infraestrutura e alertas de hardware (`test_infrastructure.py`), pool de conexões do PostgreSQL (`test_database_pool.py`), segurança avançada com account lockout e invalidação de sessões simultâneas (`test_advanced_security.py` e `test_security_level2.py`), rate limiting (`test_rate_limiting.py`), execução e validação dos novos nós lógicos (`test_funnel_logic_nodes.py`: Teste A/B com split percentual, condicional de posse de curso com verificação de bundles, nó stop com cancelamento de fluxos paralelos e delay com janela de horário comercial), execução dos nós de ação de funil (`test_funnel_action_nodes.py`: webhook com headers, matrícula automática com prazos, gamificação XP e notificação interna), gatilhos pedagógicos (`test_funnel_pedagogical_triggers.py`), auto-migrações preventivas no startup (`main.py`), validação de convites expirados com flag `is_expired` (`test_invite_phone.py`), criptografia simétrica Fernet/AES-128 para DMs (`test_chat_encryption.py`), gerenciamento de membros de chat (`test_chat_members.py`), rastreamento de leads e cliques de vendas (`test_course_sales_clicks.py`), combos/bundles e ferramentas (`test_course_tools_and_bundles.py`), nós de etiquetas e regras de funis (`test_funnel_tag_processor.py`), rotas e validações de convites e registro público (`test_public_register.py`), criação de usuários com senha de 12+ caracteres, tutoriais IA, gamificação RPG, Favoritos, uploads S3 e handler global de exceções.
 
 ---
 
