@@ -1518,7 +1518,7 @@ ew_dm e dm_updated).
 ### 15.1. Bloqueio Temporário por Tentativas Incorretas (Account Lockout)
 - **Regra:** Se um usuário digitar a senha incorreta por 5 vezes consecutivas, a conta é automaticamente bloqueada por 15 minutos.
 - **Mensagem Amigável:** O sistema informa quantas tentativas restam a cada erro e, ao bloquear, avisa quantos minutos o usuário precisa aguardar.
-- **Desbloqueio:** O bloqueio expira automaticamente após 15 minutos ou é redefinido imediatamente se o usuário redefinir sua senha com sucesso.
+- **Desbloqueio:** O bloqueio expira automaticamente após 15 minutos, é redefinido imediatamente se o usuário redefinir sua senha com sucesso, ou pode ser resetado manualmente por um Administrador/Super Admin na tela de **Gestão de Usuários** (`POST /api/v1/auth/users/{user_id}/unlock`), onde contas bloqueadas aparecem sinalizadas por um banner de alerta no topo, badge de bloqueio na coluna Status e botão **Desbloquear** nas ações da linha.
 
 ### 15.2. Invalidação Imediata de Sessões JWT (	oken_version)
 - **Regra:** Todo token de acesso emitido carrega uma claim 	oken_version.

@@ -8,7 +8,9 @@ import {
   CreateUserManualModal,
   EditUserRoleModal,
   ResetPasswordModal,
+  LockedUsersAlertBanner,
   useUserManagement,
+  useUserUnlock,
 } from './user-management';
 
 export default function UserManagement({ currentUser }) {
@@ -71,6 +73,9 @@ export default function UserManagement({ currentUser }) {
     setUserDateFilter,
     userSortOrder,
     setUserSortOrder,
+    userLockedOnly,
+    setUserLockedOnly,
+    lockedUsersCount,
     handleClearUserFilters,
     inviteStatusFilter,
     setInviteStatusFilter,
@@ -102,6 +107,15 @@ export default function UserManagement({ currentUser }) {
     canCreate,
     addToast,
   } = useUserManagement(currentUser);
+
+  const { unlockingUserId, handleUnlockUser } = useUserUnlock({ addToast, fetchUsers });
+
+  const handleToggleLockedFilter = () => {
+    handleSelectSubTab('users');
+    setUserLockedOnly((prev) => !prev);
+    setUsersPage(1);
+    setSelectedUserIds([]);
+  };
 
   return (
     <div className="users-page">
@@ -151,6 +165,13 @@ export default function UserManagement({ currentUser }) {
         )}
       </div>
 
+      {/* Alerta destacado quando há contas bloqueadas por tentativas incorretas de login */}
+      <LockedUsersAlertBanner
+        lockedUsersCount={lockedUsersCount}
+        userLockedOnly={userLockedOnly}
+        onToggleLockedFilter={handleToggleLockedFilter}
+      />
+
       {/* Navegação entre as 2 Abas */}
       <div className="sub-tabs-container">
         <button
@@ -196,6 +217,8 @@ export default function UserManagement({ currentUser }) {
           setUserDateFilter={setUserDateFilter}
           userSortOrder={userSortOrder}
           setUserSortOrder={setUserSortOrder}
+          userLockedOnly={userLockedOnly}
+          setUserLockedOnly={setUserLockedOnly}
           handleClearUserFilters={handleClearUserFilters}
           selectedUserIds={selectedUserIds}
           setSelectedUserIds={setSelectedUserIds}
@@ -206,6 +229,8 @@ export default function UserManagement({ currentUser }) {
           handleBulkDeleteUsers={handleBulkDeleteUsers}
           handleOpenEdit={handleOpenEdit}
           handleRequestPasswordReset={handleRequestPasswordReset}
+          handleUnlockUser={handleUnlockUser}
+          unlockingUserId={unlockingUserId}
           handleDeleteUser={handleDeleteUser}
           usersPage={usersPage}
           setUsersPage={setUsersPage}

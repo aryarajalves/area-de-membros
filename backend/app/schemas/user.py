@@ -37,6 +37,10 @@ class UserResponse(BaseModel):
     last_seen_at: Optional[datetime] = None
     is_online: Optional[bool] = False
     login_count: Optional[int] = 0
+    is_login_locked: Optional[bool] = False
+    locked_until: Optional[datetime] = None
+    lockout_remaining_minutes: Optional[int] = 0
+    failed_login_attempts: Optional[int] = 0
     course_ids: Optional[List[int]] = []
     course_access: Optional[List[CourseAccessItem]] = []
 
@@ -254,6 +258,7 @@ class PaginatedUsersResponse(BaseModel):
     page: int
     limit: int
     total_pages: int
+    locked_count: int = 0
 
 
 class PaginatedInvitesResponse(BaseModel):

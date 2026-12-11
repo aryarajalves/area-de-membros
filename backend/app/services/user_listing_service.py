@@ -36,13 +36,24 @@ def list_users_paginated(
     month: Optional[str] = None,
     date_str: Optional[str] = None,
     sort: str = "newest",
+    locked_only: bool = False,
 ) -> PaginatedUsersResponse:
     """
     Lista usuários paginados no banco com filtros aplicados em SQL,
     ordenação determinística com desempate por id e carga de cursos apenas da página.
     """
     try:
+        now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+        locked_count = (
+            db.query(User)
+            .filter(User.locked_until.isnot(None), User.locked_until > now_naive)
+            .count()
+        )
+
         query = db.query(User)
+
+        if locked_only:
+            query = query.filter(User.locked_until.isnot(None), User.locked_until > now_naive)
 
         # 1. Filtro de perfil
         if role == "aluno_interno":
@@ -155,6 +166,7 @@ def list_users_paginated(
                 )
 
         from app.services.presence_service import get_online_user_ids
+        from app.services.auth_security_service import check_account_lockout
 
         online_ids = get_online_user_ids()
         items = []
@@ -162,6 +174,11 @@ def list_users_paginated(
             res = UserResponse.model_validate(u)
             res.is_online = u.id in online_ids
             res.last_seen_at = u.last_seen_at
+            remaining_lock_minutes = check_account_lockout(u, db=None)
+            res.is_login_locked = remaining_lock_minutes is not None
+            res.lockout_remaining_minutes = remaining_lock_minutes or 0
+            res.locked_until = u.locked_until if remaining_lock_minutes is not None else None
+            res.failed_login_attempts = u.failed_login_attempts or 0
             res.course_ids = courses_map.get(u.id, [])
             res.course_access = access_map.get(u.id, [])
             items.append(res)
@@ -172,6 +189,7 @@ def list_users_paginated(
             page=safe_page,
             limit=safe_limit,
             total_pages=total_pages,
+            locked_count=locked_count,
         )
     except Exception as exc:
         logger.error(f"Erro ao listar usuários paginados: {exc}")

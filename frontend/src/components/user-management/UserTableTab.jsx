@@ -6,6 +6,9 @@ import {
   ChevronLeft,
   ChevronRight,
   MessageCircle,
+  Lock,
+  Unlock,
+  Loader2,
 } from 'lucide-react';
 import OnlineStatusBadge, { OnlineStatusDot } from '../common/OnlineStatusBadge';
 import UserTableFiltersBar from './UserTableFiltersBar';
@@ -28,6 +31,8 @@ export default function UserTableTab({
   setUserDateFilter,
   userSortOrder = 'newest',
   setUserSortOrder,
+  userLockedOnly = false,
+  setUserLockedOnly,
   handleClearUserFilters,
   selectedUserIds,
   setSelectedUserIds,
@@ -38,6 +43,8 @@ export default function UserTableTab({
   handleBulkDeleteUsers,
   handleOpenEdit,
   handleRequestPasswordReset,
+  handleUnlockUser,
+  unlockingUserId = null,
   handleDeleteUser,
   usersPage,
   setUsersPage,
@@ -69,6 +76,8 @@ export default function UserTableTab({
         setUserDateFilter={setUserDateFilter}
         userSortOrder={userSortOrder}
         setUserSortOrder={setUserSortOrder}
+        userLockedOnly={userLockedOnly}
+        setUserLockedOnly={setUserLockedOnly}
         handleClearUserFilters={handleClearUserFilters}
         selectedUserIds={selectedUserIds}
         setSelectedUserIds={setSelectedUserIds}
@@ -112,9 +121,19 @@ export default function UserTableTab({
                 const isSuperAdmin = u.role === 'superadmin';
                 const isSelf = currentUser?.id === u.id;
                 const isSelected = selectedUserIds.includes(u.id);
+                const isLoginLocked = Boolean(u.is_login_locked);
+                const isUnlocking = unlockingUserId === u.id;
 
                 return (
-                  <tr key={u.id} data-testid={`user-row-${u.id}`}>
+                  <tr
+                    key={u.id}
+                    data-testid={`user-row-${u.id}`}
+                    style={
+                      isLoginLocked
+                        ? { backgroundColor: 'rgba(239, 68, 68, 0.08)' }
+                        : undefined
+                    }
+                  >
                     <td style={{ textAlign: 'center' }}>
                       {!isSuperAdmin && !isSelf && (
                         <input
@@ -195,16 +214,79 @@ export default function UserTableTab({
                       </span>
                     </td>
                     <td>
-                      <OnlineStatusBadge isOnline={u.is_online} lastSeenAt={u.last_seen_at} size="sm" />
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'flex-start' }}>
+                        <OnlineStatusBadge isOnline={u.is_online} lastSeenAt={u.last_seen_at} size="sm" />
+                        {isLoginLocked && (
+                          <span
+                            data-testid={`locked-status-badge-${u.id}`}
+                            title="Conta temporariamente bloqueada por excesso de tentativas incorretas de senha"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              padding: '3px 8px',
+                              borderRadius: '999px',
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              color: '#fecaca',
+                              backgroundColor: 'rgba(239, 68, 68, 0.22)',
+                              border: '1px solid rgba(248, 113, 113, 0.55)',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            <Lock size={11} />
+                            <span>Bloqueado ({u.lockout_remaining_minutes || 1} min)</span>
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="text-secondary">
                       {new Date(u.created_at).toLocaleDateString('pt-BR')}
                     </td>
                     <td className="table-actions-cell">
                       {isSuperAdmin ? (
-                        <span className="text-muted" title="O Super Admin é protegido de edição">Protegido</span>
+                        <div className="table-actions-group">
+                          {isLoginLocked && handleUnlockUser ? (
+                            <button
+                              type="button"
+                              onClick={() => handleUnlockUser(u)}
+                              disabled={isUnlocking}
+                              className="table-action-btn"
+                              title="Resetar bloqueio de login por excesso de tentativas"
+                              data-testid={`unlock-user-btn-${u.id}`}
+                              style={{
+                                backgroundColor: 'rgba(16, 185, 129, 0.18)',
+                                color: '#6ee7b7',
+                                border: '1px solid rgba(16, 185, 129, 0.5)',
+                              }}
+                            >
+                              {isUnlocking ? <Loader2 size={13} className="spin" /> : <Unlock size={13} />}
+                              <span>{isUnlocking ? 'Desbloqueando...' : 'Desbloquear'}</span>
+                            </button>
+                          ) : (
+                            <span className="text-muted" title="O Super Admin é protegido de edição">Protegido</span>
+                          )}
+                        </div>
                       ) : (
                         <div className="table-actions-group">
+                          {isLoginLocked && handleUnlockUser && (
+                            <button
+                              type="button"
+                              onClick={() => handleUnlockUser(u)}
+                              disabled={isUnlocking}
+                              className="table-action-btn"
+                              title="Resetar bloqueio de login por excesso de tentativas"
+                              data-testid={`unlock-user-btn-${u.id}`}
+                              style={{
+                                backgroundColor: 'rgba(16, 185, 129, 0.18)',
+                                color: '#6ee7b7',
+                                border: '1px solid rgba(16, 185, 129, 0.5)',
+                              }}
+                            >
+                              {isUnlocking ? <Loader2 size={13} className="spin" /> : <Unlock size={13} />}
+                              <span>{isUnlocking ? 'Desbloqueando...' : 'Desbloquear'}</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleOpenEdit(u)}

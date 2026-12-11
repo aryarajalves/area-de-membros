@@ -42,6 +42,8 @@ export default function UserTableFiltersBar({
   setUserDateFilter,
   userSortOrder = 'newest',
   setUserSortOrder,
+  userLockedOnly = false,
+  setUserLockedOnly,
   handleClearUserFilters,
   selectedUserIds = [],
   setSelectedUserIds,
@@ -57,7 +59,8 @@ export default function UserTableFiltersBar({
     (userDddFilter && userDddFilter.trim()) ||
     (userMonthFilter && userMonthFilter !== 'all') ||
     (userDateFilter && userDateFilter.trim()) ||
-    (userSortOrder && userSortOrder !== 'newest')
+    (userSortOrder && userSortOrder !== 'newest') ||
+    Boolean(userLockedOnly)
   );
 
   const resetPagination = () => {
@@ -277,6 +280,7 @@ export default function UserTableFiltersBar({
                 if (setUserMonthFilter) setUserMonthFilter('all');
                 if (setUserDateFilter) setUserDateFilter('');
                 if (setUserSortOrder) setUserSortOrder('newest');
+                if (setUserLockedOnly) setUserLockedOnly(false);
                 setUsersPage(1);
               }
             }}

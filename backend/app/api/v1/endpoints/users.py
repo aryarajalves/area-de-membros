@@ -158,6 +158,7 @@ def list_users(
     month: Optional[str] = Query(None, description="Filtro por mês de cadastro"),
     date: Optional[str] = Query(None, description="Filtro por data específica YYYY-MM-DD"),
     sort: str = Query("newest", description="'newest' ou 'oldest'"),
+    locked_only: bool = Query(False, description="Filtrar apenas usuários com login bloqueado temporariamente"),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin_or_superadmin)
 ):
@@ -173,6 +174,7 @@ def list_users(
         month=month,
         date_str=date,
         sort=sort,
+        locked_only=locked_only,
     )
 
 @router.post(
@@ -432,6 +434,32 @@ def bulk_delete_users(
 
     db.commit()
     return {"message": f"{deleted_count} usuário(s) excluído(s) com sucesso.", "deleted_count": deleted_count}
+
+
+@router.post(
+    "/users/{user_id}/unlock",
+    summary="Desbloquear Conta de Usuário (Resetar Lockout de Login)",
+    description="Remove o bloqueio temporário por excesso de tentativas incorretas de login e zera o contador de tentativas falhas. Exige perfil de Admin ou SuperAdmin."
+)
+def unlock_user_account(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin_or_superadmin)
+):
+    target_user = db.query(User).filter(User.id == user_id).first()
+    if not target_user:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado.")
+
+    reset_failed_login(target_user, db)
+    logger.info(
+        f"[AUTH_SECURITY] Bloqueio de login do usuário {target_user.email} (ID: {target_user.id}) "
+        f"resetado manualmente por {current_user.email} (ID: {current_user.id})."
+    )
+    return {
+        "message": f"Bloqueio de login de {target_user.name} removido com sucesso.",
+        "user_id": target_user.id,
+        "is_login_locked": False,
+    }
 
 from app.api.v1.endpoints.users_password_reset import router as _password_reset_router
 from app.api.v1.endpoints.users_invites import (

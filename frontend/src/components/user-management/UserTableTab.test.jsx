@@ -154,4 +154,95 @@ describe('UserTableTab Component', () => {
     fireEvent.change(sortSelect, { target: { value: 'oldest' } });
     expect(handleSortChange).toHaveBeenCalledWith('oldest');
   });
+
+  it('exibe badge de bloqueio e botão Desbloquear para usuário com login bloqueado', () => {
+    const handleUnlockUser = vi.fn();
+    const lockedUsers = [
+      {
+        ...mockUsers[1],
+        is_login_locked: true,
+        lockout_remaining_minutes: 6,
+      },
+      {
+        ...mockUsers[2],
+        is_login_locked: false,
+        lockout_remaining_minutes: 0,
+      },
+    ];
+
+    render(
+      <UserTableTab
+        currentUser={{ id: 1, role: 'superadmin' }}
+        filteredUsers={lockedUsers}
+        paginatedUsers={lockedUsers}
+        userRoleFilter="all"
+        setUserRoleFilter={vi.fn()}
+        selectedUserIds={[]}
+        setSelectedUserIds={vi.fn()}
+        selectableUserIds={[2, 3]}
+        isAllUsersSelected={false}
+        toggleSelectAllUsers={vi.fn()}
+        toggleSelectUser={vi.fn()}
+        handleBulkDeleteUsers={vi.fn()}
+        handleOpenEdit={vi.fn()}
+        handleRequestPasswordReset={vi.fn()}
+        handleUnlockUser={handleUnlockUser}
+        unlockingUserId={null}
+        handleDeleteUser={vi.fn()}
+        usersPage={1}
+        setUsersPage={vi.fn()}
+        totalUserPages={1}
+        pageSize={20}
+      />
+    );
+
+    const badge = screen.getByTestId('locked-status-badge-2');
+    expect(badge).toHaveTextContent('Bloqueado (6 min)');
+    expect(screen.queryByTestId('locked-status-badge-3')).not.toBeInTheDocument();
+
+    const unlockBtn = screen.getByTestId('unlock-user-btn-2');
+    expect(unlockBtn).toHaveTextContent('Desbloquear');
+    expect(screen.queryByTestId('unlock-user-btn-3')).not.toBeInTheDocument();
+
+    fireEvent.click(unlockBtn);
+    expect(handleUnlockUser).toHaveBeenCalledWith(lockedUsers[0]);
+  });
+
+  it('desabilita o botão Desbloquear enquanto o desbloqueio está em andamento', () => {
+    const lockedUser = {
+      ...mockUsers[1],
+      is_login_locked: true,
+      lockout_remaining_minutes: 4,
+    };
+
+    render(
+      <UserTableTab
+        currentUser={{ id: 1, role: 'superadmin' }}
+        filteredUsers={[lockedUser]}
+        paginatedUsers={[lockedUser]}
+        userRoleFilter="all"
+        setUserRoleFilter={vi.fn()}
+        selectedUserIds={[]}
+        setSelectedUserIds={vi.fn()}
+        selectableUserIds={[2]}
+        isAllUsersSelected={false}
+        toggleSelectAllUsers={vi.fn()}
+        toggleSelectUser={vi.fn()}
+        handleBulkDeleteUsers={vi.fn()}
+        handleOpenEdit={vi.fn()}
+        handleRequestPasswordReset={vi.fn()}
+        handleUnlockUser={vi.fn()}
+        unlockingUserId={2}
+        handleDeleteUser={vi.fn()}
+        usersPage={1}
+        setUsersPage={vi.fn()}
+        totalUserPages={1}
+        pageSize={20}
+      />
+    );
+
+    const unlockBtn = screen.getByTestId('unlock-user-btn-2');
+    expect(unlockBtn).toBeDisabled();
+    expect(unlockBtn).toHaveTextContent('Desbloqueando...');
+  });
 });

@@ -113,3 +113,14 @@ export const requestPasswordResetApi = async (userId, token) => {
   if (!res.ok) throw new Error(data.detail || 'Erro ao gerar link de redefinição.');
   return data;
 };
+
+export const unlockUserAccountApi = async (userId, token) => {
+  const authToken = getStoredToken(token);
+  const res = await fetch(`/api/v1/auth/users/${userId}/unlock`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${authToken}` },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.detail || 'Erro ao desbloquear conta do usuário.');
+  return data;
+};

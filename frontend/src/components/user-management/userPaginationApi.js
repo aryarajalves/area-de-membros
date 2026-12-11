@@ -8,6 +8,7 @@ export async function fetchUsersPageApi({
   month = 'all',
   date = '',
   sort = 'newest',
+  lockedOnly = false,
   token,
 }) {
   const params = new URLSearchParams({
@@ -21,6 +22,7 @@ export async function fetchUsersPageApi({
   if (ddd && ddd.trim()) params.set('ddd', ddd.trim());
   if (month && month !== 'all') params.set('month', String(month));
   if (date && date.trim()) params.set('date', date.trim());
+  if (lockedOnly) params.set('locked_only', 'true');
 
   const res = await fetch(`/api/v1/auth/users?${params.toString()}`, {
     headers: { Authorization: `Bearer ${token}` },
@@ -28,13 +30,21 @@ export async function fetchUsersPageApi({
   if (!res.ok) return null;
   const data = await res.json();
   if (Array.isArray(data)) {
-    return { isServerPaginated: false, items: data, total: data.length, total_pages: 1 };
+    const lockedCount = data.filter((u) => u?.is_login_locked).length;
+    return {
+      isServerPaginated: false,
+      items: data,
+      total: data.length,
+      total_pages: 1,
+      locked_count: lockedCount,
+    };
   }
   return {
     isServerPaginated: true,
     items: data.items || [],
     total: data.total ?? 0,
     total_pages: data.total_pages ?? 1,
+    locked_count: data.locked_count ?? 0,
   };
 }
 

@@ -56,6 +56,7 @@ export function useUserManagement(currentUser) {
   const [userMonthFilter, setUserMonthFilter] = useState('all');
   const [userDateFilter, setUserDateFilter] = useState('');
   const [userSortOrder, setUserSortOrder] = useState('newest');
+  const [userLockedOnly, setUserLockedOnly] = useState(false);
   const [inviteStatusFilter, setInviteStatusFilter] = useState('all');
 
   const handleClearUserFilters = () => {
@@ -66,6 +67,7 @@ export function useUserManagement(currentUser) {
     setUserMonthFilter('all');
     setUserDateFilter('');
     setUserSortOrder('newest');
+    setUserLockedOnly(false);
     setUsersPage(1);
     setSelectedUserIds([]);
   };
@@ -73,7 +75,7 @@ export function useUserManagement(currentUser) {
   // Paginação (20 por página)
   const [usersPage, setUsersPage] = useState(1);
   const [invitesPage, setInvitesPage] = useState(1);
-  const [serverUsersState, setServerUsersState] = useState({ paginated: false, total: 0, totalPages: 1 });
+  const [serverUsersState, setServerUsersState] = useState({ paginated: false, total: 0, totalPages: 1, lockedCount: 0 });
   const [serverInvitesState, setServerInvitesState] = useState({ paginated: false, total: 0, totalPages: 1 });
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [debouncedDdd, setDebouncedDdd] = useState('');
@@ -110,6 +112,7 @@ export function useUserManagement(currentUser) {
         month: userMonthFilter,
         date: userDateFilter,
         sort: userSortOrder,
+        lockedOnly: userLockedOnly,
         token: localStorage.getItem('auth_token'),
       });
       if (result) {
@@ -118,10 +121,11 @@ export function useUserManagement(currentUser) {
           paginated: result.isServerPaginated,
           total: result.total,
           totalPages: result.total_pages,
+          lockedCount: result.locked_count ?? 0,
         });
       }
     } catch (err) { console.error(err); }
-  }, [usersPage, debouncedSearch, userRoleFilter, userDdiFilter, debouncedDdd, userMonthFilter, userDateFilter, userSortOrder]);
+  }, [usersPage, debouncedSearch, userRoleFilter, userDdiFilter, debouncedDdd, userMonthFilter, userDateFilter, userSortOrder, userLockedOnly]);
 
   const fetchInvites = useCallback(async () => {
     try {
@@ -367,7 +371,7 @@ export function useUserManagement(currentUser) {
   };
 
   // Filtros e ordenação (quando servidor já pagina, não refiltra/fatia localmente)
-  const filteredUsers = serverUsersState.paginated
+  const baseFilteredUsers = serverUsersState.paginated
     ? users
     : filterUsersList(users, {
         searchTerm: userSearchTerm,
@@ -378,6 +382,12 @@ export function useUserManagement(currentUser) {
         dateFilter: userDateFilter,
         sortOrder: userSortOrder,
       });
+  const filteredUsers = !serverUsersState.paginated && userLockedOnly
+    ? baseFilteredUsers.filter((u) => u.is_login_locked)
+    : baseFilteredUsers;
+  const lockedUsersCount = serverUsersState.paginated
+    ? serverUsersState.lockedCount
+    : users.filter((u) => u.is_login_locked).length;
   const filteredInvites = serverInvitesState.paginated
     ? invites
     : invites.filter((inv) => {
@@ -442,51 +452,23 @@ export function useUserManagement(currentUser) {
   const canCreate = currentUser?.role === 'superadmin' || currentUser?.role === 'admin';
 
   return {
-    activeSubTab,
-    handleSelectSubTab,
-    users,
-    invites,
-    courses,
-    selectedCourseIds,
-    setSelectedCourseIds,
-    courseAccessMap,
-    setCourseAccessMap,
-    fetchUsers,
-    fetchInvites,
-    fetchCourses,
-    modalOpen,
-    setModalOpen,
-    inviteRole,
-    setInviteRole,
-    expireHours,
-    setExpireHours,
-    generatedInvite,
-    setGeneratedInvite,
-    copied,
-    error,
-    setError,
-    handleCreateInvite,
-    copyToClipboard,
-    editModalOpen,
-    setEditModalOpen,
-    editingUser,
-    selectedRole,
-    setSelectedRole,
-    handleOpenEdit,
-    handleSaveRole,
-    resetModalOpen,
-    setResetModalOpen,
-    resetData,
-    resetCopied,
-    handleRequestPasswordReset,
-    copyResetLink,
-    confirmDeleteModal,
-    closeConfirmDeleteModal, handleDeleteUser, handleBulkDeleteUsers,
+    activeSubTab, handleSelectSubTab, users, invites, courses,
+    selectedCourseIds, setSelectedCourseIds, courseAccessMap, setCourseAccessMap,
+    fetchUsers, fetchInvites, fetchCourses,
+    modalOpen, setModalOpen, inviteRole, setInviteRole, expireHours, setExpireHours,
+    generatedInvite, setGeneratedInvite, copied, error, setError,
+    handleCreateInvite, copyToClipboard,
+    editModalOpen, setEditModalOpen, editingUser, selectedRole, setSelectedRole,
+    handleOpenEdit, handleSaveRole,
+    resetModalOpen, setResetModalOpen, resetData, resetCopied,
+    handleRequestPasswordReset, copyResetLink,
+    confirmDeleteModal, closeConfirmDeleteModal, handleDeleteUser, handleBulkDeleteUsers,
     handleDeleteInvite, handleBulkDeleteInvites,
     userRoleFilter, setUserRoleFilter, userSearchTerm, setUserSearchTerm,
     userDdiFilter, setUserDdiFilter, userDddFilter, setUserDddFilter,
     userMonthFilter, setUserMonthFilter, userDateFilter, setUserDateFilter,
-    userSortOrder, setUserSortOrder, handleClearUserFilters,
+    userSortOrder, setUserSortOrder, userLockedOnly, setUserLockedOnly,
+    lockedUsersCount, handleClearUserFilters,
     inviteStatusFilter, setInviteStatusFilter,
     usersPage, setUsersPage, totalUserPages, totalUsersCount, filteredUsers, paginatedUsers,
     invitesPage, setInvitesPage, totalInvitePages, totalInvitesCount, filteredInvites, paginatedInvites,
