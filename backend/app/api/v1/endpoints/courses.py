@@ -933,6 +933,16 @@ def create_lesson_comment(
         content=comment_in.content.strip()
     )
     db.add(new_comment)
+
+    # Se um admin/superadmin responder a um comentário, marca automaticamente o comentário raiz como lido
+    if parent_id is not None and current_user.role in ["admin", "superadmin"]:
+        from app.models.course import utc_now
+        parent_root = db.query(LessonComment).filter(LessonComment.id == parent_id).first()
+        if parent_root and not parent_root.is_read_by_admin:
+            parent_root.is_read_by_admin = True
+            parent_root.read_at = utc_now()
+            parent_root.read_by_user_id = current_user.id
+
     db.commit()
     db.refresh(new_comment)
     return new_comment

@@ -83,5 +83,42 @@ def test_manage_course_comments_and_likes_listing():
         assert likes_data["total"] == 1
         assert likes_data["items"][0]["user_name"] == "Mireille Aluna"
         assert likes_data["items"][0]["user_email"] == "cm_aluno@example.com"
+
+        # Marca comentário como lido manualmente e verifica filtro unread/read
+        res_mark_read = client.patch(
+            f"/api/v1/courses/comments/{c_unanswered.id}/read",
+            json={"is_read": True},
+            headers=_auth(admin.id),
+        )
+        assert res_mark_read.status_code == 200
+        assert res_mark_read.json()["is_read_by_admin"] is True
+
+        res_read = client.get(
+            f"/api/v1/courses/comments/manage?course_id={course.id}&status=read",
+            headers=_auth(admin.id),
+        )
+        assert res_read.status_code == 200
+        assert res_read.json()["total"] == 1
+        assert res_read.json()["items"][0]["id"] == c_unanswered.id
+        assert res_read.json()["items"][0]["is_read_by_admin"] is True
+
+        res_unread = client.get(
+            f"/api/v1/courses/comments/manage?course_id={course.id}&status=unread",
+            headers=_auth(admin.id),
+        )
+        assert res_unread.status_code == 200
+        assert res_unread.json()["total"] == 1
+        assert res_unread.json()["items"][0]["id"] == c_answered.id
+
+        # Quando admin responde a um comentário não lido, ele é marcado como lido automaticamente
+        res_reply = client.post(
+            f"/api/v1/courses/{course.id}/modules/{mod.id}/lessons/{lesson.id}/comments",
+            json={"content": "Resposta oficial", "parent_id": c_answered.id},
+            headers=_auth(admin.id),
+        )
+        assert res_reply.status_code == 201
+        db.expire_all()
+        refreshed = db.query(LessonComment).filter(LessonComment.id == c_answered.id).first()
+        assert refreshed.is_read_by_admin is True
     finally:
         db.close()

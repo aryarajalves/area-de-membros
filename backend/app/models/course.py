@@ -175,11 +175,14 @@ class LessonComment(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     parent_id = Column(Integer, ForeignKey("lesson_comments.id", ondelete="CASCADE"), nullable=True, index=True)
     content = Column(Text, nullable=False)
+    is_read_by_admin = Column(Boolean, default=False, nullable=False, index=True)
+    read_at = Column(DateTime, nullable=True)
+    read_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     created_at = Column(DateTime, default=utc_now)
     updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
     lesson = relationship("Lesson", back_populates="comments")
-    user = relationship("User")
+    user = relationship("User", foreign_keys=[user_id])
     replies = relationship(
         "LessonComment",
         backref=backref("parent", remote_side=[id]),

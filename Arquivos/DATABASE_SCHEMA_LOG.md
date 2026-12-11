@@ -2,6 +2,12 @@
 
 Registro de migrações e atualizações estruturais do banco de dados (PostgreSQL/SQLite) do **Projeto Base**.
 
+### [10/12/2026] - Leitura Administrativa em Comentários das Aulas
+- **Tabela afetada:** `lesson_comments`
+- **Colunas adicionadas:** `is_read_by_admin` (`BOOLEAN NOT NULL DEFAULT FALSE`), `read_at` (`TIMESTAMP`), `read_by_user_id` (`INTEGER REFERENCES users(id) ON DELETE SET NULL`).
+- **Índice criado:** `ix_lesson_comments_is_read_by_admin`.
+- **Script de migração:** `backend/scripts/migrate_lesson_comments_read.py` e auto-migração automática no startup (`backend/app/services/startup_migrations.py`).
+
 ### [30/11/2026] - Índices Compostos para Paginação e Ordenação Determinística (Onda 3)
 - **Objetivo:** Acelerar consultas paginadas com filtro e `ORDER BY ..., id` nas tabelas de maior crescimento do sistema (aulas, funis, comunidade, stories, suporte e chat).
 - **Índices Criados (17 índices compostos):**

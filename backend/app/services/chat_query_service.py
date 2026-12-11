@@ -250,6 +250,32 @@ def mark_user_mention_read(db: Session, user: User, mention_id: int):
     return {"ok": True, "message": "Menção marcada como lida."}
 
 
+def mark_user_thread_reply_read(db: Session, user: User, message_id: int):
+    """Marca uma resposta em thread do usuário como lida e notifica via WebSocket."""
+    from sqlalchemy.orm import aliased
+    ParentMessage = aliased(ChatMessage)
+
+    reply_msg = (
+        db.query(ChatMessage)
+        .join(ParentMessage, ChatMessage.parent_id == ParentMessage.id)
+        .filter(
+            ChatMessage.id == message_id,
+            ChatMessage.parent_id.isnot(None),
+            ParentMessage.user_id == user.id,
+            ChatMessage.user_id != user.id,
+        )
+        .first()
+    )
+    if not reply_msg:
+        raise HTTPException(status_code=404, detail="Notificação de thread não encontrada.")
+
+    reply_msg.is_read = True
+    db.commit()
+    from app.services.chat_ws_manager import chat_manager
+    chat_manager.send_to_user_sync(user.id, "notifications_updated", {"user_id": user.id})
+    return {"ok": True, "message": "Resposta da thread marcada como lida."}
+
+
 def mark_user_all_notifications_read(db: Session, user: User):
     """Marca todas as notificações do usuário como lidas e notifica via WebSocket."""
     from sqlalchemy.orm import aliased

@@ -52,6 +52,12 @@ describe('LessonCommentsManagement', () => {
           }),
         });
       }
+      if (url.includes('/api/v1/courses/comments/50/read')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ id: 50, is_read_by_admin: true, read_at: '2026-12-10T23:00:00Z' }),
+        });
+      }
       if (opts?.method === 'POST') {
         return Promise.resolve({ ok: true, json: async () => ({ id: 51, content: 'Obrigado!' }) });
       }
@@ -59,7 +65,7 @@ describe('LessonCommentsManagement', () => {
     });
   });
 
-  it('renders comments, opens likes modal and sends inline reply', async () => {
+  it('renders comments with date, toggles read status, opens likes modal and sends inline reply', async () => {
     render(
       <ToastProvider>
         <LessonCommentsManagement />
@@ -67,8 +73,30 @@ describe('LessonCommentsManagement', () => {
     );
 
     await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('status=unread'),
+        expect.any(Object)
+      );
       expect(screen.getByTestId('managed-comment-card-50')).toBeInTheDocument();
       expect(screen.getByText('Amo essas aulas com analogias')).toBeInTheDocument();
+      expect(screen.getByTestId('managed-comment-date-50')).toBeInTheDocument();
+      expect(screen.getByTestId('managed-comment-read-badge-50')).toHaveTextContent('Não lido');
+    });
+
+    // Marca como lido (sai da listagem quando o filtro ativo é "unread")
+    fireEvent.click(screen.getByTestId('managed-comment-toggle-read-50'));
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        '/api/v1/courses/comments/50/read',
+        expect.objectContaining({ method: 'PATCH' })
+      );
+      expect(screen.queryByTestId('managed-comment-card-50')).not.toBeInTheDocument();
+    });
+
+    // Muda filtro para "all" para continuar testando curtidas e resposta inline
+    fireEvent.change(screen.getByTestId('comments-manage-status-filter'), { target: { value: 'all' } });
+    await waitFor(() => {
+      expect(screen.getByTestId('managed-comment-card-50')).toBeInTheDocument();
     });
 
     // Abre modal de quem curtiu
@@ -79,14 +107,14 @@ describe('LessonCommentsManagement', () => {
     });
     fireEvent.click(screen.getByTestId('close-comment-likes-modal-btn'));
 
-    // Responde inline
+    // Responde inline (com module_id correto)
     fireEvent.click(screen.getByTestId('managed-comment-reply-btn-50'));
     fireEvent.change(screen.getByTestId('managed-comment-reply-input-50'), { target: { value: 'Obrigado pelo carinho!' } });
     fireEvent.click(screen.getByTestId('managed-comment-reply-submit-50'));
 
     await waitFor(() => {
       expect(global.fetch).toHaveBeenCalledWith(
-        '/api/v1/courses/10/lessons/3/comments',
+        '/api/v1/courses/10/modules/2/lessons/3/comments',
         expect.objectContaining({ method: 'POST' })
       );
     });

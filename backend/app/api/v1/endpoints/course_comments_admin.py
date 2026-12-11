@@ -3,13 +3,18 @@ import math
 from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy import exists, func, or_
 from sqlalchemy.orm import Session, aliased
 
 from app.api.v1.endpoints.users_deps import require_admin_or_superadmin
 from app.core.database import get_db
-from app.models.course import Course, Lesson, LessonComment, LessonCommentLike, Module
+from app.models.course import Course, Lesson, LessonComment, LessonCommentLike, Module, utc_now
 from app.models.user import User
+
+
+class CommentAdminReadPayload(BaseModel):
+    is_read: bool
 
 router = APIRouter(prefix="/courses/comments", tags=["Gestão de Comentários"])
 
@@ -44,6 +49,10 @@ def list_managed_course_comments(
         base_query = base_query.filter(~has_reply_expr)
     elif status == "answered":
         base_query = base_query.filter(has_reply_expr)
+    elif status == "unread":
+        base_query = base_query.filter(LessonComment.is_read_by_admin == False)
+    elif status == "read":
+        base_query = base_query.filter(LessonComment.is_read_by_admin == True)
 
     if search and search.strip():
         term = f"%{search.strip()}%"
@@ -129,6 +138,8 @@ def list_managed_course_comments(
             "user_avatar": u.avatar_url,
             "likes_count": likes_map.get(c.id, 0),
             "liked_by_me": c.id in liked_by_me_set,
+            "is_read_by_admin": bool(c.is_read_by_admin),
+            "read_at": c.read_at.isoformat() if c.read_at else None,
             "replies_count": len(reps),
             "replies": reps,
         })
@@ -184,4 +195,36 @@ def list_comment_likes_users(
         "page": page,
         "limit": limit,
         "total_pages": total_pages,
+    }
+
+
+@router.patch("/{comment_id}/read")
+def toggle_comment_admin_read(
+    comment_id: int,
+    payload: CommentAdminReadPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin_or_superadmin),
+):
+    """Marca ou desmarca um comentário raiz de aula como lido globalmente pela administração."""
+    comment = db.query(LessonComment).filter(
+        LessonComment.id == comment_id,
+        LessonComment.parent_id.is_(None),
+    ).first()
+    if not comment:
+        raise HTTPException(status_code=404, detail="Comentário não encontrado.")
+
+    comment.is_read_by_admin = bool(payload.is_read)
+    if payload.is_read:
+        comment.read_at = utc_now()
+        comment.read_by_user_id = current_user.id
+    else:
+        comment.read_at = None
+        comment.read_by_user_id = None
+
+    db.commit()
+    db.refresh(comment)
+    return {
+        "id": comment.id,
+        "is_read_by_admin": bool(comment.is_read_by_admin),
+        "read_at": comment.read_at.isoformat() if comment.read_at else None,
     }

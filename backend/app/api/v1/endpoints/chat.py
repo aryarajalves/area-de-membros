@@ -35,6 +35,7 @@ from app.services.chat_query_service import (
     get_user_chat_notifications,
     get_chat_notification_counts,
     mark_user_mention_read,
+    mark_user_thread_reply_read,
     mark_user_all_notifications_read,
 )
 
@@ -841,6 +842,19 @@ def mark_mention_as_read(
 ):
     """Marca uma notificação de menção como lida."""
     return mark_user_mention_read(db, current_user, mention_id)
+
+
+@router.patch(
+    "/threads/{message_id}/read",
+    summary="Marcar Resposta em Thread como Lida"
+)
+def mark_thread_reply_as_read(
+    message_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Marca uma notificação de resposta em thread como lida."""
+    return mark_user_thread_reply_read(db, current_user, message_id)
 
 
 @router.get(

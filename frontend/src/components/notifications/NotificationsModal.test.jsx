@@ -117,4 +117,45 @@ describe('NotificationsModal and NotificationItemCard Components', () => {
     unmount();
     expect(document.body.style.overflow).toBe('auto');
   });
+
+  it('marks thread_reply as read via /threads/{id}/read and removes it from inbox', async () => {
+    const unreadThread = { ...mockItemThread, is_read: false };
+    global.fetch = vi.fn().mockImplementation((url) => {
+      if (url.includes('/counts')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ inbox: 1, mentions: 0, threads: 1, total_unread: 1 }),
+        });
+      }
+      if (url.includes('/threads/102/read')) {
+        return Promise.resolve({ ok: true, json: async () => ({ ok: true }) });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => [unreadThread],
+      });
+    });
+
+    render(
+      <NotificationsModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onNavigateToMessage={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Promovaweb')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTitle('Marcar como lida'));
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        '/api/v1/chat/threads/102/read',
+        expect.objectContaining({ method: 'PATCH' })
+      );
+      expect(screen.queryByText('Promovaweb')).not.toBeInTheDocument();
+    });
+  });
 });

@@ -1,10 +1,29 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   MessageSquare, Search, ExternalLink, Heart, CornerDownRight,
-  Trash2, Send, ChevronLeft, ChevronRight, RefreshCw
+  Trash2, Send, ChevronLeft, ChevronRight, RefreshCw, CheckCheck, Clock
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import LessonCommentLikesModal from '../course-classroom/LessonCommentLikesModal';
+
+const formatCommentDateTime = (isoStr) => {
+  if (!isoStr) return '';
+  try {
+    const normalized = /Z$|[+-]\d{2}:\d{2}$/.test(isoStr) ? isoStr : `${isoStr}Z`;
+    const dt = new Date(normalized);
+    if (Number.isNaN(dt.getTime())) return '';
+    return new Intl.DateTimeFormat('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(dt);
+  } catch {
+    return '';
+  }
+};
 
 export default function LessonCommentsManagement({ bgColor = '#090d16' }) {
   const { addToast } = useToast();
@@ -18,7 +37,7 @@ export default function LessonCommentsManagement({ bgColor = '#090d16' }) {
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [courseId, setCourseId] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('unread');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
@@ -30,6 +49,7 @@ export default function LessonCommentsManagement({ bgColor = '#090d16' }) {
   const [likesModalCommentId, setLikesModalCommentId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [togglingReadId, setTogglingReadId] = useState(null);
 
   const getToken = () => localStorage.getItem('auth_token');
 
@@ -84,7 +104,7 @@ export default function LessonCommentsManagement({ bgColor = '#090d16' }) {
 
   const handleToggleLike = async (item) => {
     try {
-      const res = await fetch(`/api/v1/courses/${item.course_id}/lessons/${item.lesson_id}/comments/${item.id}/like`, {
+      const res = await fetch(`/api/v1/courses/${item.course_id}/modules/${item.module_id}/lessons/${item.lesson_id}/comments/${item.id}/like`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${getToken()}` },
       });
@@ -98,11 +118,41 @@ export default function LessonCommentsManagement({ bgColor = '#090d16' }) {
     }
   };
 
+  const handleToggleRead = async (item) => {
+    const nextRead = !item.is_read_by_admin;
+    setTogglingReadId(item.id);
+    try {
+      const res = await fetch(`/api/v1/courses/comments/${item.id}/read`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${getToken()}`,
+        },
+        body: JSON.stringify({ is_read: nextRead }),
+      });
+      if (!res.ok) throw new Error('Erro ao atualizar status de leitura.');
+      const data = await res.json();
+      setItems((prev) => {
+        if ((statusFilter === 'unread' && data.is_read_by_admin) || (statusFilter === 'read' && !data.is_read_by_admin)) {
+          return prev.filter((c) => c.id !== item.id);
+        }
+        return prev.map((c) => (
+          c.id === item.id ? { ...c, is_read_by_admin: data.is_read_by_admin, read_at: data.read_at } : c
+        ));
+      });
+      addToast(nextRead ? 'Comentário marcado como lido.' : 'Comentário marcado como não lido.', 'success');
+    } catch (err) {
+      addToast(err.message || 'Erro ao atualizar status de leitura.', 'error');
+    } finally {
+      setTogglingReadId(null);
+    }
+  };
+
   const handleSendReply = async (item) => {
     if (!replyText.trim()) return;
     setSubmittingReply(true);
     try {
-      const res = await fetch(`/api/v1/courses/${item.course_id}/lessons/${item.lesson_id}/comments`, {
+      const res = await fetch(`/api/v1/courses/${item.course_id}/modules/${item.module_id}/lessons/${item.lesson_id}/comments`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -126,7 +176,7 @@ export default function LessonCommentsManagement({ bgColor = '#090d16' }) {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      const res = await fetch(`/api/v1/courses/${deleteTarget.course_id}/lessons/${deleteTarget.lesson_id}/comments/${deleteTarget.id}`, {
+      const res = await fetch(`/api/v1/courses/${deleteTarget.course_id}/modules/${deleteTarget.module_id}/lessons/${deleteTarget.lesson_id}/comments/${deleteTarget.id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${getToken()}` },
       });
@@ -211,6 +261,8 @@ export default function LessonCommentsManagement({ bgColor = '#090d16' }) {
             style={{ backgroundColor: isLightBg ? '#f8fafc' : '#0e1117', color: textColor, border: cardBorder, borderRadius: '8px', padding: '8px 12px', fontSize: '13px' }}
           >
             <option value="all">Todos os Status</option>
+            <option value="unread">Não lidos</option>
+            <option value="read">Lidos</option>
             <option value="unanswered">Sem Resposta</option>
             <option value="answered">Respondidos</option>
           </select>
@@ -228,14 +280,18 @@ export default function LessonCommentsManagement({ bgColor = '#090d16' }) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {items.map((item) => {
             const isAnswered = item.replies_count > 0;
+            const isRead = Boolean(item.is_read_by_admin);
+            const formattedDate = formatCommentDateTime(item.created_at);
             return (
               <div
                 key={item.id}
                 data-testid={`managed-comment-card-${item.id}`}
                 style={{
-                  backgroundColor: cardBg, border: cardBorder,
-                  borderLeft: isAnswered ? '4px solid #10b981' : '4px solid #f59e0b',
+                  backgroundColor: isRead ? (isLightBg ? '#f8fafc' : 'rgba(22, 27, 36, 0.72)') : cardBg,
+                  border: cardBorder,
+                  borderLeft: isRead ? '4px solid #10b981' : isAnswered ? '4px solid #38bdf8' : '4px solid #f59e0b',
                   borderRadius: '12px', padding: '16px 20px',
+                  opacity: isRead ? 0.92 : 1,
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
@@ -247,23 +303,68 @@ export default function LessonCommentsManagement({ bgColor = '#090d16' }) {
                     }}>
                       {isAnswered ? `Respondido (${item.replies_count})` : 'Sem Resposta'}
                     </span>
+                    <span
+                      data-testid={`managed-comment-read-badge-${item.id}`}
+                      style={{
+                        fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '999px',
+                        display: 'inline-flex', alignItems: 'center', gap: '4px',
+                        backgroundColor: isRead ? 'rgba(16,185,129,0.16)' : 'rgba(148,163,184,0.14)',
+                        color: isRead ? '#34d399' : subTextColor,
+                      }}
+                    >
+                      {isRead && <CheckCheck size={12} />}
+                      <span>{isRead ? 'Lido' : 'Não lido'}</span>
+                    </span>
                     <span style={{ fontSize: '12px', color: subTextColor }}>
                       {item.course_title} &gt; {item.module_title} &gt; <strong style={{ color: textColor }}>{item.lesson_title}</strong>
                     </span>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleOpenLesson(item)}
-                    style={{ background: 'rgba(56, 189, 248, 0.1)', border: '1px solid rgba(56, 189, 248, 0.3)', color: '#38bdf8', borderRadius: '7px', padding: '4px 10px', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                  >
-                    <ExternalLink size={12} />
-                    <span>Ir para a Aula</span>
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      disabled={togglingReadId === item.id}
+                      onClick={() => handleToggleRead(item)}
+                      data-testid={`managed-comment-toggle-read-${item.id}`}
+                      style={{
+                        background: isRead ? 'rgba(16, 185, 129, 0.14)' : 'rgba(255, 255, 255, 0.05)',
+                        border: isRead ? '1px solid rgba(16, 185, 129, 0.35)' : cardBorder,
+                        color: isRead ? '#34d399' : textColor,
+                        borderRadius: '7px',
+                        padding: '4px 10px',
+                        fontSize: '11.5px',
+                        fontWeight: 600,
+                        cursor: togglingReadId === item.id ? 'wait' : 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                      }}
+                    >
+                      <CheckCheck size={13} />
+                      <span>{togglingReadId === item.id ? 'Salvando...' : isRead ? 'Lido (desmarcar)' : 'Marcar como lido'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenLesson(item)}
+                      style={{ background: 'rgba(56, 189, 248, 0.1)', border: '1px solid rgba(56, 189, 248, 0.3)', color: '#38bdf8', borderRadius: '7px', padding: '4px 10px', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                    >
+                      <ExternalLink size={12} />
+                      <span>Ir para a Aula</span>
+                    </button>
+                  </div>
                 </div>
 
-                <div style={{ fontSize: '13px', fontWeight: 600, color: textColor, marginBottom: '4px' }}>
-                  {item.user_name} <span style={{ fontWeight: 400, color: subTextColor, fontSize: '12px' }}>({item.user_email})</span>
+                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px', fontSize: '13px', fontWeight: 600, color: textColor, marginBottom: '4px' }}>
+                  <span>{item.user_name} <span style={{ fontWeight: 400, color: subTextColor, fontSize: '12px' }}>({item.user_email})</span></span>
+                  {formattedDate && (
+                    <span
+                      data-testid={`managed-comment-date-${item.id}`}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', fontWeight: 500, color: subTextColor }}
+                    >
+                      <Clock size={11} />
+                      <span>{formattedDate}</span>
+                    </span>
+                  )}
                 </div>
                 <p style={{ margin: '0 0 10px', fontSize: '13.5px', color: textColor, whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
                   {item.content}
@@ -271,11 +372,18 @@ export default function LessonCommentsManagement({ bgColor = '#090d16' }) {
 
                 {item.replies?.length > 0 && (
                   <div style={{ marginLeft: '14px', paddingLeft: '12px', borderLeft: '2px solid rgba(255,255,255,0.1)', display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '10px' }}>
-                    {item.replies.map((rep) => (
-                      <div key={rep.id} style={{ fontSize: '12.5px', color: subTextColor, backgroundColor: isLightBg ? '#f8fafc' : 'rgba(255,255,255,0.03)', padding: '6px 10px', borderRadius: '8px' }}>
-                        <strong style={{ color: textColor }}>{rep.user_name}:</strong> {rep.content}
-                      </div>
-                    ))}
+                    {item.replies.map((rep) => {
+                      const repDate = formatCommentDateTime(rep.created_at);
+                      return (
+                        <div key={rep.id} style={{ fontSize: '12.5px', color: subTextColor, backgroundColor: isLightBg ? '#f8fafc' : 'rgba(255,255,255,0.03)', padding: '6px 10px', borderRadius: '8px' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '2px', flexWrap: 'wrap' }}>
+                            <strong style={{ color: textColor }}>{rep.user_name}</strong>
+                            {repDate && <span style={{ fontSize: '11px', color: subTextColor }}>{repDate}</span>}
+                          </div>
+                          <div>{rep.content}</div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
 

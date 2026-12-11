@@ -36,7 +36,7 @@ export default function NotificationsModal({
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
-      document.body.style.overflow = originalOverflow;
+      document.body.style.overflow = originalOverflow === 'hidden' ? '' : originalOverflow;
     };
   }, [isOpen]);
 
@@ -60,10 +60,12 @@ export default function NotificationsModal({
   }, []);
 
   // Buscar lista de notificações
-  const fetchNotifications = useCallback(async () => {
+  const fetchNotifications = useCallback(async ({ silent = false } = {}) => {
     const token = getAuthToken();
     if (!token) return;
-    setLoading(true);
+    if (!silent) {
+      setLoading(true);
+    }
     try {
       const res = await fetch(`/api/v1/chat/notifications?tab=${activeTab}&limit=50`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -75,17 +77,19 @@ export default function NotificationsModal({
     } catch (err) {
       console.error('Erro ao carregar notificações:', err);
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, [activeTab]);
 
   useEffect(() => {
     if (isOpen) {
-      fetchNotifications();
+      fetchNotifications({ silent: false });
       fetchCounts();
 
       const intervalId = setInterval(() => {
-        fetchNotifications();
+        fetchNotifications({ silent: true });
         fetchCounts();
       }, 4000);
 
@@ -100,15 +104,23 @@ export default function NotificationsModal({
     const token = getAuthToken();
     if (!token) return;
     try {
-      if (item.type === 'mention') {
-        await fetch(`/api/v1/chat/mentions/${item.id}/read`, {
-          method: 'PATCH',
-          headers: { Authorization: `Bearer ${token}` },
-        });
-      }
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n))
-      );
+      const endpoint = item.type === 'mention'
+        ? `/api/v1/chat/mentions/${item.id}/read`
+        : `/api/v1/chat/threads/${item.id}/read`;
+      const res = await fetch(endpoint, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+
+      setNotifications((prev) => {
+        if (activeTab === 'inbox') {
+          return prev.filter((n) => !(n.id === item.id && n.type === item.type));
+        }
+        return prev.map((n) =>
+          n.id === item.id && n.type === item.type ? { ...n, is_read: true } : n
+        );
+      });
       fetchCounts();
       window.dispatchEvent(new CustomEvent('notifications_updated'));
     } catch (err) {
@@ -127,7 +139,9 @@ export default function NotificationsModal({
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
-        setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+        setNotifications((prev) =>
+          activeTab === 'inbox' ? [] : prev.map((n) => ({ ...n, is_read: true }))
+        );
         setCounts({ inbox: 0, mentions: 0, threads: 0, total_unread: 0 });
         window.dispatchEvent(new CustomEvent('notifications_updated'));
       }
@@ -168,7 +182,7 @@ export default function NotificationsModal({
       <div
         style={{
           width: '100%',
-          maxWidth: '560px',
+          maxWidth: '580px',
           height: '620px',
           maxHeight: '90vh',
           backgroundColor: '#0f172a',
@@ -267,11 +281,11 @@ export default function NotificationsModal({
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '8px',
-            padding: '10px 16px',
+            flexWrap: 'wrap',
+            gap: '6px',
+            padding: '10px 14px',
             borderBottom: '1px solid rgba(255, 255, 255, 0.06)',
             backgroundColor: '#0c1322',
-            overflowX: 'auto',
           }}
         >
           {TABS.map((tab) => {
@@ -287,10 +301,10 @@ export default function NotificationsModal({
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '6px',
-                  padding: '6px 12px',
+                  gap: '5px',
+                  padding: '6px 10px',
                   borderRadius: '8px',
-                  fontSize: '0.8rem',
+                  fontSize: '0.76rem',
                   fontWeight: 600,
                   cursor: 'pointer',
                   backgroundColor: isActive ? 'rgba(56, 189, 248, 0.15)' : 'transparent',
