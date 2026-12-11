@@ -47,7 +47,7 @@ export default function ChatDmModal({
     window.addEventListener('open_course_lesson', handleCloseModal);
     window.addEventListener('close_dm_modal', handleCloseModal);
     return () => {
-      document.body.style.overflow = originalOverflow;
+      document.body.style.overflow = originalOverflow === 'hidden' ? '' : originalOverflow;
       window.removeEventListener('open_course_lesson', handleCloseModal);
       window.removeEventListener('close_dm_modal', handleCloseModal);
     };
@@ -316,10 +316,14 @@ export default function ChatDmModal({
   const modalContent = (
     <div
       data-testid="chat-dm-modal"
+      onWheel={(e) => {
+        if (e.target === e.currentTarget) e.preventDefault();
+      }}
       style={{
         position: 'fixed', inset: 0, backgroundColor: 'rgba(0, 0, 0, 0.75)',
         backdropFilter: 'blur(5px)', zIndex: 1000002, display: 'flex',
         alignItems: 'center', justifyContent: 'center', padding: '16px',
+        overscrollBehavior: 'contain',
       }}
     >
       <div

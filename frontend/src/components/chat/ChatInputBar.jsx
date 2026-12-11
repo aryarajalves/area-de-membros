@@ -163,6 +163,7 @@ export default function ChatInputBar({
 
   const handleTriggerMention = () => {
     setShowMentionPopup((prev) => !prev);
+    setMentionFilter('');
     setShowEmojiPicker(false);
     setShowGifPicker(false);
     if (!text.includes('@')) {
@@ -215,7 +216,7 @@ export default function ChatInputBar({
     setText(val);
 
     const lastAt = val.lastIndexOf('@');
-    if (lastAt !== -1 && lastAt >= val.length - 15) {
+    if (lastAt !== -1 && lastAt >= val.length - 30) {
       const afterAt = val.slice(lastAt + 1);
       if (!afterAt.includes(' ')) {
         setMentionFilter(afterAt);

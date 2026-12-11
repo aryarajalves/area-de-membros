@@ -497,6 +497,84 @@ def run_course_health_audit(
     return serialize_audit_record(audit_record)
 
 
+def attach_ui_audit_report(
+    db: Session,
+    audit_id: int,
+    ui_report: Dict[str, Any],
+) -> Optional[Dict[str, Any]]:
+    """Anexa o relatório da varredura de interface (barra lateral/botões) a uma auditoria existente."""
+    record = db.query(CourseHealthAudit).filter(CourseHealthAudit.id == audit_id).first()
+    if not record:
+        return None
+
+    issues: List[Dict[str, Any]] = json.loads(record.issues_json) if record.issues_json else []
+    perf_metrics: Dict[str, Any] = json.loads(record.perf_metrics_json) if record.perf_metrics_json else {}
+
+    # Remove issues anteriores de ui_audit caso seja reenviado
+    issues = [i for i in issues if i.get("category") != "ui_audit"]
+
+    sections = ui_report.get("sections") or []
+    ui_error_count = 0
+    for sec in sections:
+        label = sec.get("label") or sec.get("id") or "Tela"
+        for api_err in sec.get("api_errors") or []:
+            ui_error_count += 1
+            issues.append({
+                "course_id": None,
+                "course_title": "Interface (Barra Lateral)",
+                "module_title": label,
+                "lesson_id": None,
+                "lesson_title": "Erro de Requisição / API",
+                "severity": "error",
+                "category": "ui_audit",
+                "message": str(api_err)[:300],
+                "recommendation": "Verifique os logs do backend e o endpoint retornado com erro ao abrir esta seção.",
+            })
+        for js_err in sec.get("js_errors") or []:
+            ui_error_count += 1
+            issues.append({
+                "course_id": None,
+                "course_title": "Interface (Barra Lateral)",
+                "module_title": label,
+                "lesson_id": None,
+                "lesson_title": "Erro de Interface / Console",
+                "severity": "error",
+                "category": "ui_audit",
+                "message": str(js_err)[:300],
+                "recommendation": "Verifique o componente React desta seção e corrija a exceção no frontend.",
+            })
+
+    perf_metrics["ui_audit"] = ui_report
+    platform_checks = perf_metrics.setdefault("platform_checks", {})
+    checklist = [c for c in (platform_checks.get("checklist") or []) if c.get("id") != "ui_sidebar_audit"]
+    total_sections = int(ui_report.get("total_sections") or len(sections))
+    passed_sections = int(ui_report.get("passed_sections") or 0)
+    total_buttons = int(ui_report.get("total_buttons_tested") or 0)
+    checklist.append({
+        "id": "ui_sidebar_audit",
+        "label": "Telas & Botões da Barra Lateral (UI)",
+        "status": "error" if ui_error_count > 0 else "ok",
+        "detail": f"{passed_sections}/{total_sections} telas OK • {total_buttons} botões testados",
+    })
+    platform_checks["checklist"] = checklist
+
+    error_count = sum(1 for i in issues if i.get("severity") == "error")
+    warning_count = sum(1 for i in issues if i.get("severity") == "warning")
+    record.error_count = error_count
+    record.warning_count = warning_count
+    record.status = "critical" if error_count > 0 else ("warning" if warning_count > 0 else "ok")
+    record.issues_json = json.dumps(issues, ensure_ascii=False)
+    record.perf_metrics_json = json.dumps(perf_metrics, ensure_ascii=False)
+
+    db.commit()
+    db.refresh(record)
+    logger.info(
+        f"[CourseHealthAudit] Relatório de UI anexado à auditoria #{record.id}: "
+        f"{passed_sections}/{total_sections} telas OK, {total_buttons} botões testados, {ui_error_count} erro(s) de UI."
+    )
+    return serialize_audit_record(record)
+
+
 def serialize_audit_record(record: CourseHealthAudit) -> Dict[str, Any]:
     """Serializa um registro CourseHealthAudit para resposta JSON."""
     return {

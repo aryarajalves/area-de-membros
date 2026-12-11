@@ -65,6 +65,18 @@ describe('CourseHealthAuditPanel', () => {
       if (url.includes('/api/v1/course-audit/courses')) {
         return Promise.resolve({ ok: true, json: async () => [{ id: 1, title: 'AstroWake' }] });
       }
+      if (url.includes('/api/v1/course-audit/history/') && opts?.method === 'PATCH') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            ...mockAuditResult,
+            perf_metrics: {
+              ...mockAuditResult.perf_metrics,
+              ui_audit: JSON.parse(opts.body),
+            },
+          }),
+        });
+      }
       if (url.includes('/api/v1/course-audit/history') && (!opts || opts.method !== 'DELETE')) {
         return Promise.resolve({ ok: true, json: async () => ({ items: [mockAuditResult], total: 1, page: 1, total_pages: 1 }) });
       }
@@ -98,21 +110,71 @@ describe('CourseHealthAuditPanel', () => {
     });
   });
 
-  it('triggers manual audit and opens delete confirmation modal', async () => {
+  it('triggers manual audit, shows centered progress modal, runs ui audit and closes modal automatically', async () => {
+    let resolveUiAudit;
+    const mockUiRunner = vi.fn(({ onProgress }) => {
+      onProgress?.({
+        stage: 'ui',
+        message: 'Testando "Cursos" (1/2)...',
+        completed: 1,
+        total: 2,
+        sections: [{ id: 'courses', label: 'Cursos', status: 'ok', duration_ms: 120, buttons_tested: 2 }],
+      });
+      return new Promise((resolve) => {
+        resolveUiAudit = resolve;
+      });
+    });
+
     render(
       <ToastProvider>
-        <CourseHealthAuditPanel />
+        <CourseHealthAuditPanel uiAuditRunner={mockUiRunner} />
       </ToastProvider>
     );
 
     await waitFor(() => expect(screen.getByTestId('audit-history-row-42')).toBeInTheDocument());
 
     fireEvent.click(screen.getByTestId('run-course-audit-btn'));
+
+    // Pop-up centralizado deve abrir enquanto está auditando, com cronômetro visível
     await waitFor(() => {
+      expect(screen.getByTestId('audit-progress-modal')).toBeInTheDocument();
+      expect(screen.getByTestId('audit-progress-timer')).toBeInTheDocument();
       expect(global.fetch).toHaveBeenCalledWith(
         '/api/v1/course-audit/run',
         expect.objectContaining({ method: 'POST' })
       );
+      expect(mockUiRunner).toHaveBeenCalledTimes(1);
+    });
+
+    // Finaliza a varredura de UI e verifica que o modal fecha automaticamente e mostra relatório
+    resolveUiAudit({
+      total_sections: 1,
+      passed_sections: 1,
+      failed_sections: 0,
+      total_buttons_tested: 2,
+      duration_ms: 210,
+      sections: [
+        { id: 'courses', label: 'Cursos', status: 'ok', duration_ms: 210, buttons_tested: 2, tested_buttons: ['Todos', 'Em andamento'], api_errors: [], js_errors: [] },
+      ],
+    });
+
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('audit-progress-modal')).not.toBeInTheDocument();
+      expect(screen.getByTestId('ui-audit-results-section')).toBeInTheDocument();
+      expect(screen.getByTestId('ui-audit-row-courses')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('copy-ui-audit-report-btn'));
+    await waitFor(() => {
+      expect(writeTextMock).toHaveBeenCalledTimes(1);
+      expect(writeTextMock.mock.calls[0][0]).toContain('AUDITORIA DE TELAS & BOTÕES DA BARRA LATERAL');
+      expect(writeTextMock.mock.calls[0][0]).toContain('Cursos');
     });
 
     fireEvent.click(screen.getByTestId('delete-audit-btn-42'));

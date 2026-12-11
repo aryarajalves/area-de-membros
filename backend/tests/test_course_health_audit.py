@@ -104,6 +104,55 @@ def test_course_health_audit_run_history_and_delete():
         assert courses_res.status_code == 200
         assert any(c["id"] == course.id for c in courses_res.json())
 
+        # Anexa relatório de varredura de interface (telas e botões da barra lateral)
+        ui_payload = {
+            "total_sections": 2,
+            "passed_sections": 1,
+            "failed_sections": 1,
+            "total_buttons_tested": 5,
+            "duration_ms": 1420.5,
+            "sections": [
+                {
+                    "id": "courses",
+                    "label": "Cursos",
+                    "status": "ok",
+                    "duration_ms": 620.0,
+                    "buttons_tested": 3,
+                    "tested_buttons": ["Todos", "Em andamento", "Concluídos"],
+                    "api_errors": [],
+                    "js_errors": [],
+                },
+                {
+                    "id": "funnels",
+                    "label": "Funis de Mensagens",
+                    "status": "error",
+                    "duration_ms": 800.5,
+                    "buttons_tested": 2,
+                    "tested_buttons": ["Ativos", "Rascunhos"],
+                    "api_errors": ["GET /api/v1/funnels → HTTP 500"],
+                    "js_errors": [],
+                },
+            ],
+        }
+        patch_forbidden = client.patch(
+            f"/api/v1/course-audit/history/{data['id']}/ui-audit",
+            json=ui_payload,
+            headers=_auth_header(student.id),
+        )
+        assert patch_forbidden.status_code == 403
+
+        patch_res = client.patch(
+            f"/api/v1/course-audit/history/{data['id']}/ui-audit",
+            json=ui_payload,
+            headers=_auth_header(superadmin.id),
+        )
+        assert patch_res.status_code == 200
+        patched = patch_res.json()
+        assert patched["perf_metrics"]["ui_audit"]["total_sections"] == 2
+        assert patched["perf_metrics"]["ui_audit"]["total_buttons_tested"] == 5
+        assert any(i.get("category") == "ui_audit" and "HTTP 500" in i.get("message", "") for i in patched["issues"])
+        assert any(c.get("id") == "ui_sidebar_audit" and c.get("status") == "error" for c in patched["perf_metrics"]["platform_checks"]["checklist"])
+
         # Exclusão do registro
         del_res = client.delete(f"/api/v1/course-audit/history/{data['id']}", headers=_auth_header(superadmin.id))
         assert del_res.status_code == 200

@@ -1,10 +1,15 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Activity, Play, Loader2, CheckCircle2, AlertTriangle, XCircle,
   Clock, Database
 } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import AuditHistorySection from './AuditHistorySection';
+import AuditDeleteConfirmModal from './AuditDeleteConfirmModal';
+import AuditIssuesSection from './AuditIssuesSection';
+import AuditProgressModal from './AuditProgressModal';
+import UiAuditResultsSection from './UiAuditResultsSection';
+import { runBackgroundUiAudit } from './uiAuditRunner';
 
 const PERF_BADGE_MAP = {
   fast: { label: 'Rápido', color: '#10b981', bg: 'rgba(16, 185, 129, 0.14)' },
@@ -18,8 +23,9 @@ const STATUS_BADGE_MAP = {
   critical: { label: 'Crítico', color: '#ef4444', bg: 'rgba(239, 68, 68, 0.14)' },
 };
 
-export default function CourseHealthAuditPanel({ bgColor = '#090d16' }) {
+export default function CourseHealthAuditPanel({ bgColor = '#090d16', uiAuditRunner = runBackgroundUiAudit }) {
   const { addToast } = useToast();
+  const issuesRef = useRef(null);
   const isLightBg = ['#f8fafc', '#ffffff', '#f1f5f9'].includes((bgColor || '').toLowerCase());
   const textColor = isLightBg ? '#0f172a' : '#f8fafc';
   const subTextColor = isLightBg ? '#64748b' : '#94a3b8';
@@ -30,7 +36,15 @@ export default function CourseHealthAuditPanel({ bgColor = '#090d16' }) {
   const [selectedCourseId, setSelectedCourseId] = useState('');
   const [checkMediaUrls, setCheckMediaUrls] = useState(true);
   const [simulateCompletion, setSimulateCompletion] = useState(true);
+  const [checkUiSidebar, setCheckUiSidebar] = useState(true);
   const [running, setRunning] = useState(false);
+  const [auditProgress, setAuditProgress] = useState({
+    stage: 'backend',
+    message: '',
+    completed: 0,
+    total: 0,
+    sections: [],
+  });
 
   const [history, setHistory] = useState([]);
   const [page, setPage] = useState(1);
@@ -85,6 +99,13 @@ export default function CourseHealthAuditPanel({ bgColor = '#090d16' }) {
 
   const handleRunAudit = async () => {
     setRunning(true);
+    setAuditProgress({
+      stage: 'backend',
+      message: 'Verificando integridade de cursos, links, banco de dados e integrações...',
+      completed: 0,
+      total: 0,
+      sections: [],
+    });
     try {
       const res = await fetch('/api/v1/course-audit/run', {
         method: 'POST',
@@ -102,15 +123,47 @@ export default function CourseHealthAuditPanel({ bgColor = '#090d16' }) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.detail || 'Falha ao executar auditoria.');
       }
-      const result = await res.json();
-      setActiveAudit(result);
+      let finalResult = await res.json();
+
+      if (checkUiSidebar && typeof uiAuditRunner === 'function') {
+        try {
+          const uiReport = await uiAuditRunner({
+            onProgress: (prog) => setAuditProgress((prev) => ({ ...prev, ...prog })),
+          });
+          setAuditProgress((prev) => ({
+            ...prev,
+            stage: 'saving',
+            message: 'Consolidando relatório de erros da interface...',
+          }));
+          const patchRes = await fetch(`/api/v1/course-audit/history/${finalResult.id}/ui-audit`, {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${getToken()}`,
+            },
+            body: JSON.stringify(uiReport),
+          });
+          if (patchRes.ok) {
+            finalResult = await patchRes.json();
+          }
+        } catch (uiErr) {
+          addToast(uiErr?.message || 'Aviso: não foi possível concluir a varredura de interface.', 'error');
+        }
+      }
+
+      setActiveAudit(finalResult);
       addToast(
-        result.error_count > 0
-          ? `Auditoria concluída com ${result.error_count} erro(s) encontrado(s).`
+        finalResult.error_count > 0
+          ? `Auditoria concluída com ${finalResult.error_count} erro(s) encontrado(s).`
           : 'Auditoria concluída com sucesso!',
-        result.error_count > 0 ? 'error' : 'success'
+        finalResult.error_count > 0 ? 'error' : 'success'
       );
       fetchHistory(1);
+      if (finalResult.error_count > 0) {
+        setTimeout(() => {
+          issuesRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+        }, 120);
+      }
     } catch (err) {
       addToast(err.message || 'Erro ao executar auditoria.', 'error');
     } finally {
@@ -205,6 +258,16 @@ export default function CourseHealthAuditPanel({ bgColor = '#090d16' }) {
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', fontSize: '13px', color: subTextColor, cursor: 'pointer' }}>
             <input type="checkbox" checked={simulateCompletion} onChange={(e) => setSimulateCompletion(e.target.checked)} />
             <span>Simular conclusão de aula no banco</span>
+          </label>
+
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', fontSize: '13px', color: subTextColor, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={checkUiSidebar}
+              onChange={(e) => setCheckUiSidebar(e.target.checked)}
+              data-testid="audit-ui-sidebar-checkbox"
+            />
+            <span>Testar telas e botões da barra lateral</span>
           </label>
         </div>
       </div>
@@ -361,71 +424,25 @@ export default function CourseHealthAuditPanel({ bgColor = '#090d16' }) {
             </div>
           )}
 
-          {/* Lista de Problemas Encontrados */}
-          <div style={{ backgroundColor: cardBg, border: cardBorder, borderRadius: '14px', padding: '18px 20px', marginBottom: '20px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '10px' }}>
-              <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: textColor }}>
-                Problemas Detectados ({filteredIssues.length})
-              </h3>
-              <div style={{ display: 'flex', gap: '6px' }}>
-                {['all', 'error', 'warning'].map((f) => (
-                  <button
-                    key={f}
-                    type="button"
-                    onClick={() => setIssueFilter(f)}
-                    style={{
-                      padding: '4px 12px', borderRadius: '999px', fontSize: '12px', fontWeight: 600, cursor: 'pointer',
-                      border: cardBorder,
-                      backgroundColor: issueFilter === f ? '#10b981' : 'transparent',
-                      color: issueFilter === f ? '#fff' : subTextColor,
-                    }}
-                  >
-                    {f === 'all' ? 'Todos' : f === 'error' ? 'Erros' : 'Avisos'}
-                  </button>
-                ))}
-              </div>
-            </div>
+          <UiAuditResultsSection
+            uiAudit={activeAudit.perf_metrics?.ui_audit}
+            cardBg={cardBg}
+            cardBorder={cardBorder}
+            textColor={textColor}
+            subTextColor={subTextColor}
+          />
 
-            {filteredIssues.length === 0 ? (
-              <div style={{ padding: '20px', textAlign: 'center', color: '#10b981', fontSize: '13.5px', fontWeight: 600 }}>
-                Nenhum problema encontrado nesta auditoria!
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {filteredIssues.map((issue, idx) => (
-                  <div
-                    key={`${issue.lesson_id || 'c'}-${idx}`}
-                    style={{
-                      padding: '10px 14px', borderRadius: '10px', border: cardBorder,
-                      backgroundColor: isLightBg ? '#f8fafc' : 'rgba(255,255,255,0.02)',
-                      display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap',
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontSize: '13px', fontWeight: 700, color: textColor }}>
-                        {issue.course_title} → {issue.module_title} → {issue.lesson_title}
-                      </div>
-                      <div style={{ fontSize: '12.5px', color: subTextColor, marginTop: '2px' }}>
-                        {issue.message}
-                      </div>
-                      {issue.recommendation && (
-                        <div style={{ fontSize: '12px', color: '#34d399', marginTop: '5px', fontWeight: 500 }} data-testid="audit-issue-recommendation">
-                          Como resolver: {issue.recommendation}
-                        </div>
-                      )}
-                    </div>
-                    <span style={{
-                      fontSize: '11px', fontWeight: 700, padding: '3px 9px', borderRadius: '999px',
-                      backgroundColor: issue.severity === 'error' ? 'rgba(239,68,68,0.16)' : 'rgba(245,158,11,0.16)',
-                      color: issue.severity === 'error' ? '#ef4444' : '#f59e0b',
-                    }}>
-                      {issue.severity === 'error' ? 'Erro Crítico' : 'Aviso'}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          <AuditIssuesSection
+            issuesRef={issuesRef}
+            filteredIssues={filteredIssues}
+            issueFilter={issueFilter}
+            onChangeFilter={setIssueFilter}
+            isLightBg={isLightBg}
+            cardBg={cardBg}
+            cardBorder={cardBorder}
+            textColor={textColor}
+            subTextColor={subTextColor}
+          />
         </>
       )}
 
@@ -447,37 +464,29 @@ export default function CourseHealthAuditPanel({ bgColor = '#090d16' }) {
         subTextColor={subTextColor}
       />
 
-      {/* Popup de Confirmação de Exclusão */}
-      {deleteTarget && (
-        <div
-          style={{
-            position: 'fixed', inset: 0, backgroundColor: 'rgba(0, 0, 0, 0.72)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 99999,
-          }}
-          data-testid="audit-delete-confirm-modal"
-        >
-          <div style={{ backgroundColor: cardBg, border: cardBorder, borderRadius: '14px', padding: '24px', maxWidth: '400px', width: '90%' }}>
-            <h3 style={{ margin: '0 0 8px', fontSize: '17px', color: textColor }}>Excluir Registro de Auditoria?</h3>
-            <p style={{ margin: '0 0 20px', fontSize: '13.5px', color: subTextColor }}>
-              Deseja remover o registro #{deleteTarget.id} do histórico? Esta ação não pode ser desfeita.
-            </p>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button type="button" className="secondary-btn" onClick={() => setDeleteTarget(null)} disabled={deleting}>
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDelete}
-                disabled={deleting}
-                data-testid="confirm-delete-audit-btn"
-                style={{ backgroundColor: '#ef4444', color: '#fff', border: 'none', borderRadius: '8px', padding: '8px 16px', fontWeight: 600, cursor: 'pointer' }}
-              >
-                {deleting ? 'Excluindo...' : 'Excluir'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <AuditProgressModal
+        isOpen={running}
+        stage={auditProgress.stage}
+        message={auditProgress.message}
+        completed={auditProgress.completed}
+        total={auditProgress.total}
+        sections={auditProgress.sections}
+        cardBg={cardBg}
+        cardBorder={cardBorder}
+        textColor={textColor}
+        subTextColor={subTextColor}
+      />
+
+      <AuditDeleteConfirmModal
+        deleteTarget={deleteTarget}
+        deleting={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        cardBg={cardBg}
+        cardBorder={cardBorder}
+        textColor={textColor}
+        subTextColor={subTextColor}
+      />
     </div>
   );
 }

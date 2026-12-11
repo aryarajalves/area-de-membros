@@ -424,6 +424,17 @@ def run_startup_auto_migrations(engine):
                         CREATE INDEX IF NOT EXISTS ix_community_post_comments_user_id ON community_post_comments(user_id);
                         CREATE INDEX IF NOT EXISTS ix_community_post_comments_parent_id ON community_post_comments(parent_id);
 
+                        CREATE TABLE IF NOT EXISTS community_comment_reactions (
+                            id SERIAL PRIMARY KEY,
+                            comment_id INTEGER NOT NULL REFERENCES community_post_comments(id) ON DELETE CASCADE,
+                            user_id INTEGER NOT NULL,
+                            emoji VARCHAR(24) NOT NULL,
+                            created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
+                            CONSTRAINT uq_community_comment_reaction_user_emoji UNIQUE (comment_id, user_id, emoji)
+                        );
+                        CREATE INDEX IF NOT EXISTS ix_community_comment_reactions_comment ON community_comment_reactions(comment_id);
+                        CREATE INDEX IF NOT EXISTS ix_community_comment_reactions_user_id ON community_comment_reactions(user_id);
+
                         CREATE TABLE IF NOT EXISTS community_post_bookmarks (
                             id SERIAL PRIMARY KEY,
                             post_id INTEGER NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
@@ -797,6 +808,8 @@ def run_startup_auto_migrations(engine):
                         conn.execute(text("CREATE TABLE IF NOT EXISTS community_story_reactions (id INTEGER PRIMARY KEY AUTOINCREMENT, story_id INTEGER NOT NULL REFERENCES community_stories(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, reaction_type VARCHAR(30) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)"))
                         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_community_story_reactions_story_id ON community_story_reactions(story_id)"))
                         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_community_story_reactions_user_id ON community_story_reactions(user_id)"))
+                        conn.execute(text("CREATE TABLE IF NOT EXISTS community_comment_reactions (id INTEGER PRIMARY KEY AUTOINCREMENT, comment_id INTEGER NOT NULL REFERENCES community_post_comments(id) ON DELETE CASCADE, user_id INTEGER NOT NULL, emoji VARCHAR(24) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)"))
+                        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_community_comment_reactions_comment ON community_comment_reactions(comment_id)"))
                         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_api_tokens_user_id ON api_tokens(user_id)"))
                         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_events_course_id ON events(course_id)"))
                         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_chat_messages_pinned_by_user_id ON chat_messages(pinned_by_user_id)"))

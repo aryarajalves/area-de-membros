@@ -174,7 +174,11 @@ def process_mentions_in_text(
                 )
 
 
-def format_post(post: CommunityPost, current_user_id: int) -> CommunityPostOut:
+def format_post(
+    post: CommunityPost,
+    current_user_id: int,
+    db: Optional[Session] = None,
+) -> CommunityPostOut:
     liked = False
     if post.likes:
         liked = any(like.user_id == current_user_id for like in post.likes)

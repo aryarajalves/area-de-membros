@@ -1,9 +1,9 @@
 """Endpoints de API para Auditoria de Integridade e Performance dos Cursos."""
 import math
-from typing import Optional
+from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.v1.endpoints.users_deps import require_superadmin
@@ -12,7 +12,11 @@ from app.core.logger import logger
 from app.models.course import Course
 from app.models.course_audit import CourseHealthAudit
 from app.models.user import User
-from app.services.course_health_audit_service import run_course_health_audit, serialize_audit_record
+from app.services.course_health_audit_service import (
+    attach_ui_audit_report,
+    run_course_health_audit,
+    serialize_audit_record,
+)
 
 router = APIRouter(prefix="/course-audit", tags=["Auditoria de Cursos"])
 
@@ -21,6 +25,26 @@ class CourseAuditRunRequest(BaseModel):
     course_id: Optional[int] = None
     check_media_urls: bool = True
     simulate_completion: bool = True
+
+
+class UiAuditSectionPayload(BaseModel):
+    id: str = Field(..., max_length=80)
+    label: str = Field(..., max_length=120)
+    status: Literal["ok", "warning", "error"] = "ok"
+    duration_ms: float = Field(0.0, ge=0.0)
+    buttons_tested: int = Field(0, ge=0, le=500)
+    tested_buttons: List[str] = Field(default_factory=list, max_length=50)
+    api_errors: List[str] = Field(default_factory=list, max_length=50)
+    js_errors: List[str] = Field(default_factory=list, max_length=50)
+
+
+class UiAuditReportPayload(BaseModel):
+    total_sections: int = Field(0, ge=0, le=100)
+    passed_sections: int = Field(0, ge=0, le=100)
+    failed_sections: int = Field(0, ge=0, le=100)
+    total_buttons_tested: int = Field(0, ge=0, le=5000)
+    duration_ms: float = Field(0.0, ge=0.0)
+    sections: List[UiAuditSectionPayload] = Field(default_factory=list, max_length=100)
 
 
 @router.post("/run")
@@ -94,6 +118,26 @@ def list_auditable_courses(
         .all()
     )
     return [{"id": r.id, "title": r.title} for r in rows]
+
+
+@router.patch("/history/{audit_id}/ui-audit")
+def save_ui_audit_report(
+    audit_id: int,
+    payload: UiAuditReportPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_superadmin),
+):
+    """Anexa o resultado da varredura de telas e botões da barra lateral ao registro de auditoria."""
+    try:
+        updated = attach_ui_audit_report(db, audit_id=audit_id, ui_report=payload.model_dump())
+        if not updated:
+            raise HTTPException(status_code=404, detail="Registro de auditoria não encontrado.")
+        return updated
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error(f"[CourseAuditAPI] Erro ao salvar relatório de UI na auditoria #{audit_id}: {exc}")
+        raise HTTPException(status_code=500, detail="Erro ao salvar relatório de auditoria de interface.")
 
 
 @router.delete("/history/{audit_id}")

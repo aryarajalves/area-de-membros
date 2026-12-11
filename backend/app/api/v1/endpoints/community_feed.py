@@ -180,7 +180,7 @@ def get_feed(
     pages = (total + limit - 1) // limit if limit > 0 else 1
 
     return CommunityFeedListResponse(
-        posts=[_format_post(p, current_user.id) for p in posts],
+        posts=[_format_post(p, current_user.id, db=db) for p in posts],
         total=total,
         page=page,
         pages=pages,
@@ -270,7 +270,7 @@ def create_post(
         db.commit()
 
     logger.info(f"[FEED] Nova publicação criada id={post.id} por user_id={current_user.id}")
-    return _format_post(post, current_user.id)
+    return _format_post(post, current_user.id, db=db)
 
 
 @router.put("/feed/{post_id}", response_model=CommunityPostOut, summary="Editar Publicação do Feed", description="Edita uma publicação existente (apenas o autor ou admin/superadmin).")
@@ -306,7 +306,7 @@ def update_post(
     db.commit()
     db.refresh(post)
 
-    return _format_post(post, current_user.id)
+    return _format_post(post, current_user.id, db=db)
 
 
 @router.delete("/feed/{post_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Excluir Publicação do Feed", description="Exclui uma publicação (apenas o autor ou admin/superadmin).")
@@ -619,7 +619,7 @@ def create_comment(
     db.commit()
 
     logger.info(f"[FEED] Novo comentário criado id={comment.id} no post={post_id}")
-    return _format_comment(comment)
+    return _format_comment(comment, db=db, current_user_id=current_user.id)
 
 
 @router.delete("/feed/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Excluir Comentário da Publicação", description="Exclui um comentário (apenas autor do comentário ou admin/superadmin).")
@@ -889,7 +889,7 @@ def get_user_profile(
         .all()
     )
 
-    formatted_posts = [_format_post(p, current_user.id) for p in posts]
+    formatted_posts = [_format_post(p, current_user.id, db=db) for p in posts]
     followers_count, following_count, is_following = get_user_follow_stats(db, target_user.id, current_user.id)
     gam_data = get_user_gamification_profile_data(db, target_user.id)
 

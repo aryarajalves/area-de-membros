@@ -65,20 +65,31 @@ describe('ChatMentionContactsList', () => {
     expect(screen.getByText('@todos')).toBeInTheDocument();
   });
 
-  it('filters contacts dynamically by name or email', () => {
+  it('filters contacts dynamically by name only (ignoring email) and centers popup above input', () => {
+    const contactsWithSharedEmail = [
+      { id: 1, name: 'Aryaraj', email: 'aryaraj@test.com', role: 'superadmin' },
+      { id: 2, name: 'Hokage', email: 'aryaraj+hokage@test.com', role: 'aluno' },
+      { id: 3, name: 'Mariana Lima', email: 'mariana@test.com', role: 'admin' },
+    ];
+
     render(
       <ChatMentionContactsList
-        contacts={mockContacts}
-        filterText="mari"
-        currentUser={{ role: 'aluno' }}
+        contacts={contactsWithSharedEmail}
+        filterText="aryaraj"
+        currentUser={{ role: 'superadmin' }}
         onSelectContact={vi.fn()}
         onClose={vi.fn()}
       />
     );
 
-    expect(screen.getByText('Mariana Lima')).toBeInTheDocument();
-    expect(screen.queryByText('Lucas Silva')).not.toBeInTheDocument();
-    expect(screen.queryByText('Carlos Souza')).not.toBeInTheDocument();
+    expect(screen.getByText('Aryaraj')).toBeInTheDocument();
+    expect(screen.queryByText('Hokage')).not.toBeInTheDocument();
+    expect(screen.queryByText('Mariana Lima')).not.toBeInTheDocument();
+
+    const popup = screen.getByTestId('chat-mention-contacts-popup');
+    expect(popup.style.left).toBe('50%');
+    expect(popup.style.transform).toBe('translateX(-50%)');
+    expect(popup.style.bottom).toBe('calc(100% + 12px)');
   });
 
   it('paginates contacts displaying 20 per page and allows page navigation', () => {

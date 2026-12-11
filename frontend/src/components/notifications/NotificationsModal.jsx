@@ -167,6 +167,9 @@ export default function NotificationsModal({
   const modalContent = (
     <div
       data-testid="notifications-modal"
+      onWheel={(e) => {
+        if (e.target === e.currentTarget) e.preventDefault();
+      }}
       style={{
         position: 'fixed',
         inset: 0,
@@ -177,6 +180,7 @@ export default function NotificationsModal({
         alignItems: 'center',
         justifyContent: 'center',
         padding: '16px',
+        overscrollBehavior: 'contain',
       }}
     >
       <div
@@ -340,6 +344,7 @@ export default function NotificationsModal({
           style={{
             flex: 1,
             overflowY: 'auto',
+            overscrollBehavior: 'contain',
             padding: '14px 16px',
             display: 'flex',
             flexDirection: 'column',

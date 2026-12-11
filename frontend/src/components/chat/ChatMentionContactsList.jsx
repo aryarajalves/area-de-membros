@@ -21,14 +21,19 @@ export default function ChatMentionContactsList({
     setPage(1);
   }, [filterText]);
 
-  // Filtra os contatos conforme o usuário digita
-  const filteredList = useMemo(() => {
-    const term = (filterText || '').toLowerCase().trim();
+  // Normaliza texto (minúsculas + sem acentos) para busca intuitiva
+  const normalizeText = (str) =>
+    (str || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
 
-    const matches = contacts.filter((c) =>
-      (c.name || '').toLowerCase().includes(term) ||
-      (c.email || '').toLowerCase().includes(term)
-    );
+  // Filtra os contatos apenas pelo nome exibido (não pelo e-mail)
+  const filteredList = useMemo(() => {
+    const term = normalizeText(filterText);
+
+    const matches = contacts.filter((c) => normalizeText(c.name).includes(term));
 
     // Opção @todos exclusiva para Admin e Super Admin
     if (isPrivileged && (!term || 'todos'.includes(term))) {
@@ -240,14 +245,16 @@ export default function ChatMentionContactsList({
 
 const containerStyle = {
   position: 'absolute',
-  bottom: '50px',
-  left: '75px',
+  bottom: 'calc(100% + 12px)',
+  left: '50%',
+  transform: 'translateX(-50%)',
   backgroundColor: '#0f172a',
-  border: '1px solid rgba(56, 189, 248, 0.3)',
+  border: '1px solid rgba(56, 189, 248, 0.35)',
   borderRadius: '12px',
-  boxShadow: '0 12px 30px rgba(0, 0, 0, 0.7), 0 0 15px rgba(56, 189, 248, 0.15)',
-  zIndex: 100,
-  width: '280px',
+  boxShadow: '0 16px 40px rgba(0, 0, 0, 0.75), 0 0 18px rgba(56, 189, 248, 0.18)',
+  zIndex: 200,
+  width: '320px',
+  maxWidth: 'calc(100% - 32px)',
   overflow: 'hidden',
   animation: 'fadeIn 0.15s ease',
 };

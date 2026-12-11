@@ -204,7 +204,7 @@ def validate_invite(token: str, db: Session = Depends(get_db)):
 
 invites_router = APIRouter(prefix="/invites", tags=["Convites"])
 invites_router.add_api_route("", create_invite, methods=["POST"], response_model=InviteResponse, status_code=status.HTTP_201_CREATED)
-invites_router.add_api_route("", list_invites, methods=["GET"], response_model=List[InviteResponse])
+invites_router.add_api_route("", list_invites, methods=["GET"], response_model=PaginatedInvitesResponse)
 invites_router.add_api_route("/{invite_id}", delete_invite, methods=["DELETE"])
 invites_router.add_api_route("/bulk-delete", bulk_delete_invites, methods=["POST"])
 invites_router.add_api_route("/validate", validate_invite, methods=["GET"], response_model=InviteValidateResponse)

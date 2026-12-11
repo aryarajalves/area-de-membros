@@ -458,3 +458,15 @@
     display: none !important;
   }
 }
+
+/* Desativa o scroll do chat enquanto qualquer popup/modal estiver aberto */
+.chat-messages-container {
+  scrollbar-gutter: stable;
+}
+
+body[style*="overflow: hidden"] .chat-messages-container,
+body[style*="overflow: hidden"] .chat-sidebar,
+body[style*="overflow: hidden"] .chat-management-view {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
