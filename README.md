@@ -1,5 +1,5 @@
 # Área de Membros - Plataforma de Cursos e Treinamentos
-> **Versão Oficial: `v1.5.4`** | **Docker Hub: `backend-1.5.4` / `frontend-1.5.4`**
+> **Versão Oficial: `v1.5.5`** | **Docker Hub: `backend-1.5.5` / `frontend-1.5.5`**
 
 Plataforma de alta performance para **Área de Membros e Gestão de Cursos Online**, construída com arquitetura moderna, responsiva e escalável utilizando **FastAPI (Backend em Python)**, **React + Vite (Frontend)**, banco de dados relacional **PostgreSQL**, armazenamento em nuvem no **Backblaze B2 (compatível com S3)** e orquestração completa via **Docker**.
 
@@ -7,7 +7,7 @@ Plataforma de alta performance para **Área de Membros e Gestão de Cursos Onlin
 
 ## ✨ Principais Funcionalidades
 
-### 🚀 Novidades da Versão v1.5.4 (Auditoria Dinâmica de Telas/Botões, Smoke Test Autoatualizável e Correções de Chat/Feed)
+### 🚀 Novidades da Versão v1.5.5 (Auditoria Dinâmica de Telas/Botões, Smoke Test Autoatualizável e Correções de Chat/Feed)
 - **🖥️ Auditoria Dinâmica de Telas & Botões da Barra Lateral (`uiAuditRunner.js`, `AuditProgressModal.jsx`, `UiAuditResultsSection.jsx` & `PATCH /api/v1/course-audit/history/{id}/ui-audit`):** Varredura em segundo plano de todas as seções da barra lateral e botões seguros (com proteção contra ações destrutivas), pop-up centralizado com cronômetro em tempo real (`MM:SS.d`), fechamento automático ao concluir e botão **Copiar Relatório** para diagnóstico rápido.
 - **🛡️ Smoke Test Dinâmico Autoatualizável (`test_smoke_routes_dynamic.py`):** Descoberta automática de todas as rotas `GET` registradas no FastAPI com seed mínimo de dados, validação de 0 erros `HTTP 500`, bloqueio de rotas administrativas para `aluno` e detecção de rotas duplicadas.
 - **💬 Correções no Chat, Feed, Convites e Auto-Migração:** Pop-up de menções (`@`) centralizado acima do campo de digitação com filtro exclusivo por nome (sem acento), correção do `NameError` em `format_post` no Feed da Comunidade, correção do `response_model` em `GET /api/v1/invites`, inclusão de `community_comment_reactions` em `startup_migrations.py` e refatoração modular de `chat.py` → `chat_extras.py` (100% dos arquivos dentro dos limites).
