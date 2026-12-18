@@ -29,6 +29,7 @@ export default function LessonComments({
   courseId,
   moduleId,
   lessonId,
+  videoId = null,
   currentUser,
   isLightBg = false,
   targetCommentId = null
@@ -53,7 +54,7 @@ export default function LessonComments({
     skipNextFetchPageRef.current = null;
     setServerMeta({ paginated: null, total: 0, totalPages: 1 });
     setCurrentPage(1);
-  }, [courseId, moduleId, lessonId]);
+  }, [courseId, moduleId, lessonId, videoId]);
 
   const fetchComments = useCallback(async (pageToFetch = currentPage) => {
     if (!courseId || !moduleId || !lessonId) return;
@@ -67,6 +68,9 @@ export default function LessonComments({
     });
     if (shouldResolveTarget) {
       params.set('target_comment_id', String(targetCommentId));
+    }
+    if (videoId) {
+      params.set('video_id', String(videoId));
     }
 
     try {
@@ -111,7 +115,7 @@ export default function LessonComments({
     } finally {
       setLoading(false);
     }
-  }, [courseId, moduleId, lessonId, currentPage, targetCommentId, addToast]);
+  }, [courseId, moduleId, lessonId, videoId, currentPage, targetCommentId, addToast]);
 
   useEffect(() => {
     if (serverPaginatedRef.current === false) return;
@@ -187,7 +191,7 @@ export default function LessonComments({
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`
           },
-          body: JSON.stringify({ content: newComment.trim() })
+          body: JSON.stringify({ content: newComment.trim(), ...(videoId ? { video_id: videoId } : {}) })
         }
       );
 
@@ -240,7 +244,7 @@ export default function LessonComments({
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`
           },
-          body: JSON.stringify({ content: replyText, parent_id: parentId })
+          body: JSON.stringify({ content: replyText, parent_id: parentId, ...(videoId ? { video_id: videoId } : {}) })
         }
       );
 

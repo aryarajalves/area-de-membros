@@ -11,7 +11,7 @@ from app.core.database import get_db
 from app.core.limiter import limiter
 from app.core.logger import logger
 from app.models.user import User
-from app.models.course import Course, Lesson, Module
+from app.models.course import Course, Lesson, LessonVideo, Module
 from app.models.tutor_ia import AiTutorSetting, AiTutorMessage, AiKnowledgeChunk, AiTutorSuggestion
 from app.api.v1.endpoints.users import get_current_user, require_admin_or_superadmin
 from app.schemas.tutor_ia import (
@@ -47,6 +47,7 @@ router = APIRouter(prefix="/tutor-ia", tags=["Tutor IA Interativo"])
 def get_tutor_status(
     course_id: Optional[int] = Query(None),
     lesson_id: Optional[int] = Query(None),
+    video_id: Optional[int] = Query(None, ge=1),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -56,20 +57,20 @@ def get_tutor_status(
         from app.models.course import LessonTranscription, LessonVideo
         from app.services.course_superadmin_audit import compute_lesson_rag_status
 
-        chunks_cnt, latest_chunk_at = (
-            db.query(func.count(AiKnowledgeChunk.id), func.max(AiKnowledgeChunk.updated_at))
-            .filter(AiKnowledgeChunk.lesson_id == lesson_id)
-            .first()
-            or (0, None)
+        chunk_query = db.query(func.count(AiKnowledgeChunk.id), func.max(AiKnowledgeChunk.updated_at)).filter(
+            AiKnowledgeChunk.lesson_id == lesson_id
         )
+        if video_id is not None:
+            chunk_query = chunk_query.filter(AiKnowledgeChunk.video_id == video_id)
+        chunks_cnt, latest_chunk_at = chunk_query.first() or (0, None)
         chunks_cnt = int(chunks_cnt or 0)
         videos = db.query(LessonVideo).filter(LessonVideo.lesson_id == lesson_id).all()
         tr = db.query(LessonTranscription).filter(LessonTranscription.lesson_id == lesson_id).first()
         rag_info = compute_lesson_rag_status(videos, tr, chunks_cnt, latest_chunk_at)
 
         quota["lesson_rag_chunks_count"] = chunks_cnt
-        quota["lesson_rag_indexed"] = rag_info["rag_indexed"]
-        quota["lesson_rag_status"] = rag_info["rag_status"]
+        quota["lesson_rag_indexed"] = chunks_cnt > 0 if video_id is not None else rag_info["rag_indexed"]
+        quota["lesson_rag_status"] = ("indexed" if chunks_cnt > 0 else "pending") if video_id is not None else rag_info["rag_status"]
         quota["lesson_parts_count"] = rag_info["parts_count"]
         quota["lesson_rag_indexed_parts"] = rag_info["indexed_parts_count"]
     return AiTutorStatusResponse(**quota)
@@ -91,6 +92,7 @@ async def send_message_to_tutor(
         lesson_id=payload.lesson_id,
         user_message=payload.message,
         image_url=payload.image_url,
+        video_id=payload.video_id,
     )
     return AiTutorChatResponse(**result)
 
@@ -136,6 +138,7 @@ async def send_message_to_tutor_stream(
         lesson_id=payload.lesson_id,
         user_message=payload.message,
         image_url=payload.image_url,
+        video_id=payload.video_id,
     )
     return StreamingResponse(
         generator,
@@ -152,16 +155,19 @@ async def send_message_to_tutor_stream(
 def get_chat_history(
     course_id: int = Query(...),
     lesson_id: Optional[int] = Query(None),
+    video_id: Optional[int] = Query(None, ge=1),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Retorna o histórico de conversas do aluno naquele curso e opcionalmente filtrado pela aula."""
+    """Retorna o histórico de conversas do aluno naquele curso e opcionalmente filtrado pela aula/parte."""
     query = db.query(AiTutorMessage).filter(
         AiTutorMessage.user_id == current_user.id,
         AiTutorMessage.course_id == course_id
     )
     if lesson_id:
         query = query.filter(AiTutorMessage.lesson_id == lesson_id)
+    if video_id is not None:
+        query = query.filter(AiTutorMessage.video_id == video_id)
 
     messages = query.order_by(AiTutorMessage.created_at.asc()).limit(50).all()
 
@@ -180,6 +186,7 @@ def get_chat_history(
             image_url=getattr(m, "image_url", None),
             course_id=m.course_id,
             lesson_id=m.lesson_id,
+            video_id=getattr(m, "video_id", None),
             cost_brl=m.cost_brl,
             related_lessons=rel,
             feedback_rating=m.feedback_rating,
@@ -247,16 +254,19 @@ def submit_message_feedback(
 def clear_chat_history(
     course_id: int = Query(...),
     lesson_id: Optional[int] = Query(None),
+    video_id: Optional[int] = Query(None, ge=1),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Limpa o histórico de conversas do aluno daquela aula ou curso."""
+    """Limpa o histórico de conversas do aluno daquela aula/parte ou curso."""
     query = db.query(AiTutorMessage).filter(
         AiTutorMessage.user_id == current_user.id,
         AiTutorMessage.course_id == course_id
     )
     if lesson_id:
         query = query.filter(AiTutorMessage.lesson_id == lesson_id)
+    if video_id is not None:
+        query = query.filter(AiTutorMessage.video_id == video_id)
     deleted_count = query.delete(synchronize_session=False)
     db.commit()
     return {"status": "success", "deleted_count": deleted_count}
@@ -266,6 +276,7 @@ def clear_chat_history(
 def get_suggested_questions(
     course_id: int = Query(...),
     lesson_id: Optional[int] = Query(None),
+    video_id: Optional[int] = Query(None, ge=1),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -274,14 +285,29 @@ def get_suggested_questions(
     ou perguntas gerais sobre o curso caso nenhuma aula específica esteja selecionada.
     """
     if lesson_id:
-        # 1. Tenta buscar as perguntas sintéticas (Q&A) geradas para esta aula específica
-        qa_chunks = (
-            db.query(AiKnowledgeChunk)
-            .filter(
-                AiKnowledgeChunk.lesson_id == lesson_id,
-                AiKnowledgeChunk.chunk_type == "qa_pair",
-                AiKnowledgeChunk.question_text.isnot(None)
+        qa_query = db.query(AiKnowledgeChunk).filter(
+            AiKnowledgeChunk.lesson_id == lesson_id,
+            AiKnowledgeChunk.chunk_type == "qa_pair",
+            AiKnowledgeChunk.question_text.isnot(None)
+        )
+        if video_id is not None:
+            lesson_videos = (
+                db.query(LessonVideo.id)
+                .filter(LessonVideo.lesson_id == lesson_id)
+                .order_by(LessonVideo.order_index.asc(), LessonVideo.id.asc())
+                .all()
             )
+            is_first_part = not lesson_videos or lesson_videos[0][0] == video_id
+            if is_first_part:
+                qa_query = qa_query.filter(
+                    (AiKnowledgeChunk.video_id == video_id) | (AiKnowledgeChunk.video_id.is_(None))
+                )
+            else:
+                qa_query = qa_query.filter(AiKnowledgeChunk.video_id == video_id)
+
+        # 1. Tenta buscar as perguntas sintéticas (Q&A) geradas para esta aula/parte específica
+        qa_chunks = (
+            qa_query
             .order_by(AiKnowledgeChunk.chunk_index.asc())
             .limit(5)
             .all()

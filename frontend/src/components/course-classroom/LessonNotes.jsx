@@ -23,7 +23,7 @@ export function formatToBrasilia(dateString) {
   }).format(date);
 }
 
-export default function LessonNotes({ courseId, lessonId, currentUser, isLightBg = false }) {
+export default function LessonNotes({ courseId, lessonId, videoId = null, currentUser, isLightBg = false }) {
   const [notes, setNotes] = useState([]);
   const [newContent, setNewContent] = useState('');
   const [loading, setLoading] = useState(true);
@@ -60,8 +60,9 @@ export default function LessonNotes({ courseId, lessonId, currentUser, isLightBg
     setLoading(true);
     const token = localStorage.getItem('auth_token');
     try {
+      const videoParam = videoId ? `&video_id=${videoId}` : '';
       const res = await fetch(
-        `/api/v1/courses/${courseId}/lessons/${lessonId}/notes?page=${pageToFetch}&limit=${NOTES_PER_PAGE}`,
+        `/api/v1/courses/${courseId}/lessons/${lessonId}/notes?page=${pageToFetch}&limit=${NOTES_PER_PAGE}${videoParam}`,
         { headers: token ? { Authorization: `Bearer ${token}` } : {} }
       );
       if (res.ok) {
@@ -90,7 +91,7 @@ export default function LessonNotes({ courseId, lessonId, currentUser, isLightBg
     } finally {
       setLoading(false);
     }
-  }, [courseId, lessonId, currentPage]);
+  }, [courseId, lessonId, videoId, currentPage]);
 
   useEffect(() => {
     if (serverPaginatedRef.current === false) return;
@@ -126,7 +127,7 @@ export default function LessonNotes({ courseId, lessonId, currentUser, isLightBg
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
-        body: JSON.stringify({ content: trimmed })
+        body: JSON.stringify({ content: trimmed, ...(videoId ? { video_id: videoId } : {}) })
       });
 
       if (res.ok) {
@@ -179,7 +180,7 @@ export default function LessonNotes({ courseId, lessonId, currentUser, isLightBg
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
-        body: JSON.stringify({ content: trimmed })
+        body: JSON.stringify({ content: trimmed, ...(videoId ? { video_id: videoId } : {}) })
       });
 
       if (res.ok) {

@@ -6,7 +6,7 @@ import { useTutorChatStream } from '../../hooks/useTutorChatStream';
  * Hook que gerencia estado, requisições, streaming, upload de imagem,
  * feedback, modais e sincronização RAG do TutorChatTab.
  */
-export function useTutorChatTab({ courseId, lessonId, onSelectLesson }) {
+export function useTutorChatTab({ courseId, lessonId, videoId = null, onSelectLesson }) {
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
@@ -51,8 +51,9 @@ export function useTutorChatTab({ courseId, lessonId, onSelectLesson }) {
       setInitialLoading(true);
       const headers = getAuthHeaders();
 
+      const videoParam = videoId ? `&video_id=${videoId}` : '';
       const statusRes = await fetch(
-        `/api/v1/tutor-ia/status?course_id=${courseId}${lessonId ? `&lesson_id=${lessonId}` : ''}`,
+        `/api/v1/tutor-ia/status?course_id=${courseId}${lessonId ? `&lesson_id=${lessonId}` : ''}${videoParam}`,
         { headers }
       );
       if (statusRes.ok) {
@@ -61,7 +62,7 @@ export function useTutorChatTab({ courseId, lessonId, onSelectLesson }) {
       }
 
       const histRes = await fetch(
-        `/api/v1/tutor-ia/history?course_id=${courseId}${lessonId ? `&lesson_id=${lessonId}` : ''}`,
+        `/api/v1/tutor-ia/history?course_id=${courseId}${lessonId ? `&lesson_id=${lessonId}` : ''}${videoParam}`,
         { headers }
       );
       if (histRes.ok) {
@@ -70,7 +71,7 @@ export function useTutorChatTab({ courseId, lessonId, onSelectLesson }) {
       }
 
       const suggRes = await fetch(
-        `/api/v1/tutor-ia/suggested-questions?course_id=${courseId}${lessonId ? `&lesson_id=${lessonId}` : ''}`,
+        `/api/v1/tutor-ia/suggested-questions?course_id=${courseId}${lessonId ? `&lesson_id=${lessonId}` : ''}${videoParam}`,
         { headers }
       );
       if (suggRes.ok) {
@@ -85,7 +86,7 @@ export function useTutorChatTab({ courseId, lessonId, onSelectLesson }) {
     } finally {
       setInitialLoading(false);
     }
-  }, [courseId, lessonId]);
+  }, [courseId, lessonId, videoId]);
 
   useEffect(() => {
     fetchStatusAndHistory();
@@ -162,6 +163,7 @@ export function useTutorChatTab({ courseId, lessonId, onSelectLesson }) {
       await streamMessage({
         courseId,
         lessonId,
+        videoId,
         message: text || '',
         imageUrl: uploadedImageUrl,
         headers,
@@ -223,7 +225,7 @@ export function useTutorChatTab({ courseId, lessonId, onSelectLesson }) {
     try {
       setClearingHistory(true);
       const res = await fetch(
-        `/api/v1/tutor-ia/history?course_id=${courseId}${lessonId ? `&lesson_id=${lessonId}` : ''}`,
+        `/api/v1/tutor-ia/history?course_id=${courseId}${lessonId ? `&lesson_id=${lessonId}` : ''}${videoId ? `&video_id=${videoId}` : ''}`,
         { method: 'DELETE', headers: getAuthHeaders() }
       );
       if (res.ok) {

@@ -150,6 +150,7 @@ describe('OnlineUsersModal Component', () => {
     );
 
     expect(await screen.findByText('Online Pagina 1')).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
     expect(onStatsSynced).toHaveBeenCalledWith({
       total_online: 11,
       superadmins_online: 1,

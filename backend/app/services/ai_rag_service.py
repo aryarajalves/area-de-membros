@@ -9,7 +9,7 @@ from sqlalchemy import desc, func
 
 from app.core.logger import logger
 from app.core.config import settings
-from app.models.course import Course, Module, Lesson, LessonTranscription, UserCourse
+from app.models.course import Course, Module, Lesson, LessonVideo, LessonTranscription, UserCourse
 from app.models.tutor_ia import AiKnowledgeChunk
 from app.services.ai_transcription_service import get_openai_api_key
 
@@ -91,11 +91,20 @@ async def generate_embeddings_batch(texts: List[str]) -> List[List[float]]:
         return [normalize_vector([float((hash(t) + i) % 100) for i in range(64)]) for t in texts]
 
 
+def _parse_duration_str_seconds(duration_str: Optional[str]) -> Optional[int]:
+    """Converte 'MM:SS' ou 'HH:MM:SS' em segundos (> 0) ou retorna None."""
+    if not duration_str or not str(duration_str).strip():
+        return None
+    sec = time_to_seconds(str(duration_str).strip())
+    return sec if sec > 0 else None
+
+
 def split_text_into_chunks(
     text: str,
     chapters: List[Dict[str, Any]],
     chunk_size_words: int = 150,
-    overlap_words: int = 30
+    overlap_words: int = 30,
+    duration_seconds: Optional[int] = None,
 ) -> List[Dict[str, Any]]:
     """
     Divide a transcrição em blocos respeitando pontuação e associando
@@ -133,12 +142,18 @@ def split_text_into_chunks(
         start_sec = 0
         end_sec = 0
         if parsed_chapters:
-            max_sec = parsed_chapters[-1]["sec"] if parsed_chapters[-1]["sec"] > 0 else 600
+            max_sec = parsed_chapters[-1]["sec"] if parsed_chapters[-1]["sec"] > 0 else (duration_seconds or 600)
+            if duration_seconds and duration_seconds > 0:
+                max_sec = min(max_sec, duration_seconds)
             start_sec = int(start_ratio * max_sec)
             end_sec = int(end_ratio * max_sec)
         else:
-            start_sec = int(start_ratio * 300)
-            end_sec = int(end_ratio * 300)
+            fallback_sec = duration_seconds if (duration_seconds and duration_seconds > 0) else 300
+            start_sec = int(start_ratio * fallback_sec)
+            end_sec = int(end_ratio * fallback_sec)
+        if duration_seconds and duration_seconds > 0:
+            start_sec = min(start_sec, duration_seconds)
+            end_sec = min(end_sec, duration_seconds)
 
         chunks.append({
             "content": chunk_text,
@@ -192,7 +207,8 @@ def sample_transcript_for_qa(transcript: str, max_chars: int = 9000) -> str:
 async def generate_lesson_qa_pairs(
     transcript: str,
     lesson_title: str,
-    course_title: str
+    course_title: str,
+    duration_seconds: Optional[int] = None,
 ) -> List[Dict[str, Any]]:
     """
     Gera 5 perguntas e respostas pedagógicas frequentes baseadas no conteúdo da aula.
@@ -239,12 +255,18 @@ async def generate_lesson_qa_pairs(
         ]
 
     sampled_transcript = sample_transcript_for_qa(transcript, max_chars=9000)
+    max_dur_hint = (
+        f"\nDuração máxima do vídeo: {seconds_to_time(duration_seconds)} ({duration_seconds} segundos). "
+        f"NUNCA retorne start_time_seconds ou end_time_seconds maior que {duration_seconds}."
+        if (duration_seconds and duration_seconds > 0)
+        else ""
+    )
 
     prompt = f"""Você é um especialista pedagógico em aprendizado online e RAG vetorial.
 Com base estritamente na transcrição da aula abaixo (cobrindo início, meio e fim do vídeo), elabore exatamente 5 perguntas frequentes que os alunos fariam sobre essa aula, junto com a resposta completa, precisa e fundamentada.
 
 Curso: {course_title}
-Aula: {lesson_title}
+Aula: {lesson_title}{max_dur_hint}
 
 Transcrição da Aula:
 {sampled_transcript}
@@ -255,7 +277,7 @@ Responda OBRIGATORIAMENTE em JSON válido com a seguinte estrutura:
     "question": "Pergunta clara e natural que o aluno digitaria no chat?",
     "answer": "Resposta completa e didática baseada no conteúdo da aula.",
     "start_time_seconds": 0,
-    "end_time_seconds": 60
+    "end_time_seconds": {min(60, duration_seconds) if (duration_seconds and duration_seconds > 0) else 60}
   }}
 ]
 Apenas o array JSON com as 5 perguntas, sem nenhum texto introdutório ou markdown extra."""
@@ -369,106 +391,148 @@ async def index_lesson_rag(db: Session, lesson_id: int) -> Dict[str, Any]:
     if not module or not course:
         return {"status": "error", "message": "Módulo ou Curso não encontrado"}
 
+    videos = (
+        db.query(LessonVideo)
+        .filter(LessonVideo.lesson_id == lesson_id)
+        .order_by(LessonVideo.order_index.asc(), LessonVideo.id.asc())
+        .all()
+    )
     trans = db.query(LessonTranscription).filter(LessonTranscription.lesson_id == lesson_id).first()
-    if not trans or not trans.full_transcript:
-        return {"status": "error", "message": "Aula não possui transcrição disponível para indexação"}
-
-    chapters = []
-    ch_raw = getattr(trans, "chapters", None) or getattr(trans, "chapters_json", None)
-    if ch_raw:
-        try:
-            chapters = json.loads(ch_raw) if isinstance(ch_raw, str) else ch_raw
-        except Exception:
-            chapters = []
-
-    raw_chunks = split_text_into_chunks(trans.full_transcript, chapters)
-    if not raw_chunks:
-        return {"status": "warning", "message": "Nenhum fragmento extraído da transcrição", "chunks_count": 0}
-
-    # Prepara textos enriquecidos com metadados de contexto para o embedding
-    texts_to_embed = [
-        f"Curso: {course.title} | Módulo: {module.title} | Aula: {lesson.title}\n{c['content']}"
-        for c in raw_chunks
-    ]
-
-    embeddings = await generate_embeddings_batch(texts_to_embed)
+    parts_to_index = []
+    if len(videos) > 1:
+        for idx_v, v in enumerate(videos):
+            v_text = (v.transcript_text or "").strip()
+            if not v_text:
+                continue
+            v_chapters = []
+            if v.summary_data_json:
+                try:
+                    v_sum = json.loads(v.summary_data_json) if isinstance(v.summary_data_json, str) else v.summary_data_json
+                    v_chapters = v_sum.get("chapters") or []
+                except Exception:
+                    v_chapters = []
+            v_label = v.title.strip() if v.title and v.title.strip() else f"Parte {idx_v + 1}"
+            v_dur_sec = _parse_duration_str_seconds(getattr(v, "duration", None))
+            parts_to_index.append({"video_id": v.id, "label": v_label, "transcript": v_text, "chapters": v_chapters, "duration_seconds": v_dur_sec})
+    if not parts_to_index:
+        if not trans or not trans.full_transcript:
+            return {"status": "error", "message": "Aula não possui transcrição disponível para indexação"}
+        chapters = []
+        ch_raw = getattr(trans, "chapters", None) or getattr(trans, "chapters_json", None)
+        if ch_raw:
+            try:
+                chapters = json.loads(ch_raw) if isinstance(ch_raw, str) else ch_raw
+            except Exception:
+                chapters = []
+        first_dur = _parse_duration_str_seconds(getattr(videos[0], "duration", None)) if videos else None
+        if not first_dur:
+            first_dur = _parse_duration_str_seconds(getattr(lesson, "duration", None))
+        parts_to_index.append({
+            "video_id": videos[0].id if videos else None,
+            "label": lesson.title,
+            "transcript": trans.full_transcript,
+            "chapters": chapters,
+            "duration_seconds": first_dur,
+        })
 
     # Remove chunks anteriores daquela aula
     db.query(AiKnowledgeChunk).filter(AiKnowledgeChunk.lesson_id == lesson_id).delete(synchronize_session=False)
 
     saved_count = 0
-    now = datetime.now(timezone.utc)
-    for idx, (c, emb) in enumerate(zip(raw_chunks, embeddings)):
-        chunk_data = {
-            "course_id": course.id,
-            "module_id": module.id,
-            "lesson_id": lesson.id,
-            "chunk_index": idx,
-            "chunk_type": "transcript",
-            "content": c["content"],
-            "start_time_seconds": c["start_time_seconds"],
-            "end_time_seconds": c["end_time_seconds"],
-            "embedding_json": json.dumps(emb),
-            "token_count": c["token_count"],
-            "created_at": now,
-            "updated_at": now
-        }
-        if hasattr(AiKnowledgeChunk, "embedding"):
-            chunk_data["embedding"] = emb
-        chunk_db = AiKnowledgeChunk(**chunk_data)
-        db.add(chunk_db)
-        saved_count += 1
-
-    # 5. Gera 5 Perguntas & Respostas Frequentes com base na transcrição para enriquecer a busca semântica
+    total_transcript_chunks = 0
     qa_count = 0
-    try:
-        qa_pairs = await generate_lesson_qa_pairs(
-            transcript=trans.full_transcript,
-            lesson_title=lesson.title,
-            course_title=course.title
-        )
-        if qa_pairs:
-            qa_texts_to_embed = [
-                f"Curso: {course.title} | Módulo: {module.title} | Aula: {lesson.title}\nPergunta: {qa['question']}\nResposta: {qa['answer']}"
-                for qa in qa_pairs
-            ]
-            qa_embeddings = await generate_embeddings_batch(qa_texts_to_embed)
-            for idx, (qa, emb) in enumerate(zip(qa_pairs, qa_embeddings), start=saved_count):
-                qa_content = f"Pergunta: {qa['question']}\nResposta: {qa['answer']}"
-                qa_data = {
-                    "course_id": course.id,
-                    "module_id": module.id,
-                    "lesson_id": lesson.id,
-                    "chunk_index": idx,
-                    "chunk_type": "qa_pair",
-                    "question_text": qa["question"],
-                    "answer_text": qa["answer"],
-                    "content": qa_content,
-                    "start_time_seconds": qa.get("start_time_seconds", 0),
-                    "end_time_seconds": qa.get("end_time_seconds", 0),
-                    "embedding_json": json.dumps(emb),
-                    "token_count": len(qa_content.split()),
-                    "qa_generator_version": CURRENT_QA_GENERATOR_VERSION,
-                    "created_at": now,
-                    "updated_at": now
-                }
-                if hasattr(AiKnowledgeChunk, "embedding"):
-                    qa_data["embedding"] = emb
-                chunk_qa = AiKnowledgeChunk(**qa_data)
-                db.add(chunk_qa)
-                saved_count += 1
-                qa_count += 1
-    except Exception as e_qa:
-        logger.warning(f"[RAG Q&A] Falha ao processar perguntas e respostas sintéticas na aula {lesson.id}: {e_qa}")
+    now = datetime.now(timezone.utc)
+    for part in parts_to_index:
+        part_dur = part.get("duration_seconds")
+        raw_chunks = split_text_into_chunks(part["transcript"], part["chapters"], duration_seconds=part_dur)
+        if not raw_chunks:
+            continue
+        texts_to_embed = [
+            f"Curso: {course.title} | Módulo: {module.title} | Aula: {lesson.title} ({part['label']})\n{c['content']}"
+            for c in raw_chunks
+        ]
+        embeddings = await generate_embeddings_batch(texts_to_embed)
+        for idx, (c, emb) in enumerate(zip(raw_chunks, embeddings)):
+            s_sec = min(int(c["start_time_seconds"] or 0), part_dur) if (part_dur and part_dur > 0) else c["start_time_seconds"]
+            e_sec = min(int(c["end_time_seconds"] or 0), part_dur) if (part_dur and part_dur > 0) else c["end_time_seconds"]
+            chunk_data = {
+                "course_id": course.id,
+                "module_id": module.id,
+                "lesson_id": lesson.id,
+                "video_id": part["video_id"],
+                "chunk_index": saved_count,
+                "chunk_type": "transcript",
+                "content": c["content"],
+                "start_time_seconds": s_sec,
+                "end_time_seconds": max(s_sec or 0, e_sec or 0),
+                "embedding_json": json.dumps(emb),
+                "token_count": c["token_count"],
+                "created_at": now,
+                "updated_at": now
+            }
+            if hasattr(AiKnowledgeChunk, "embedding"):
+                chunk_data["embedding"] = emb
+            db.add(AiKnowledgeChunk(**chunk_data))
+            saved_count += 1
+            total_transcript_chunks += 1
+
+        try:
+            qa_pairs = await generate_lesson_qa_pairs(
+                transcript=part["transcript"],
+                lesson_title=part["label"],
+                course_title=course.title,
+                duration_seconds=part_dur,
+            )
+            if qa_pairs:
+                qa_texts_to_embed = [
+                    f"Curso: {course.title} | Módulo: {module.title} | Aula: {lesson.title} ({part['label']})\nPergunta: {qa['question']}\nResposta: {qa['answer']}"
+                    for qa in qa_pairs
+                ]
+                qa_embeddings = await generate_embeddings_batch(qa_texts_to_embed)
+                for qa, emb in zip(qa_pairs, qa_embeddings):
+                    qa_content = f"Pergunta: {qa['question']}\nResposta: {qa['answer']}"
+                    qa_s = max(0, int(qa.get("start_time_seconds") or 0))
+                    qa_e = max(qa_s, int(qa.get("end_time_seconds") or 0))
+                    if part_dur and part_dur > 0:
+                        qa_s = min(qa_s, part_dur)
+                        qa_e = min(qa_e, part_dur)
+                    qa_data = {
+                        "course_id": course.id,
+                        "module_id": module.id,
+                        "lesson_id": lesson.id,
+                        "video_id": part["video_id"],
+                        "chunk_index": saved_count,
+                        "chunk_type": "qa_pair",
+                        "question_text": qa["question"],
+                        "answer_text": qa["answer"],
+                        "content": qa_content,
+                        "start_time_seconds": qa_s,
+                        "end_time_seconds": qa_e,
+                        "embedding_json": json.dumps(emb),
+                        "token_count": len(qa_content.split()),
+                        "qa_generator_version": CURRENT_QA_GENERATOR_VERSION,
+                        "created_at": now,
+                        "updated_at": now
+                    }
+                    if hasattr(AiKnowledgeChunk, "embedding"):
+                        qa_data["embedding"] = emb
+                    db.add(AiKnowledgeChunk(**qa_data))
+                    saved_count += 1
+                    qa_count += 1
+        except Exception as e_qa:
+            logger.warning(f"[RAG Q&A] Falha ao processar Q&A na aula {lesson.id} (video_id={part['video_id']}): {e_qa}")
+
+    if saved_count == 0:
+        return {"status": "warning", "message": "Nenhum fragmento extraído da transcrição", "chunks_count": 0}
 
     db.commit()
-    logger.info(f"[RAG VETORIAL] Aula {lesson.id} ('{lesson.title}') indexada com {saved_count} chunks ({qa_count} Q&A).")
+    logger.info(f"[RAG VETORIAL] Aula {lesson.id} ('{lesson.title}') indexada com {saved_count} chunks ({qa_count} Q&A, {len(parts_to_index)} parte(s)).")
     return {
         "status": "success",
         "lesson_id": lesson.id,
         "lesson_title": lesson.title,
         "chunks_count": saved_count,
-        "transcript_chunks_count": len(raw_chunks),
+        "transcript_chunks_count": total_transcript_chunks,
         "qa_count": qa_count
     }
 
@@ -695,6 +759,8 @@ async def search_rag_chunks(
     query_text: str,
     permitted_course_ids: List[int],
     current_lesson_id: Optional[int] = None,
+    current_video_id: Optional[int] = None,
+    exclude_lesson_id: Optional[int] = None,
     limit: int = 4,
     min_similarity: float = 0.35,
     enable_multi_query: bool = True
@@ -730,16 +796,22 @@ async def search_rag_chunks(
             if bind and bind.dialect.name == "postgresql":
                 for q_emb in all_query_embeddings:
                     sim_expr = 1 - AiKnowledgeChunk.embedding.cosine_distance(q_emb)
+                    pgv_filters = [
+                        AiKnowledgeChunk.course_id.in_(permitted_course_ids),
+                        AiKnowledgeChunk.embedding.isnot(None),
+                        sim_expr >= min_similarity,
+                    ]
+                    if current_lesson_id and current_video_id:
+                        pgv_filters.append(AiKnowledgeChunk.lesson_id == current_lesson_id)
+                        pgv_filters.append(AiKnowledgeChunk.video_id == current_video_id)
+                    if exclude_lesson_id:
+                        pgv_filters.append(AiKnowledgeChunk.lesson_id != exclude_lesson_id)
                     results = (
                         db.query(AiKnowledgeChunk, Lesson, Module, Course, sim_expr.label("similarity"))
                         .join(Lesson, AiKnowledgeChunk.lesson_id == Lesson.id)
                         .join(Module, AiKnowledgeChunk.module_id == Module.id)
                         .join(Course, AiKnowledgeChunk.course_id == Course.id)
-                        .filter(
-                            AiKnowledgeChunk.course_id.in_(permitted_course_ids),
-                            AiKnowledgeChunk.embedding.isnot(None),
-                            sim_expr >= min_similarity
-                        )
+                        .filter(*pgv_filters)
                         .order_by(AiKnowledgeChunk.embedding.cosine_distance(q_emb).asc())
                         .limit(limit * 2)
                         .all()
@@ -753,6 +825,7 @@ async def search_rag_chunks(
                                 "question_text": getattr(chunk, "question_text", None),
                                 "answer_text": getattr(chunk, "answer_text", None),
                                 "lesson_id": lesson.id,
+                                "video_id": getattr(chunk, "video_id", None),
                                 "lesson_title": lesson.title,
                                 "module_id": module.id,
                                 "module_title": module.title,
@@ -780,6 +853,13 @@ async def search_rag_chunks(
             .join(Course, AiKnowledgeChunk.course_id == Course.id)
             .filter(AiKnowledgeChunk.course_id.in_(permitted_course_ids))
         )
+        if current_lesson_id and current_video_id:
+            query = query.filter(
+                AiKnowledgeChunk.lesson_id == current_lesson_id,
+                AiKnowledgeChunk.video_id == current_video_id,
+            )
+        if exclude_lesson_id:
+            query = query.filter(AiKnowledgeChunk.lesson_id != exclude_lesson_id)
         candidates = query.all()
         for q_emb in all_query_embeddings:
             for chunk, lesson, module, course in candidates:
@@ -795,6 +875,7 @@ async def search_rag_chunks(
                                 "question_text": getattr(chunk, "question_text", None),
                                 "answer_text": getattr(chunk, "answer_text", None),
                                 "lesson_id": lesson.id,
+                                "video_id": getattr(chunk, "video_id", None),
                                 "lesson_title": lesson.title,
                                 "module_id": module.id,
                                 "module_title": module.title,

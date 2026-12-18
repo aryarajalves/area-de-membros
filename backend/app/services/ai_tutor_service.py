@@ -17,7 +17,7 @@ from app.core.ai_security import (
 )
 from app.core.logger import logger
 from app.models.user import User
-from app.models.course import Course, Module, Lesson, LessonTranscription, UserCourse
+from app.models.course import Course, Module, Lesson, LessonVideo, LessonTranscription, UserCourse
 from app.models.tutor_ia import AiTutorSetting, AiTutorMessage, AiTutorSuggestion
 from app.services.ai_transcription_service import get_openai_api_key, CHAT_COMPLETIONS_ENDPOINT
 from app.services.tutor_cache_service import (
@@ -45,6 +45,7 @@ async def prepare_tutor_chat_context(
     lesson_id: Optional[int],
     user_message: str,
     image_url: Optional[str] = None,
+    video_id: Optional[int] = None,
 ) -> Tuple[AiTutorSetting, Dict[str, Any], List[Dict[str, Any]], Dict[str, Any], Dict[str, str]]:
     """
     Valida cota, busca contexto do RAG, histórico e prepara o payload de mensagens para a IA.
@@ -131,6 +132,7 @@ async def prepare_tutor_chat_context(
 
     # 4. Contexto da aula atual (validando pertencimento ao curso)
     lesson = None
+    active_part = None
     lesson_transcription_text = ""
     chapters_str = ""
     if lesson_id:
@@ -149,31 +151,66 @@ async def prepare_tutor_chat_context(
                 )
             raise HTTPException(status_code=404, detail="Aula não encontrada.")
         if lesson:
-            trans = db.query(LessonTranscription).filter(LessonTranscription.lesson_id == lesson_id).first()
-            if trans:
+            active_part = None
+            if video_id is not None:
+                all_lesson_videos = (
+                    db.query(LessonVideo)
+                    .filter(LessonVideo.lesson_id == lesson_id)
+                    .order_by(LessonVideo.order_index.asc(), LessonVideo.id.asc())
+                    .all()
+                )
+                if len(all_lesson_videos) > 1:
+                    active_part = next((v for v in all_lesson_videos if v.id == video_id), None)
+                    if active_part and all_lesson_videos[0].id == active_part.id:
+                        active_part = None  # Parte 1 pode usar LessonTranscription normalmente
+
+            if active_part is not None:
                 parts = []
-                if trans.key_takeaways:
-                    parts.append(f"Principais Pontos da Aula:\n{trans.key_takeaways}")
-                if trans.summary_markdown:
-                    parts.append(f"Resumo Pedagógico:\n{trans.summary_markdown[:2500]}")
-                if trans.chapters:
+                if active_part.summary_data_json:
                     try:
-                        chaps = json.loads(trans.chapters) if isinstance(trans.chapters, str) else trans.chapters
-                        chapters_str = "Capítulos e Minutagens da Aula:\n" + "\n".join(
-                            [f"- {c.get('time', '00:00')} : {c.get('title', '')}" for c in chaps]
-                        )
-                        parts.append(chapters_str)
+                        p_sum = json.loads(active_part.summary_data_json) if isinstance(active_part.summary_data_json, str) else active_part.summary_data_json
+                        if p_sum.get("key_takeaways"):
+                            parts.append(f"Principais Pontos desta Parte:\n{p_sum['key_takeaways']}")
+                        if p_sum.get("summary_markdown"):
+                            parts.append(f"Resumo Pedagógico desta Parte:\n{p_sum['summary_markdown'][:2500]}")
+                        p_chaps = p_sum.get("chapters") or []
+                        if p_chaps:
+                            chapters_str = "Capítulos e Minutagens desta Parte:\n" + "\n".join(
+                                [f"- {c.get('time', '00:00')} : {c.get('title', '')}" for c in p_chaps]
+                            )
+                            parts.append(chapters_str)
                     except Exception:
                         pass
-                if trans.full_transcript:
-                    parts.append(f"Trecho Inicial da Transcrição:\n{trans.full_transcript[:3000]}")
+                if active_part.transcript_text:
+                    parts.append(f"Transcrição desta Parte ({active_part.title or 'Parte da aula'}):\n{active_part.transcript_text[:3000]}")
                 lesson_transcription_text = "\n\n".join(parts)
+            else:
+                trans = db.query(LessonTranscription).filter(LessonTranscription.lesson_id == lesson_id).first()
+                if trans:
+                    parts = []
+                    if trans.key_takeaways:
+                        parts.append(f"Principais Pontos da Aula:\n{trans.key_takeaways}")
+                    if trans.summary_markdown:
+                        parts.append(f"Resumo Pedagógico:\n{trans.summary_markdown[:2500]}")
+                    if trans.chapters:
+                        try:
+                            chaps = json.loads(trans.chapters) if isinstance(trans.chapters, str) else trans.chapters
+                            chapters_str = "Capítulos e Minutagens da Aula:\n" + "\n".join(
+                                [f"- {c.get('time', '00:00')} : {c.get('title', '')}" for c in chaps]
+                            )
+                            parts.append(chapters_str)
+                        except Exception:
+                            pass
+                    if trans.full_transcript:
+                        parts.append(f"Trecho Inicial da Transcrição:\n{trans.full_transcript[:3000]}")
+                    lesson_transcription_text = "\n\n".join(parts)
 
     # 5. Busca Semântica Vetorial (RAG) e Aulas Correlatas nos cursos permitidos
     # Pula busca RAG/embeddings se a mensagem já for bloqueada pelo guardrail
     from app.services.ai_rag_service import search_rag_chunks, get_course_structure_metadata, parse_lesson_duration_seconds
 
     rag_chunks = []
+    related_lessons = []
     if not detect_prompt_injection(user_message):
         try:
             rag_chunks = await search_rag_chunks(
@@ -181,6 +218,7 @@ async def prepare_tutor_chat_context(
                 query_text=user_message,
                 permitted_course_ids=enrolled_course_ids,
                 current_lesson_id=lesson_id,
+                current_video_id=video_id,
                 limit=getattr(settings, "rag_top_k", 4) or 4,
                 min_similarity=getattr(settings, "rag_min_similarity", 0.35) or 0.35,
                 enable_multi_query=True
@@ -188,27 +226,37 @@ async def prepare_tutor_chat_context(
         except Exception as e_rag:
             logger.warning(f"[TUTOR IA] Falha na busca vetorial RAG: {e_rag}")
 
-        related_lessons = find_related_lesson_mentions(
-            db=db,
-            permitted_course_ids=enrolled_course_ids,
-            query_text=user_message,
-            current_lesson_id=lesson_id
-        )
-    else:
-        related_lessons = []
-
-    # Incorpora aulas correlatas do RAG apenas quando a similaridade vetorial for alta (>= 0.55)
-    for rc in rag_chunks:
-        if not rc.get("is_current_lesson") and float(rc.get("similarity") or 0) >= 0.55:
-            if not any(r["lesson_id"] == rc["lesson_id"] for r in related_lessons):
-                related_lessons.append({
-                    "lesson_id": rc["lesson_id"],
-                    "lesson_title": rc["lesson_title"],
-                    "course_id": rc["course_id"],
-                    "course_title": rc["course_title"],
-                    "module_id": rc["module_id"],
-                    "module_title": rc.get("module_title") or "Módulo da Aula"
-                })
+        # Aulas relacionadas APENAS por similaridade semântica alta no RAG (>= 0.58), nunca por palavra solta
+        try:
+            related_rag = await search_rag_chunks(
+                db=db,
+                query_text=user_message,
+                permitted_course_ids=enrolled_course_ids,
+                exclude_lesson_id=lesson_id,
+                limit=3,
+                min_similarity=0.58,
+                enable_multi_query=False,
+            )
+            for rc in related_rag:
+                if float(rc.get("similarity") or 0) < 0.58:
+                    continue
+                if not any(r["lesson_id"] == rc["lesson_id"] and r.get("video_id") == rc.get("video_id") for r in related_lessons):
+                    r_title = rc["lesson_title"]
+                    if rc.get("video_id"):
+                        v_obj = db.query(LessonVideo.title).filter(LessonVideo.id == rc["video_id"]).first()
+                        if v_obj and v_obj[0] and v_obj[0].strip():
+                            r_title = v_obj[0].strip()
+                    related_lessons.append({
+                        "lesson_id": rc["lesson_id"],
+                        "video_id": rc.get("video_id"),
+                        "lesson_title": r_title,
+                        "course_id": rc["course_id"],
+                        "course_title": rc["course_title"],
+                        "module_id": rc["module_id"],
+                        "module_title": rc.get("module_title") or "Módulo da Aula"
+                    })
+        except Exception as e_rel:
+            logger.warning(f"[TUTOR IA] Falha ao buscar aulas relacionadas via RAG: {e_rel}")
 
     related_lessons = related_lessons[:3]
 
@@ -285,12 +333,17 @@ async def prepare_tutor_chat_context(
             guidelines_prompt += f"- Direcione o aluno para o {redirect_name} oficial.\n"
 
     # 6. Montagem do Prompt com Prefixo Estático (otimizado para Prompt Caching da OpenAI)
+    active_lesson_title = (
+        active_part.title.strip()
+        if (active_part is not None and active_part.title and active_part.title.strip())
+        else (lesson.title if lesson else "Visão Geral do Curso")
+    )
     template = settings.system_prompt or DEFAULT_SYSTEM_PROMPT
     static_system_prompt = (
         template.replace("{nome_aluno}", "o aluno")
         .replace("{nome_tutor}", settings.tutor_name or "Tutor IA 24h")
         .replace("{curso_atual}", course.title)
-        .replace("{aula_atual}", lesson.title if lesson else "Visão Geral do Curso")
+        .replace("{aula_atual}", active_lesson_title)
         .replace("{outros_cursos_aluno}", other_courses_str)
         .replace("{cursos_nao_adquiridos}", unowned_courses_str)
     ) + guidelines_prompt
@@ -298,18 +351,25 @@ async def prepare_tutor_chat_context(
     lesson_duration_line = ""
     if lesson:
         total_sec = parse_lesson_duration_seconds(lesson)
+        if active_part is not None and getattr(active_part, "duration", None):
+            from app.services.ai_rag_service import time_to_seconds
+            part_sec = time_to_seconds(active_part.duration)
+            if part_sec > 0:
+                total_sec = part_sec
         parts_count = len(getattr(lesson, "videos", None) or [])
         if total_sec > 0:
             hrs, rem = divmod(total_sec, 3600)
             mins, secs = divmod(rem, 60)
             dur_formatted = f"{hrs:02d}:{mins:02d}:{secs:02d}" if hrs > 0 else f"{mins:02d}:{secs:02d}"
-            total_mins = round(total_sec / 60)
-            parts_info = f" | Partes/Vídeos: {parts_count}" if parts_count > 1 else ""
-            lesson_duration_line = f"\nDuração Exata da Aula Atual: {dur_formatted} ({total_mins} minutos){parts_info}"
+            parts_info = f" | Partes/Vídeos: {parts_count}" if (parts_count > 1 and active_part is None) else ""
+            lesson_duration_line = (
+                f"\nDuração Exata do Vídeo Atual: {dur_formatted} ({total_sec} segundos){parts_info}"
+                f"\nREGRA DE MINUTAGEM: NUNCA cite minutagem maior que {dur_formatted}."
+            )
 
     static_context_prompt = f"""Informações Fixas da Aula:
 Curso: {course.title}
-Aula Atual: {lesson.title if lesson else 'Nenhuma aula específica'}{lesson_duration_line}
+Aula Atual: {active_lesson_title}{lesson_duration_line}
 {lesson_transcription_text}
 
 {course_structure_info}
@@ -323,6 +383,8 @@ Aula Atual: {lesson.title if lesson else 'Nenhuma aula específica'}{lesson_dura
     )
     if lesson_id:
         recent_query = recent_query.filter(AiTutorMessage.lesson_id == lesson_id)
+    if video_id is not None:
+        recent_query = recent_query.filter(AiTutorMessage.video_id == video_id)
     recent_messages = recent_query.order_by(desc(AiTutorMessage.created_at)).limit(4).all()
     recent_messages.reverse()
 
@@ -395,12 +457,14 @@ def _save_zero_cost_exchange(
     reply_text: str,
     image_url: Optional[str] = None,
     related_lessons: Optional[List[Dict[str, Any]]] = None,
+    video_id: Optional[int] = None,
 ) -> Tuple[int, str, Dict[str, Any]]:
     """Persiste no histórico uma troca sem chamada à OpenAI (guardrail ou cache HIT)."""
     user_msg_db = AiTutorMessage(
         user_id=user.id,
         course_id=course_id,
         lesson_id=lesson_id,
+        video_id=video_id,
         role="user",
         content=(user_message or "").strip() or "[Imagem enviada]",
         image_url=image_url.strip() if image_url and image_url.strip() else None,
@@ -412,6 +476,7 @@ def _save_zero_cost_exchange(
         user_id=user.id,
         course_id=course_id,
         lesson_id=lesson_id,
+        video_id=video_id,
         role="assistant",
         content=reply_text,
         prompt_tokens=0,
@@ -433,6 +498,7 @@ async def generate_tutor_response(
     lesson_id: Optional[int],
     user_message: str,
     image_url: Optional[str] = None,
+    video_id: Optional[int] = None,
 ) -> Dict[str, Any]:
     """
     Executa a requisição tradicional (não-streaming) ao Tutor IA com RAG, controle de cotas e cálculo de custos.
@@ -451,6 +517,7 @@ async def generate_tutor_response(
             lesson_id=lesson_id,
             user_message=user_message,
             image_url=image_url,
+            video_id=video_id,
         )
 
         injection_rule = detect_prompt_injection(user_message)
@@ -461,6 +528,7 @@ async def generate_tutor_response(
             msg_id, created_iso, updated_quota = _save_zero_cost_exchange(
                 db=db, user=user, course_id=course_id, lesson_id=lesson_id,
                 user_message=user_message, reply_text=GUARDRAIL_REFUSAL_MESSAGE, image_url=image_url,
+                video_id=video_id,
             )
             return {
                 "tutor_name": settings.tutor_name or "Tutor IA 24h",
@@ -486,6 +554,7 @@ async def generate_tutor_response(
                 msg_id, created_iso, updated_quota = _save_zero_cost_exchange(
                     db=db, user=user, course_id=course_id, lesson_id=lesson_id,
                     user_message=user_message, reply_text=cached_reply, related_lessons=cached_related,
+                    video_id=video_id,
                 )
                 return {
                     "tutor_name": settings.tutor_name or "Tutor IA 24h",
@@ -521,6 +590,7 @@ async def generate_tutor_response(
             user_id=user.id,
             course_id=course_id,
             lesson_id=lesson_id,
+            video_id=video_id,
             role="user",
             content=(user_message or "").strip() or "[Imagem enviada]",
             image_url=image_url.strip() if image_url and image_url.strip() else None,
@@ -534,6 +604,7 @@ async def generate_tutor_response(
             user_id=user.id,
             course_id=course_id,
             lesson_id=lesson_id,
+            video_id=video_id,
             role="assistant",
             content=ai_reply,
             prompt_tokens=prompt_tokens,
@@ -591,6 +662,7 @@ async def generate_tutor_response_stream(
     lesson_id: Optional[int],
     user_message: str,
     image_url: Optional[str] = None,
+    video_id: Optional[int] = None,
 ):
     """
     Executa a requisição ao Tutor IA com streaming Server-Sent Events (SSE) em tempo real.
@@ -608,6 +680,7 @@ async def generate_tutor_response_stream(
             lesson_id=lesson_id,
             user_message=user_message,
             image_url=image_url,
+            video_id=video_id,
         )
 
         injection_rule = detect_prompt_injection(user_message)
@@ -621,6 +694,7 @@ async def generate_tutor_response_stream(
                 saved_id, saved_created_at, updated_quota = _save_zero_cost_exchange(
                     db=save_db, user=user, course_id=course_id, lesson_id=lesson_id,
                     user_message=user_message, reply_text=GUARDRAIL_REFUSAL_MESSAGE, image_url=image_url,
+                    video_id=video_id,
                 )
             finally:
                 save_db.close()
@@ -656,6 +730,7 @@ async def generate_tutor_response_stream(
                     saved_id, saved_created_at, updated_quota = _save_zero_cost_exchange(
                         db=save_db, user=user, course_id=course_id, lesson_id=lesson_id,
                         user_message=user_message, reply_text=cached_reply, related_lessons=cached_related,
+                        video_id=video_id,
                     )
                 finally:
                     save_db.close()
@@ -717,6 +792,7 @@ async def generate_tutor_response_stream(
                 user_id=user.id,
                 course_id=course_id,
                 lesson_id=lesson_id,
+                video_id=video_id,
                 role="user",
                 content=(user_message or "").strip() or "[Imagem enviada]",
                 image_url=image_url.strip() if image_url and image_url.strip() else None,
@@ -730,6 +806,7 @@ async def generate_tutor_response_stream(
                 user_id=user.id,
                 course_id=course_id,
                 lesson_id=lesson_id,
+                video_id=video_id,
                 role="assistant",
                 content=full_reply,
                 prompt_tokens=prompt_tokens_est,

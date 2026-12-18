@@ -7,6 +7,7 @@ export function useTutorChatStream() {
   const streamMessage = useCallback(async ({
     courseId,
     lessonId,
+    videoId = null,
     message,
     imageUrl = null,
     headers,
@@ -20,6 +21,9 @@ export function useTutorChatStream() {
         lesson_id: lessonId,
         message
       };
+      if (videoId) {
+        payloadBody.video_id = videoId;
+      }
       if (imageUrl) {
         payloadBody.image_url = imageUrl;
       }

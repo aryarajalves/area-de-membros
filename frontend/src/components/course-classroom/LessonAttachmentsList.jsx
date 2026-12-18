@@ -1,8 +1,9 @@
 import React, { useState, useRef } from 'react';
 import { Paperclip, Upload, Loader2, Brain } from 'lucide-react';
-import { UploadProgressModal, FileDeleteConfirmModal } from '../common/FeedbackModals';
+import { UploadProgressModal, FileDeleteConfirmModal, ActionConfirmModal } from '../common/FeedbackModals';
 import RenameAttachmentModal from './RenameAttachmentModal';
 import AttachmentCardItem from './AttachmentCardItem';
+import MindmapGeneratingModal from './MindmapGeneratingModal';
 import { useToast } from '../../context/ToastContext';
 
 export default function LessonAttachmentsList({
@@ -11,6 +12,7 @@ export default function LessonAttachmentsList({
   courseId,
   moduleId,
   lessonId,
+  videoId = null,
   isManager = false,
   onAttachmentAdded,
   onAttachmentDeleted,
@@ -18,6 +20,7 @@ export default function LessonAttachmentsList({
 }) {
   const [uploading, setUploading] = useState(false);
   const [generatingMindmap, setGeneratingMindmap] = useState(false);
+  const [confirmGenerateMindmap, setConfirmGenerateMindmap] = useState(false);
   const [uploadFileName, setUploadFileName] = useState('');
   const [uploadProgress, setUploadProgress] = useState({ current: 0, total: 0 });
   const [deleting, setDeleting] = useState(false);
@@ -27,18 +30,41 @@ export default function LessonAttachmentsList({
   const fileInputRef = useRef(null);
   const { addToast } = useToast();
 
+  const hasMindmap = attachments.some((att) => {
+    const typeLower = (att.file_type || '').toLowerCase();
+    const urlLower = (att.file_url || '').toLowerCase();
+    return typeLower === 'html' || urlLower.endsWith('.html') || (att.title || '').toLowerCase().includes('mapa mental');
+  });
+
   const handleGenerateMindmap = async () => {
-    if (!courseId || !moduleId || !lessonId || generatingMindmap) return;
+    if (!courseId || !moduleId || !lessonId || generatingMindmap || hasMindmap) return;
+    setConfirmGenerateMindmap(false);
     setGeneratingMindmap(true);
     const token = localStorage.getItem('auth_token');
     try {
-      const res = await fetch(`/api/v1/courses/${courseId}/modules/${moduleId}/lessons/${lessonId}/mindmap`, {
+      const videoParam = videoId ? `?video_id=${videoId}` : '';
+      const res = await fetch(`/api/v1/courses/${courseId}/modules/${moduleId}/lessons/${lessonId}/mindmap${videoParam}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.detail || 'Não foi possível gerar o mapa mental com IA.');
-      if (data.attachment && onAttachmentAdded) onAttachmentAdded(data.attachment);
+      const createdAtt = data.attachment || (data.attachment_id ? {
+        id: data.attachment_id,
+        lesson_id: lessonId,
+        video_id: data.video_id ?? (videoId || null),
+        title: data.title || '🧠 Mapa Mental',
+        file_url: data.file_url,
+        file_type: 'html',
+      } : null);
+      if (createdAtt) {
+        const exists = attachments.some((a) => a.id === createdAtt.id);
+        if (exists && onAttachmentUpdated) {
+          onAttachmentUpdated(createdAtt);
+        } else if (onAttachmentAdded) {
+          onAttachmentAdded(createdAtt);
+        }
+      }
       addToast(data.message || 'Mapa Mental gerado com sucesso com IA!', 'success');
     } catch (err) {
       addToast(err.message || 'Falha ao gerar mapa mental.', 'error');
@@ -105,6 +131,7 @@ export default function LessonAttachmentsList({
             description: null,
             file_url: resolvedFileUrl,
             file_type: uploadData.file_type || file.name.split('.').pop() || '',
+            video_id: videoId || null,
             file_size_bytes: uploadData.file_size_bytes || uploadData.file_size || file.size
           };
 
@@ -244,8 +271,8 @@ export default function LessonAttachmentsList({
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <button
               type="button"
-              onClick={handleGenerateMindmap}
-              disabled={generatingMindmap || uploading}
+              onClick={() => setConfirmGenerateMindmap(true)}
+              disabled={generatingMindmap || uploading || hasMindmap}
               className="secondary-btn"
               style={{
                 display: 'inline-flex',
@@ -254,18 +281,24 @@ export default function LessonAttachmentsList({
                 fontSize: '12.5px',
                 padding: '8px 14px',
                 borderRadius: '8px',
-                cursor: generatingMindmap ? 'not-allowed' : 'pointer',
+                cursor: (generatingMindmap || hasMindmap) ? 'not-allowed' : 'pointer',
+                opacity: hasMindmap ? 0.55 : 1,
                 background: 'linear-gradient(135deg, rgba(168, 85, 247, 0.15) 0%, rgba(99, 102, 241, 0.15) 100%)',
                 border: '1px solid rgba(168, 85, 247, 0.4)',
                 color: '#c084fc'
               }}
               data-testid="generate-mindmap-btn"
-              title="Gera automaticamente um mapa mental interativo a partir da transcrição desta aula"
+              title={hasMindmap ? 'Esta aula já possui um Mapa Mental. Exclua o mapa atual para gerar um novo.' : 'Gera automaticamente um mapa mental interativo a partir da transcrição desta aula'}
             >
               {generatingMindmap ? (
                 <>
                   <Loader2 size={14} className="animate-spin" />
                   <span>Gerando Mapa...</span>
+                </>
+              ) : hasMindmap ? (
+                <>
+                  <Brain size={14} />
+                  <span>Mapa Mental Gerado</span>
                 </>
               ) : (
                 <>
@@ -390,6 +423,21 @@ export default function LessonAttachmentsList({
         title="Enviando Material da Aula..."
         subtitle={`Enviando "${uploadFileName}" para o Backblaze B2. Aguarde...`}
       />
+
+      {/* Modal de Confirmação para Gerar Mapa Mental com IA */}
+      <ActionConfirmModal
+        isOpen={confirmGenerateMindmap}
+        title="Gerar Mapa Mental com IA?"
+        message="A IA vai analisar a transcrição desta aula para criar um Mapa Mental interativo em HTML e adicioná-lo aos Materiais Complementares. Isso consome créditos da OpenAI. Deseja continuar?"
+        confirmLabel="Gerar Mapa Mental"
+        confirmColor="#9333ea"
+        loading={generatingMindmap}
+        onConfirm={handleGenerateMindmap}
+        onCancel={() => !generatingMindmap && setConfirmGenerateMindmap(false)}
+      />
+
+      {/* Modal Centralizado de Geração de Mapa Mental */}
+      <MindmapGeneratingModal isOpen={generatingMindmap} />
 
       {/* Modal de Confirmação de Exclusão do Anexo */}
       <FileDeleteConfirmModal

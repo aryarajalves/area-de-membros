@@ -581,5 +581,50 @@ describe('LessonPlayer Component', () => {
     expect(await screen.findByText('Resumo exclusivo da Parte 2')).toBeInTheDocument();
     expect(fetchCalls.some((u) => u.includes('video_id=22'))).toBe(true);
   });
+
+  it('oculta a aba Tutor IA 24h e redireciona para Visão Geral ao alternar para Parte 2 não transcrita', async () => {
+    global.fetch = vi.fn().mockImplementation((url) => {
+      if (String(url).includes('/transcription')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            status: 'completed',
+            full_transcript: 'Transcrição longa o suficiente da Parte 1',
+            summary_markdown: 'Resumo da Parte 1'
+          })
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => ([]) });
+    });
+
+    const multiPartLesson = {
+      ...mockLesson,
+      description: 'Descrição da Parte 1',
+      videos: [
+        { id: 31, language: 'pt', language_label: 'Português', title: 'Parte 1', description: 'Descrição da Parte 1', video_url: 'https://b2.com/p1.mp4', video_type: 'upload', is_transcribed: true },
+        { id: 32, language: 'pt', language_label: 'Português', title: 'Parte 2', description: '', video_url: 'https://b2.com/p2.mp4', video_type: 'upload', is_transcribed: false }
+      ]
+    };
+
+    render(
+      <LessonPlayer
+        lesson={multiPartLesson}
+        moduleTitle="Módulo 1"
+        courseId={1}
+        moduleId={1}
+        currentUser={{ id: 1, role: 'admin' }}
+        isTutorVisible={true}
+      />
+    );
+
+    // Na Parte 1 (transcrita), a aba Tutor IA 24h está visível
+    const tutorTab = await screen.findByTestId('tab-lesson-tutor');
+    expect(tutorTab).toBeInTheDocument();
+    fireEvent.click(tutorTab);
+
+    // Ao trocar para a Parte 2 (não transcrita), a aba Tutor IA 24h deve ser ocultada
+    fireEvent.click(screen.getByTestId('lesson-part-btn-1'));
+    expect(screen.queryByTestId('tab-lesson-tutor')).not.toBeInTheDocument();
+  });
 });
 

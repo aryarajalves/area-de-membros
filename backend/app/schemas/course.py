@@ -7,6 +7,7 @@ from datetime import datetime
 class CommentCreate(BaseModel):
     content: str = Field(..., min_length=1, max_length=5000)
     parent_id: Optional[int] = None
+    video_id: Optional[int] = None
 
 class CommentUserResponse(BaseModel):
     id: int
@@ -20,6 +21,7 @@ class CommentUserResponse(BaseModel):
 class CommentResponse(BaseModel):
     id: int
     lesson_id: int
+    video_id: Optional[int] = None
     user_id: int
     parent_id: Optional[int] = None
     content: str
@@ -90,7 +92,7 @@ class LessonAttachmentBase(BaseModel):
     file_size_bytes: Optional[int] = None
 
 class LessonAttachmentCreate(LessonAttachmentBase):
-    pass
+    video_id: Optional[int] = None
 
 class LessonAttachmentUpdate(BaseModel):
     title: Optional[str] = None
@@ -99,6 +101,7 @@ class LessonAttachmentUpdate(BaseModel):
 class LessonAttachmentResponse(LessonAttachmentBase):
     id: int
     lesson_id: int
+    video_id: Optional[int] = None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -367,6 +370,7 @@ class PaginatedLessonReportsResponse(BaseModel):
 # --- Schemas de Anotações Pessoais da Aula (Lesson Notes) ---
 class LessonNoteCreate(BaseModel):
     content: str = Field(..., max_length=50000)
+    video_id: Optional[int] = None
 
 class LessonNoteUpdate(BaseModel):
     content: str = Field(..., max_length=50000)
@@ -374,6 +378,7 @@ class LessonNoteUpdate(BaseModel):
 class LessonNoteResponse(BaseModel):
     id: int
     lesson_id: int
+    video_id: Optional[int] = None
     user_id: int
     content: str = ""
     created_at: Optional[datetime] = None

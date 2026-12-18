@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Users, Search, Loader2, RefreshCw } from 'lucide-react';
 import HistoryPaginationBar from '../common/HistoryPaginationBar';
@@ -19,6 +19,9 @@ export default function OnlineUsersModal({ isOpen, onClose, onStartDm, onStatsSy
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('all'); // 'all' | 'aluno' | 'team'
   const [currentPage, setCurrentPage] = useState(1);
+  const paginatedRef = useRef(null);
+  const onStatsSyncedRef = useRef(onStatsSynced);
+  onStatsSyncedRef.current = onStatsSynced;
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(search), 250);
@@ -26,7 +29,7 @@ export default function OnlineUsersModal({ isOpen, onClose, onStartDm, onStatsSy
   }, [search]);
 
   const fetchOnlineUsers = useCallback(async (forceRefresh = false) => {
-    if (!forceRefresh && serverMeta.paginated === false) return;
+    if (!forceRefresh && paginatedRef.current === false) return;
     setLoading(true);
     try {
       const token = localStorage.getItem('auth_token') || localStorage.getItem('token');
@@ -50,6 +53,7 @@ export default function OnlineUsersModal({ isOpen, onClose, onStartDm, onStatsSy
             admins_online: data.filter((u) => u.role === 'admin').length,
             students_online: data.filter((u) => u.role === 'aluno' || u.role === 'user').length,
           };
+          paginatedRef.current = false;
           setUsers(data);
           setServerMeta({
             paginated: false,
@@ -57,7 +61,7 @@ export default function OnlineUsersModal({ isOpen, onClose, onStartDm, onStatsSy
             totalPages: 1,
             summary: computedSummary,
           });
-          if (onStatsSynced) onStatsSynced(computedSummary);
+          if (onStatsSyncedRef.current) onStatsSyncedRef.current(computedSummary);
         } else {
           const summary = data.summary || {
             total_online: data.total ?? 0,
@@ -65,6 +69,7 @@ export default function OnlineUsersModal({ isOpen, onClose, onStartDm, onStatsSy
             admins_online: 0,
             students_online: 0,
           };
+          paginatedRef.current = true;
           setUsers(data.items || []);
           setServerMeta({
             paginated: true,
@@ -72,7 +77,7 @@ export default function OnlineUsersModal({ isOpen, onClose, onStartDm, onStatsSy
             totalPages: data.total_pages ?? 1,
             summary,
           });
-          if (onStatsSynced) onStatsSynced(summary);
+          if (onStatsSyncedRef.current) onStatsSyncedRef.current(summary);
         }
       }
     } catch {
@@ -80,11 +85,13 @@ export default function OnlineUsersModal({ isOpen, onClose, onStartDm, onStatsSy
     } finally {
       setLoading(false);
     }
-  }, [currentPage, roleFilter, debouncedSearch, onStatsSynced, serverMeta.paginated]);
+  }, [currentPage, roleFilter, debouncedSearch]);
 
   useEffect(() => {
     if (!isOpen) {
+      paginatedRef.current = null;
       setServerMeta((prev) => ({ ...prev, paginated: null }));
+      setUsers([]);
       setSearch('');
       setDebouncedSearch('');
       setRoleFilter('all');
@@ -303,7 +310,7 @@ export default function OnlineUsersModal({ isOpen, onClose, onStartDm, onStatsSy
             gap: '10px',
           }}
         >
-          {loading ? (
+          {loading && users.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '36px 0', color: '#94a3b8' }}>
               <Loader2 size={28} className="spin-animation" style={{ margin: '0 auto 10px' }} />
               <p style={{ fontSize: '13.5px', margin: 0 }}>Verificando quem está online...</p>

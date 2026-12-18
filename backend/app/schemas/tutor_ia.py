@@ -67,6 +67,7 @@ class AiTutorStatusResponse(BaseModel):
 class AiTutorChatRequest(BaseModel):
     course_id: int
     lesson_id: Optional[int] = None
+    video_id: Optional[int] = None
     message: str = Field("", max_length=2000)
     image_url: Optional[str] = Field(None, max_length=1000)
 
@@ -87,6 +88,7 @@ class AiTutorMessageResponse(BaseModel):
     image_url: Optional[str] = None
     course_id: int
     lesson_id: Optional[int] = None
+    video_id: Optional[int] = None
     cost_brl: float = 0.0
     related_lessons: Optional[List[Any]] = []
     feedback_rating: Optional[str] = None

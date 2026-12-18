@@ -460,6 +460,7 @@ def list_lesson_ratings_detail(
     lesson_id: int,
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
+    video_id: Optional[int] = Query(None, ge=1),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin_or_superadmin),
 ):
@@ -743,6 +744,7 @@ def list_lesson_notes(
     lesson_id: int,
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
+    video_id: Optional[int] = Query(None, ge=1),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
@@ -757,6 +759,8 @@ def list_lesson_notes(
         LessonNote.lesson_id == lesson_id,
         LessonNote.user_id == current_user.id
     )
+    if video_id is not None:
+        base_query = base_query.filter(LessonNote.video_id == video_id)
     total = base_query.count()
     total_pages = max(1, (total + limit - 1) // limit)
     notes = (
@@ -800,6 +804,7 @@ def create_lesson_note(
 
     note = LessonNote(
         lesson_id=lesson_id,
+        video_id=note_in.video_id,
         user_id=current_user.id,
         content=note_in.content.strip()
     )

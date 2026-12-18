@@ -2,6 +2,16 @@
 
 Registro de migrações e atualizações estruturais do banco de dados (PostgreSQL/SQLite) do **Projeto Base**.
 
+### [18/12/2026] - Isolamento do RAG (`ai_knowledge_chunks`) por Parte da Aula (`video_id`)
+- **Tabela afetada:** `ai_knowledge_chunks`.
+- **Coluna adicionada:** `video_id` (`INTEGER NULL` — referência lógica para `lesson_videos.id`) + índice `ix_ai_knowledge_chunks_video_id`.
+- **Script de migração:** `backend/scripts/migrate_add_ai_knowledge_chunk_video_id.py` e auto-migração automática no startup (`backend/app/services/startup_migrations.py`).
+
+### [18/12/2026] - Isolamento 100% por Parte da Aula (`video_id`)
+- **Tabelas afetadas:** `lesson_attachments`, `lesson_notes`, `lesson_comments`, `ai_tutor_messages`.
+- **Coluna adicionada:** `video_id` (`INTEGER NULL REFERENCES lesson_videos(id) ON DELETE SET NULL`) + índice `ix_<tabela>_video_id`.
+- **Script de migração:** `backend/scripts/migrate_add_part_video_id_isolation.py` e auto-migração automática no startup (`backend/app/services/startup_migrations.py`).
+
 ### [18/12/2026] - Comentário Opcional na Avaliação de Aulas (`comment` em `lesson_ratings`)
 - **Tabela afetada:** `lesson_ratings`
 - **Coluna adicionada:** `comment` (`TEXT NULL` — comentário opcional do aluno ao avaliar uma aula com estrelas).

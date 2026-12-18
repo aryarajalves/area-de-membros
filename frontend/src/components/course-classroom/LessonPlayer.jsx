@@ -75,9 +75,6 @@ export default function LessonPlayer({
     isSwitchingLesson
   } = useLessonSwitchLoader({ courseId, moduleId, lesson });
 
-  useEffect(() => {
-    if (!isTutorVisible && activeTab === 'tutor') setActiveTab('overview');
-  }, [isTutorVisible, activeTab]);
   const isManager = currentUser?.role === 'superadmin' || currentUser?.role === 'admin';
   const [isTheaterMode, setIsTheaterMode] = useState(() => {
     try {
@@ -140,6 +137,18 @@ export default function LessonPlayer({
     }
   }, [lesson, videos, selectedLang]);
 
+  const currentLangVideos = videos.filter((v) => (v.language || 'pt') === selectedLang);
+  const safePartIdx = activeVideoIndex < currentLangVideos.length ? activeVideoIndex : 0;
+  const activeVideo = currentLangVideos[safePartIdx] || currentLangVideos[0] || videos[0] || null;
+  const isCurrentPartUntranscribed = Boolean(
+    currentLangVideos.length > 1 && safePartIdx > 0 && activeVideo?.id && activeVideo?.is_transcribed === false
+  );
+  const isActivePartTutorEnabled = isTranscriptionCompleted && isTutorVisible && !isCurrentPartUntranscribed;
+
+  useEffect(() => {
+    if (!isActivePartTutorEnabled && activeTab === 'tutor') setActiveTab('overview');
+  }, [isActivePartTutorEnabled, activeTab]);
+
   const textColor = isLightBg ? '#0f172a' : '#f8fafc';
   const subTextColor = isLightBg ? '#475569' : '#94a3b8';
   const mutedColor = isLightBg ? '#64748b' : '#64748b';
@@ -169,18 +178,9 @@ export default function LessonPlayer({
       uniqueLanguages.push({ code, label: v.language_label || code });
     }
   }
-  const currentLangVideos = videos.filter((v) => (v.language || 'pt') === selectedLang);
-  const safePartIdx = activeVideoIndex < currentLangVideos.length ? activeVideoIndex : 0;
-  const activeVideo = currentLangVideos[safePartIdx] || currentLangVideos[0] || videos[0] || null;
   const currentVideoUrl = activeVideo?.video_url || lesson.video_url;
   const currentVideoType = activeVideo?.video_type || lesson.video_type;
   const currentTitle = (videos.length > 1 && activeVideo?.title) ? activeVideo.title : (lesson.title || activeVideo?.title);
-  const isCurrentPartUntranscribed = Boolean(
-    currentLangVideos.length > 1 &&
-    safePartIdx > 0 &&
-    activeVideo?.id &&
-    activeVideo?.is_transcribed === false
-  );
   const rawPartDesc = (activeVideo?.description || '').trim();
   const mainLessonDesc = (lesson.description || currentLangVideos[0]?.description || '').trim();
   const isCopiedFromPart1 = Boolean(
@@ -367,12 +367,16 @@ export default function LessonPlayer({
           <LessonTabsNavBar
             activeTab={activeTab}
             onTabChange={handleTabChange}
-            attachmentsCount={lesson.attachments?.length || 0}
+            attachmentsCount={
+              videos.length > 1 && activeVideo?.id
+                ? (lesson.attachments || []).filter((a) => a.video_id === activeVideo.id).length
+                : (lesson.attachments?.length || 0)
+            }
             notesCount={notesCount}
             commentsCount={commentsCount}
             borderColor={borderColor}
             subTextColor={subTextColor}
-            tutorVisible={isTranscriptionCompleted && isTutorVisible}
+            tutorVisible={isActivePartTutorEnabled}
           />
 
           {/* Conteúdo das Abas: Altura mínima estável e preservação de componentes montados para eliminar layout shift / tela piscando */}
@@ -412,20 +416,21 @@ export default function LessonPlayer({
                 />
               )}
             </div>
-            <div style={{ display: activeTab === 'tutor' && isTranscriptionCompleted && isTutorVisible ? 'block' : 'none' }}>
-              {visitedTabs.includes('tutor') && isTranscriptionCompleted && isTutorVisible && (
-                <TutorChatTab courseId={courseId} lessonId={lesson.id} currentUser={currentUser} isLightBg={isLightBg} onSelectLesson={onSelectLesson} />
+            <div style={{ display: activeTab === 'tutor' && isActivePartTutorEnabled ? 'block' : 'none' }}>
+              {visitedTabs.includes('tutor') && isActivePartTutorEnabled && (
+                <TutorChatTab courseId={courseId} lessonId={lesson.id} videoId={videos.length > 1 ? (activeVideo?.id || null) : null} currentUser={currentUser} isLightBg={isLightBg} onSelectLesson={onSelectLesson} />
               )}
             </div>
             <div style={{ display: activeTab === 'attachments' ? 'block' : 'none' }}>
               {visitedTabs.includes('attachments') && (
                 <div style={{ marginTop: '20px' }}>
                   <LessonAttachmentsList
-                    attachments={lesson.attachments || []}
+                    attachments={videos.length > 1 && activeVideo?.id ? (lesson.attachments || []).filter((a) => a.video_id === activeVideo.id) : (lesson.attachments || [])}
                     isLightBg={isLightBg}
                     courseId={courseId}
                     moduleId={moduleId || lesson.module_id}
                     lessonId={lesson.id}
+                    videoId={videos.length > 1 ? (activeVideo?.id || null) : null}
                     isManager={isManager}
                     onAttachmentAdded={handleAttachmentAdded}
                     onAttachmentDeleted={handleAttachmentDeleted}
@@ -436,19 +441,12 @@ export default function LessonPlayer({
             </div>
             <div style={{ display: activeTab === 'notes' ? 'block' : 'none' }}>
               {visitedTabs.includes('notes') && (
-                <LessonNotes courseId={courseId} lessonId={lesson.id} currentUser={currentUser} isLightBg={isLightBg} />
+                <LessonNotes courseId={courseId} lessonId={lesson.id} videoId={videos.length > 1 ? (activeVideo?.id || null) : null} currentUser={currentUser} isLightBg={isLightBg} />
               )}
             </div>
             <div style={{ display: activeTab === 'comments' ? 'block' : 'none' }}>
               {visitedTabs.includes('comments') && (
-                <LessonComments
-                  courseId={courseId}
-                  moduleId={moduleId || lesson.module_id}
-                  lessonId={lesson.id}
-                  currentUser={currentUser}
-                  isLightBg={isLightBg}
-                  targetCommentId={targetCommentId}
-                />
+                <LessonComments courseId={courseId} moduleId={moduleId || lesson.module_id} lessonId={lesson.id} videoId={videos.length > 1 ? (activeVideo?.id || null) : null} currentUser={currentUser} isLightBg={isLightBg} targetCommentId={targetCommentId} />
               )}
             </div>
           </div>

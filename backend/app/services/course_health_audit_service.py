@@ -3,6 +3,7 @@ import ipaddress
 import json
 import socket
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
@@ -209,6 +210,12 @@ def run_course_health_audit(
     total_sql_queries = vitrine_prof.count
     query_times_ms: List[float] = [vitrine_ms] if courses else []
     first_lesson_for_sim: Optional[Lesson] = None
+    probe_cache: Dict[str, Dict[str, Any]] = {}
+
+    def _cached_probe(url: str) -> Dict[str, Any]:
+        if url not in probe_cache:
+            probe_cache[url] = _probe_media_url(url, timeout=3.0)
+        return probe_cache[url]
 
     for course in courses:
         with _SqlQueryProfiler(bind_engine) as course_prof:
@@ -235,6 +242,22 @@ def run_course_health_audit(
             q_ids = [q.id for q in questions]
             options = db.query(QuizOption).filter(QuizOption.question_id.in_(q_ids)).all() if q_ids else []
             course_load_ms = round((time.perf_counter() - t_c0) * 1000, 2)
+
+            if check_media_urls:
+                urls_to_prewarm: List[str] = []
+                for lesson in lessons:
+                    if (lesson.content_type or "video").lower() == "video":
+                        l_vids = [v.video_url for v in videos if v.lesson_id == lesson.id and v.video_url]
+                        if not l_vids and lesson.video_url:
+                            l_vids = [lesson.video_url]
+                        urls_to_prewarm.extend(l_vids[:5])
+                urls_to_prewarm.extend([att.file_url for att in attachments if att.file_url])
+                unique_urls = [u for u in dict.fromkeys(urls_to_prewarm) if u and u not in probe_cache]
+                if unique_urls:
+                    with ThreadPoolExecutor(max_workers=12) as pool:
+                        results = list(pool.map(lambda u: _probe_media_url(u, timeout=3.0), unique_urls))
+                    for u, res in zip(unique_urls, results):
+                        probe_cache[u] = res
 
         total_sql_queries += course_prof.count
         query_times_ms.append(course_load_ms)
@@ -280,7 +303,7 @@ def run_course_health_audit(
                     })
                 elif check_media_urls:
                     for idx, v_url in enumerate(urls_to_check[:5], start=1):
-                        probe = _probe_media_url(v_url)
+                        probe = _cached_probe(v_url)
                         if probe.get("ttfb_ms"):
                             media_ttfb_samples.append(probe["ttfb_ms"])
                         if not probe["ok"]:
@@ -340,7 +363,7 @@ def run_course_health_audit(
                         "recommendation": "Edite a aula e reenvie o arquivo do anexo ou remova o anexo vazio.",
                     })
                 elif check_media_urls:
-                    probe = _probe_media_url(att.file_url)
+                    probe = _cached_probe(att.file_url)
                     if not probe["ok"]:
                         lesson_has_warning = True
                         issues.append({
@@ -416,7 +439,7 @@ def run_course_health_audit(
     tutorials_count = 0
     webhooks_summary = None
     if course_id is None:
-        tut_res = audit_tutorials(db, _probe_media_url, check_media_urls=check_media_urls)
+        tut_res = audit_tutorials(db, _cached_probe, check_media_urls=check_media_urls)
         tutorials_count = tut_res["total_tutorials"]
         issues.extend(tut_res["issues"])
 

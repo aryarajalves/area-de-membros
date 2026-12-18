@@ -151,3 +151,80 @@ def test_generate_module_mindmaps_batch(mock_ai, sample_course_structure, admin_
     assert data["total_lessons"] == 2
     assert data["processed"] == 1  # Apenas lesson 1 tem transcrição
     assert data["skipped"] == 1    # Lesson 2 foi pulada por falta de transcrição
+
+
+def test_generate_dark_premium_html_applies_branch_colors_and_fit_to_screen():
+    from app.services.ai_mindmap_service import generate_dark_premium_html
+
+    mermaid_raw = (
+        'flowchart TD\n'
+        '  Central(["Tema"]) --> P1["Pilar 1"]\n'
+        '  Central --> P2["Pilar 2"]\n'
+        '  P1 --> P1_A["Sub 1A"]\n'
+        '  P1_A --- P1_B["Sub 1B"]\n'
+        '  P2 --> P2_A["Sub 2A"]'
+    )
+    html = generate_dark_premium_html(
+        course_title="Curso",
+        module_title="Módulo",
+        lesson_title="Aula",
+        mermaid_code=mermaid_raw,
+        summary_points=[],
+        node_explanations={"P1": "Detalhe do Pilar 1"},
+    )
+    assert "classDef central" in html
+    assert "classDef branch0" in html
+    assert "classDef branch1" in html
+    assert "class P1,P1_A,P1_B branch0" in html
+    assert "class P2,P2_A branch1" in html
+    assert "fitToScreen()" in html
+    assert "e.clientX - (rect.left + rect.width / 2)" in html
+    assert "document.fonts.ready" in html
+    assert "node-detail-modal" in html
+    assert "document.body.style.overflow = 'hidden'" in html
+    assert "Detalhe do Pilar 1" in html
+    assert 'title="Ajustar à Tela"' not in html
+    assert 'title="Resetar Zoom"' not in html
+    assert "overflow-x: auto" not in html
+    assert 'id="diagram-loader"' in html
+    assert ".mermaid-wrapper.ready" in html
+    assert "opacity: 0;" in html
+
+
+@patch("app.services.ai_mindmap_service.upload_media_file", return_value=None)
+@patch("app.services.ai_mindmap_service.ai_mindmap_service.request_mindmap_structure_from_ai", new_callable=AsyncMock)
+def test_generate_mindmap_isolated_per_video_part(mock_ai, _mock_upload, admin_headers, db_session, sample_course_structure):
+    from app.models.course import LessonVideo
+
+    mock_ai.return_value = {
+        "mermaid_code": "flowchart TD\n  A[\"Parte\"] --> B[\"Detalhe\"]",
+        "summary_points": [{"topic": "Detalhe", "description": "Explicação"}],
+        "node_explanations": {"B": "Detalhe"},
+    }
+
+    c_id = sample_course_structure["course_id"]
+    m_id = sample_course_structure["module_id"]
+    l_id = sample_course_structure["lesson1_id"]
+
+    v1 = LessonVideo(lesson_id=l_id, order_index=0, language="pt", title="Parte 1", video_url="https://example.com/1.mp4", transcript_text="Transcrição Parte 1")
+    v2 = LessonVideo(lesson_id=l_id, order_index=1, language="pt", title="Identificando Sinais", video_url="https://example.com/2.mp4", transcript_text="Transcrição Parte 2 sobre sinais")
+    db_session.add_all([v1, v2])
+    db_session.commit()
+    db_session.refresh(v1)
+    db_session.refresh(v2)
+    v1_id, v2_id = v1.id, v2.id
+
+    res1 = client.post(f"/api/v1/courses/{c_id}/modules/{m_id}/lessons/{l_id}/mindmap?video_id={v1_id}", headers=admin_headers)
+    assert res1.status_code == 200
+    assert res1.json()["video_id"] == v1_id
+
+    # Parte 2 ainda não tem mapa mental: deve permitir gerar mesmo com Parte 1 já existente
+    res2 = client.post(f"/api/v1/courses/{c_id}/modules/{m_id}/lessons/{l_id}/mindmap?video_id={v2_id}", headers=admin_headers)
+    assert res2.status_code == 200
+    assert res2.json()["video_id"] == v2_id
+    assert "Identificando Sinais" in res2.json()["title"]
+    assert res2.json()["attachment"]["video_id"] == v2_id
+
+    # Repetir na Parte 2 agora deve bloquear com 409
+    res2_dup = client.post(f"/api/v1/courses/{c_id}/modules/{m_id}/lessons/{l_id}/mindmap?video_id={v2_id}", headers=admin_headers)
+    assert res2_dup.status_code == 409

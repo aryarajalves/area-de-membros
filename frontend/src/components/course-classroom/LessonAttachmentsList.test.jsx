@@ -115,6 +115,7 @@ describe('LessonAttachmentsList Component', () => {
 
     const mindmapBtn = screen.getByTestId('generate-mindmap-btn');
     fireEvent.click(mindmapBtn);
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar Mapa Mental' }));
 
     await waitFor(() => {
       expect(global.fetch).toHaveBeenCalledWith(
@@ -368,5 +369,65 @@ describe('LessonAttachmentsList Component', () => {
         expect.objectContaining({ title: 'Guia Prático Renomeado.pdf' })
       );
     });
+  });
+
+  it('abre popup de confirmação antes de gerar mapa mental e desabilita botão quando já existe', async () => {
+    const onAttachmentAdded = vi.fn();
+    global.fetch = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        success: true,
+        attachment: { id: 55, title: '🧠 Mapa Mental - Aula', file_type: 'html', file_url: '/mapa.html' },
+      }),
+    });
+
+    const { rerender } = render(
+      <ToastProvider>
+        <LessonAttachmentsList
+          attachments={[]}
+          isManager={true}
+          courseId={1}
+          moduleId={2}
+          lessonId={10}
+          onAttachmentAdded={onAttachmentAdded}
+        />
+      </ToastProvider>
+    );
+
+    const genBtn = screen.getByTestId('generate-mindmap-btn');
+    expect(genBtn).not.toBeDisabled();
+    fireEvent.click(genBtn);
+
+    // Pop-up de confirmação aparece e ainda não chamou a API
+    expect(screen.getByText('Gerar Mapa Mental com IA?')).toBeInTheDocument();
+    expect(global.fetch).not.toHaveBeenCalled();
+
+    // Confirmar dispara a requisição e adiciona o anexo imediatamente
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar Mapa Mental' }));
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        '/api/v1/courses/1/modules/2/lessons/10/mindmap',
+        expect.objectContaining({ method: 'POST' })
+      );
+      expect(onAttachmentAdded).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 55 })
+      );
+    });
+
+    // Quando o mapa já existe na lista, o botão fica desabilitado
+    rerender(
+      <ToastProvider>
+        <LessonAttachmentsList
+          attachments={[{ id: 55, title: '🧠 Mapa Mental - Aula', file_type: 'html', file_url: '/mapa.html' }]}
+          isManager={true}
+          courseId={1}
+          moduleId={2}
+          lessonId={10}
+          onAttachmentAdded={onAttachmentAdded}
+        />
+      </ToastProvider>
+    );
+    expect(screen.getByTestId('generate-mindmap-btn')).toBeDisabled();
+    expect(screen.getByText('Mapa Mental Gerado')).toBeInTheDocument();
   });
 });

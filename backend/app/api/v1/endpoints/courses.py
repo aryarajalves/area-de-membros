@@ -735,6 +735,7 @@ def add_lesson_attachment(
 
     new_att = LessonAttachment(
         lesson_id=lesson_id,
+        video_id=att_in.video_id,
         title=att_in.title.strip() if att_in.title else "Documento",
         file_url=att_in.file_url,
         file_type=att_in.file_type,
@@ -814,6 +815,7 @@ def list_lesson_comments(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     target_comment_id: Optional[int] = Query(None, ge=1),
+    video_id: Optional[int] = Query(None, ge=1),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
@@ -828,6 +830,7 @@ def list_lesson_comments(
         page=page,
         limit=limit,
         target_comment_id=target_comment_id,
+        video_id=video_id,
     )
 
 @router.post(
@@ -928,6 +931,7 @@ def create_lesson_comment(
 
     new_comment = LessonComment(
         lesson_id=lesson_id,
+        video_id=comment_in.video_id,
         user_id=current_user.id,
         parent_id=parent_id,
         content=comment_in.content.strip()

@@ -21,7 +21,7 @@ class CourseAccessItem(BaseModel):
 
 class UserResponse(BaseModel):
     id: int
-    email: EmailStr
+    email: str
     name: str
     role: str
     is_internal_student: Optional[bool] = False

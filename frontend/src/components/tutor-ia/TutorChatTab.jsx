@@ -18,6 +18,7 @@ import { useTutorChatTab } from './useTutorChatTab';
 export default function TutorChatTab({
   courseId,
   lessonId,
+  videoId = null,
   currentUser,
   isLightBg = false,
   onSeekTime,
@@ -55,7 +56,7 @@ export default function TutorChatTab({
     handleOpenSaveNoteModal,
     handleCloseSaveNoteModal,
     handleSubmitFeedback,
-  } = useTutorChatTab({ courseId, lessonId, onSelectLesson });
+  } = useTutorChatTab({ courseId, lessonId, videoId, onSelectLesson });
 
   const textColor = isLightBg ? '#0f172a' : '#f8fafc';
   const subTextColor = isLightBg ? '#475569' : '#94a3b8';

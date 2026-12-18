@@ -14,7 +14,6 @@ import BatchMindmapModal from './BatchMindmapModal';
 import BatchModuleRagModal from './BatchModuleRagModal';
 import CourseUpsellManager from './CourseUpsellManager';
 import CourseCertificateManager from './CourseCertificateManager';
-import TutorFloatingWidget from '../tutor-ia/TutorFloatingWidget';
 import { scrollToClassroomSection } from './lessonUtils';
 import { useToast } from '../../context/ToastContext';
 import { useTutorVisibility } from '../../hooks/useTutorVisibility';
@@ -476,17 +475,9 @@ export default function CourseClassroom({
       <BatchMindmapModal isOpen={batchMindmapOpen} onClose={() => { setBatchMindmapOpen(false); setBatchMindmapModule(null); }} courseId={course?.id || initialCourse.id} module={batchMindmapModule} modules={modules} onSuccess={fetchCourseData} isLightBg={isLightBg} />
       <BatchModuleRagModal isOpen={batchRagState.isOpen} onClose={() => setBatchRagState({ isOpen: false, module: null })} courseId={course?.id || initialCourse.id} module={batchRagState.module} isLightBg={isLightBg} />
 
-      {/* Gerenciadores: Certificados, Upsell e Tutor IA */}
+      {/* Gerenciadores: Certificados e Upsell */}
       <CourseCertificateManager isManager={isManager} courseId={course?.id || initialCourse.id} completedCount={completedLessonIds?.length || 0} totalCount={totalLessonsCount || 0} />
       <CourseUpsellManager courseId={course?.id || initialCourse.id} completedCount={completedLessonIds?.length || 0} totalCount={totalLessonsCount || 0} />
-      <TutorFloatingWidget
-        courseId={course?.id || initialCourse.id}
-        moduleId={selectedModule?.id || selectedModuleId || activeLesson?.module_id} lessonId={activeLesson?.id}
-        currentUser={currentUser}
-        isLightBg={isLightBg}
-        isTutorVisible={isTutorVisible}
-        onSelectLesson={(l) => { setActiveLesson(l); if (l.module_id) setSelectedModuleId(l.module_id); scrollToClassroomSection(); }}
-      />
     </div>
   );
 }

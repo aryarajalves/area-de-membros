@@ -53,6 +53,7 @@ class AiTutorMessage(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     course_id = Column(Integer, ForeignKey("courses.id", ondelete="CASCADE"), nullable=False, index=True)
     lesson_id = Column(Integer, ForeignKey("lessons.id", ondelete="SET NULL"), nullable=True, index=True)
+    video_id = Column(Integer, ForeignKey("lesson_videos.id", ondelete="SET NULL"), nullable=True, index=True)
     role = Column(String, nullable=False) # 'user' ou 'assistant'
     content = Column(Text, nullable=False)
     image_url = Column(String(1000), nullable=True)
@@ -81,6 +82,7 @@ class AiKnowledgeChunk(Base):
     course_id = Column(Integer, ForeignKey("courses.id", ondelete="CASCADE"), nullable=False, index=True)
     module_id = Column(Integer, ForeignKey("modules.id", ondelete="CASCADE"), nullable=False, index=True)
     lesson_id = Column(Integer, ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False, index=True)
+    video_id = Column(Integer, nullable=True, index=True)
     chunk_index = Column(Integer, default=0, nullable=False)
     chunk_type = Column(String(30), default="transcript", nullable=False) # 'transcript' ou 'qa_pair'
     question_text = Column(Text, nullable=True) # Pergunta sintética gerada para a aula

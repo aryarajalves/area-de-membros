@@ -13,12 +13,15 @@ def list_paginated_lesson_comments(
     page: int = 1,
     limit: int = 20,
     target_comment_id: Optional[int] = None,
+    video_id: Optional[int] = None,
 ) -> PaginatedLessonCommentsResponse:
     """Lista comentários raiz da aula com paginação no banco, desempate determinístico e resolução de página alvo."""
     base_query = db.query(LessonComment).filter(
         LessonComment.lesson_id == lesson_id,
         LessonComment.parent_id.is_(None),
     )
+    if video_id is not None:
+        base_query = base_query.filter(LessonComment.video_id == video_id)
 
     total = base_query.count()
     total_pages = max(1, (total + limit - 1) // limit)

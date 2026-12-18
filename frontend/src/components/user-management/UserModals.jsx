@@ -246,9 +246,13 @@ export function EditUserRoleModal({
   };
 
   return (
-    <div className="modal-overlay" role="dialog" aria-modal="true">
-      <div className="modal-content">
-        <div className="modal-header">
+    <div className="modal-overlay" role="dialog" aria-modal="true" style={{ padding: '16px' }}>
+      <div
+        className="modal-content"
+        data-testid="edit-user-modal-content"
+        style={{ maxHeight: '90vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+      >
+        <div className="modal-header" style={{ flexShrink: 0 }}>
           <h3>Editar Usuário</h3>
           <button
             type="button"
@@ -261,7 +265,13 @@ export function EditUserRoleModal({
           </button>
         </div>
 
-        <form onSubmit={onSave} className="modal-form" autoComplete="off">
+        <form
+          onSubmit={onSave}
+          className="modal-form"
+          autoComplete="off"
+          style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}
+        >
+          <div style={{ flex: 1, overflowY: 'auto', paddingRight: '4px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div className="form-group">
             <label htmlFor="edit-user-name">Nome</label>
             <input
@@ -347,7 +357,17 @@ export function EditUserRoleModal({
             </div>
           )}
 
-          <div className="modal-actions">
+          </div>
+
+          <div
+            className="modal-actions"
+            style={{
+              flexShrink: 0,
+              marginTop: '12px',
+              paddingTop: '12px',
+              borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+            }}
+          >
             <button type="button" onClick={onClose} className="cancel-btn" disabled={savingEdit}>
               Cancelar
             </button>

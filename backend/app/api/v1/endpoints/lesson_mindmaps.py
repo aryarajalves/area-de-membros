@@ -3,7 +3,7 @@ Endpoints para Geração e Gestão de Mapas Mentais Interativos com IA.
 Permite acionamento individual por aula, por módulo e em lote para todo o curso.
 """
 from typing import Dict, Any, List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
@@ -92,15 +92,16 @@ async def generate_lesson_mindmap(
     course_id: int,
     module_id: int,
     lesson_id: int,
+    video_id: Optional[int] = Query(None, ge=1),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin_or_superadmin)
 ) -> Dict[str, Any]:
-    """Aciona a geração do mapa mental para a aula especificada."""
+    """Aciona a geração do mapa mental para a aula (ou parte) especificada."""
     lesson = db.query(Lesson).filter(Lesson.id == lesson_id, Lesson.module_id == module_id).first()
     if not lesson:
         raise HTTPException(status_code=404, detail="Aula não encontrada neste módulo.")
 
-    return await ai_mindmap_service.generate_mindmap_for_lesson(lesson_id, db)
+    return await ai_mindmap_service.generate_mindmap_for_lesson(lesson_id, db, video_id=video_id)
 
 
 @router.post(

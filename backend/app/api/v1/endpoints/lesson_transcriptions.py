@@ -240,6 +240,22 @@ def get_lesson_transcription(
                 updated_at=transcription.updated_at,
             )
 
+    # Evita exibir capítulos/resumo da Parte 1 quando o aluno selecionou Parte 2, 3... sem resumo próprio
+    if target_vid and target_idx > 0:
+        return LessonTranscriptionResponse(
+            id=0,
+            lesson_id=lesson_id,
+            lesson_title=target_vid.title or lesson.title,
+            lesson_description=target_vid.description or "",
+            full_transcript=(target_vid.transcript_text or "") if is_admin else "",
+            summary_html="",
+            summary_markdown="",
+            key_takeaways=[],
+            chapters=[],
+            status="completed" if target_vid.is_transcribed else "not_started",
+            error_message=None,
+        )
+
     cost_info = get_or_calculate_transcription_cost(transcription, lesson) if is_admin else {}
 
     if is_admin and transcription.status == "completed" and transcription.estimated_cost_brl is None and cost_info.get("estimated_cost_brl") is not None:

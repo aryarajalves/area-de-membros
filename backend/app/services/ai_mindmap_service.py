@@ -15,7 +15,7 @@ from fastapi import HTTPException, status
 
 from app.core.logger import logger
 from app.core.config import settings
-from app.models.course import Lesson, LessonTranscription, LessonAttachment, Course, Module
+from app.models.course import Lesson, LessonVideo, LessonTranscription, LessonAttachment, Course, Module
 from app.services.ai_transcription_service import get_openai_api_key, CHAT_COMPLETIONS_ENDPOINT
 from app.services.storage import upload_media_file
 
@@ -28,15 +28,15 @@ MINDMAP_SYSTEM_PROMPT = """Você é um arquiteto pedagógico especialista em sí
 Sua missão é transformar a transcrição de uma aula em um Mapa Mental rico, didático e visual usando a sintaxe Mermaid.js.
 
 Regras obrigatórias de formatação:
-1. Comece SEMPRE com: flowchart TD ou flowchart LR
+1. Comece SEMPRE com: flowchart TD
 2. O nó central DEVE ser o tema/título da aula: Central(["🧠 Título Central"])
-3. Crie de 4 a 6 ramos principais (pilares conceituais da aula).
-4. Para cada pilar principal, adicione de 2 a 4 subnós com conceitos, exemplos ou aplicações práticas.
-5. Adicione conexões entre tópicos quando houver relação de causa/efeito ou transição de ideias.
+3. Crie de 4 a 5 ramos principais (pilares conceituais da aula) saindo de Central: Central --> P1["Pilar 1"], Central --> P2["Pilar 2"], etc.
+4. Para cada pilar principal, adicione de 2 a 4 subnós empilhados VERTICALMENTE em coluna abaixo do pilar (ligue o pilar ao 1º subnó e encadeie os subnós seguintes entre si sem seta usando `---`, exemplo: `P1 --> P1_A["Sub 1"]`, `P1_A --- P1_B["Sub 2"]`, `P1_B --- P1_C["Sub 3"]`). Isso evita que o mapa fique largo demais na horizontal.
+5. Mantenha textos curtos (3 a 6 palavras por nó) para leitura rápida.
 6. Use sintaxe Mermaid 100% válida:
    - Sempre coloque os textos dos nós entre aspas duplas, exemplo: id["Texto Aqui"]
    - Nunca use caracteres como parênteses ou colchetes dentro do texto sem aspas duplas.
-   - IDs de nós simples: ex. T1, T2, P1_A, P2_B, etc.
+   - IDs de nós simples: ex. T1, T2, P1_A, P2_B, etc. (as cores dos ramos são aplicadas automaticamente).
 7. Retorne estritamente um JSON com a seguinte estrutura:
 {
   "mermaid_code": "flowchart TD\\n  ...",
@@ -44,402 +44,21 @@ Regras obrigatórias de formatação:
   "summary_points": [
     {"topic": "Nome do Tópico 1", "description": "Breve explicação em 1-2 frases do conceito."},
     {"topic": "Nome do Tópico 2", "description": "Breve explicação em 1-2 frases do conceito."}
-  ]
+  ],
+  "node_explanations": {
+    "Central": "Resumo geral do tema central da aula em 2 frases.",
+    "P1": "Explicação clara de 1-2 frases sobre o Pilar 1.",
+    "P1_A": "Explicação prática de 1-2 frases sobre o subtópico P1_A."
+  }
 }
 Não inclua crases markdown adicionais antes ou depois do JSON."""
 
 
-def generate_dark_premium_html(
-    course_title: str,
-    module_title: str,
-    lesson_title: str,
-    mermaid_code: str,
-    summary_points: List[Dict[str, str]]
-) -> str:
-    """Gera um documento HTML completo, autônomo e estilizado em Dark Premium Neon."""
-    points_html = ""
-    for idx, pt in enumerate(summary_points, 1):
-        topic = pt.get("topic", f"Tópico {idx}")
-        desc = pt.get("description", "")
-        points_html += f"""
-        <div class="topic-card">
-          <div class="topic-badge">0{idx}</div>
-          <div class="topic-content">
-            <h3>{topic}</h3>
-            <p>{desc}</p>
-          </div>
-        </div>
-        """
-
-    # Garante que o mermaid_code não tenha crases soltas
-    clean_mermaid = mermaid_code.strip()
-    if clean_mermaid.startswith("```"):
-        clean_mermaid = re.sub(r"^```(?:mermaid)?\n?", "", clean_mermaid)
-        clean_mermaid = re.sub(r"\n?```$", "", clean_mermaid)
-
-    html_template = f"""<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>🧠 Mapa Mental: {lesson_title} | {course_title}</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
-  <style>
-    :root {{
-      --bg-dark: #070b13;
-      --bg-surface: #0d1527;
-      --bg-card: rgba(15, 23, 42, 0.75);
-      --border-color: rgba(56, 189, 248, 0.18);
-      --text-main: #f8fafc;
-      --text-muted: #94a3b8;
-      --accent-cyan: #38bdf8;
-      --accent-neon: #00f2fe;
-      --accent-purple: #a855f7;
-      --accent-emerald: #10b981;
-    }}
-    * {{
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }}
-    body {{
-      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-      background-color: var(--bg-dark);
-      background-image: 
-        radial-gradient(circle at 20% 15%, rgba(56, 189, 248, 0.08) 0%, transparent 40%),
-        radial-gradient(circle at 80% 85%, rgba(168, 85, 247, 0.08) 0%, transparent 40%),
-        linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
-      background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
-      color: var(--text-main);
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-    }}
-    header {{
-      background: rgba(13, 21, 39, 0.85);
-      backdrop-filter: blur(12px);
-      border-bottom: 1px solid var(--border-color);
-      padding: 16px 24px;
-      position: sticky;
-      top: 0;
-      z-index: 100;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      flex-wrap: wrap;
-    }}
-    .breadcrumbs {{
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 0.8rem;
-      color: var(--text-muted);
-    }}
-    .breadcrumbs span.active {{
-      color: var(--accent-cyan);
-      font-weight: 600;
-    }}
-    h1 {{
-      font-size: 1.25rem;
-      font-weight: 800;
-      color: #ffffff;
-      margin-top: 4px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }}
-    .header-actions {{
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }}
-    .btn {{
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 8px 14px;
-      border-radius: 8px;
-      font-size: 0.82rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.2s ease;
-      text-decoration: none;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(255, 255, 255, 0.05);
-      color: #f8fafc;
-    }}
-    .btn:hover {{
-      background: rgba(56, 189, 248, 0.15);
-      border-color: var(--accent-cyan);
-      color: var(--accent-cyan);
-    }}
-    .btn-primary {{
-      background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
-      border: none;
-      box-shadow: 0 4px 14px rgba(2, 132, 199, 0.35);
-    }}
-    .btn-primary:hover {{
-      background: linear-gradient(135deg, #0369a1 0%, #1d4ed8 100%);
-      color: #ffffff;
-    }}
-    .main-container {{
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      padding: 24px;
-      max-width: 1400px;
-      margin: 0 auto;
-      width: 100%;
-      gap: 24px;
-    }}
-    .diagram-panel {{
-      background: var(--bg-surface);
-      border: 1px solid var(--border-color);
-      border-radius: 16px;
-      padding: 28px;
-      position: relative;
-      box-shadow: 0 20px 45px -10px rgba(0, 0, 0, 0.6);
-      overflow-x: auto;
-      min-height: 540px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }}
-    .diagram-panel::before {{
-      content: 'MAPA MENTAL INTERATIVO';
-      position: absolute;
-      top: 14px;
-      left: 20px;
-      font-size: 0.68rem;
-      font-weight: 800;
-      letter-spacing: 0.12em;
-      color: var(--accent-cyan);
-      opacity: 0.85;
-    }}
-    .controls-overlay {{
-      position: absolute;
-      top: 12px;
-      right: 14px;
-      display: flex;
-      gap: 6px;
-      z-index: 10;
-    }}
-    .icon-btn {{
-      width: 32px;
-      height: 32px;
-      border-radius: 6px;
-      background: rgba(15, 23, 42, 0.8);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      color: #cbd5e1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      font-size: 14px;
-      transition: all 0.15s ease;
-    }}
-    .icon-btn:hover {{
-      background: rgba(56, 189, 248, 0.2);
-      border-color: var(--accent-cyan);
-      color: #ffffff;
-    }}
-    .mermaid-wrapper {{
-      width: 100%;
-      display: flex;
-      justify-content: center;
-      transform-origin: center top;
-      transition: transform 0.2s ease;
-    }}
-    .topics-section {{
-      background: var(--bg-surface);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 16px;
-      padding: 24px;
-    }}
-    .topics-header {{
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 18px;
-    }}
-    .topics-header h2 {{
-      font-size: 1.05rem;
-      font-weight: 700;
-      color: #f8fafc;
-    }}
-    .topics-grid {{
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 16px;
-    }}
-    .topic-card {{
-      background: var(--bg-card);
-      border: 1px solid rgba(255, 255, 255, 0.06);
-      border-radius: 12px;
-      padding: 16px;
-      display: flex;
-      gap: 14px;
-      align-items: flex-start;
-      transition: all 0.2s ease;
-    }}
-    .topic-card:hover {{
-      border-color: rgba(56, 189, 248, 0.4);
-      transform: translateY(-2px);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-    }}
-    .topic-badge {{
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      color: var(--accent-cyan);
-      font-size: 0.72rem;
-      font-weight: 800;
-      border-radius: 6px;
-      padding: 4px 8px;
-      line-height: 1;
-    }}
-    .topic-content h3 {{
-      font-size: 0.92rem;
-      font-weight: 700;
-      color: #ffffff;
-      margin-bottom: 4px;
-    }}
-    .topic-content p {{
-      font-size: 0.8rem;
-      color: var(--text-muted);
-      line-height: 1.5;
-    }}
-    footer {{
-      text-align: center;
-      padding: 20px;
-      font-size: 0.75rem;
-      color: #64748b;
-      border-top: 1px solid rgba(255, 255, 255, 0.05);
-      margin-top: auto;
-    }}
-    @media print {{
-      body {{
-        background: #ffffff !important;
-        color: #0f172a !important;
-      }}
-      header, .controls-overlay, footer {{
-        display: none !important;
-      }}
-      .diagram-panel, .topics-section, .topic-card {{
-        background: #ffffff !important;
-        border: 1px solid #cbd5e1 !important;
-        box-shadow: none !important;
-        color: #0f172a !important;
-      }}
-      .topic-content p {{
-        color: #475569 !important;
-      }}
-      .topic-content h3 {{
-        color: #0f172a !important;
-      }}
-    }}
-  </style>
-</head>
-<body>
-  <header>
-    <div>
-      <div class="breadcrumbs">
-        <span>{course_title}</span>
-        <span>•</span>
-        <span>{module_title}</span>
-        <span>•</span>
-        <span class="active">Mapa Mental</span>
-      </div>
-      <h1>🧠 {lesson_title}</h1>
-    </div>
-    <div class="header-actions">
-      <button class="btn" onclick="window.print()">
-        🖨️ Imprimir / Salvar PDF
-      </button>
-      <button class="btn btn-primary" onclick="resetZoom()">
-        ⟲ Resetar Visão
-      </button>
-    </div>
-  </header>
-
-  <main class="main-container">
-    <div class="diagram-panel">
-      <div class="controls-overlay">
-        <button class="icon-btn" onclick="zoomIn()" title="Aumentar Zoom">+</button>
-        <button class="icon-btn" onclick="zoomOut()" title="Diminuir Zoom">-</button>
-        <button class="icon-btn" onclick="resetZoom()" title="Resetar Zoom">⟲</button>
-      </div>
-      <div class="mermaid-wrapper" id="mermaid-container">
-        <pre class="mermaid">
-{clean_mermaid}
-        </pre>
-      </div>
-    </div>
-
-    {f'''<section class="topics-section">
-      <div class="topics-header">
-        <span>📌</span>
-        <h2>Guia de Tópicos e Conceitos Fundamentais</h2>
-      </div>
-      <div class="topics-grid">
-        {points_html}
-      </div>
-    </section>''' if points_html.strip() else ''}
-  </main>
-
-  <footer>
-    Mapa Mental interativo gerado por IA com base na transcrição oficial da aula.
-  </footer>
-
-  <script>
-    mermaid.initialize({{
-      startOnLoad: true,
-      theme: 'dark',
-      themeVariables: {{
-        darkMode: true,
-        background: '#0d1527',
-        primaryColor: '#1e293b',
-        primaryTextColor: '#f8fafc',
-        primaryBorderColor: '#38bdf8',
-        lineColor: '#38bdf8',
-        secondaryColor: '#334155',
-        tertiaryColor: '#0f172a'
-      }},
-      flowchart: {{
-        useMaxWidth: false,
-        htmlLabels: true,
-        curve: 'basis'
-      }}
-    }});
-
-    let currentScale = 1;
-    function zoomIn() {{
-      currentScale = Math.min(currentScale + 0.15, 2.5);
-      applyZoom();
-    }}
-    function zoomOut() {{
-      currentScale = Math.max(currentScale - 0.15, 0.4);
-      applyZoom();
-    }}
-    function resetZoom() {{
-      currentScale = 1;
-      applyZoom();
-    }}
-    function applyZoom() {{
-      const el = document.getElementById('mermaid-container');
-      if (el) {{
-        el.style.transform = `scale(${{currentScale}})`;
-      }}
-    }}
-  </script>
-</body>
-</html>
-"""
-    return html_template
+from app.services.ai_mindmap_html import (  # noqa: F401
+    _BRANCH_PALETTE,
+    _decorate_mermaid_branches,
+    generate_dark_premium_html,
+)
 
 
 class AiMindmapService:
@@ -496,20 +115,50 @@ class AiMindmapService:
             parsed = json.loads(content)
             return parsed
 
-    async def generate_mindmap_for_lesson(self, lesson_id: int, db: Session) -> Dict[str, Any]:
-        """Gera o mapa mental em HTML e anexa aos materiais complementares da aula."""
+    async def generate_mindmap_for_lesson(
+        self,
+        lesson_id: int,
+        db: Session,
+        allow_overwrite: bool = False,
+        video_id: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """Gera o mapa mental em HTML e anexa aos materiais complementares da aula (ou parte específica)."""
         lesson = db.query(Lesson).filter(Lesson.id == lesson_id).first()
         if not lesson:
             raise HTTPException(status_code=404, detail="Aula não encontrada.")
 
-        transcription = db.query(LessonTranscription).filter(
-            LessonTranscription.lesson_id == lesson_id
-        ).first()
+        active_part = None
+        if video_id is not None:
+            lesson_videos = (
+                db.query(LessonVideo)
+                .filter(LessonVideo.lesson_id == lesson_id)
+                .order_by(LessonVideo.order_index.asc(), LessonVideo.id.asc())
+                .all()
+            )
+            active_part = next((v for v in lesson_videos if v.id == video_id), None)
+            if active_part is None:
+                raise HTTPException(status_code=404, detail="Parte da aula não encontrada.")
 
-        if not transcription or not (transcription.full_transcript or "").strip():
+        transcript_text = ""
+        if active_part is not None and (active_part.transcript_text or "").strip():
+            transcript_text = active_part.transcript_text.strip()
+        else:
+            transcription = db.query(LessonTranscription).filter(
+                LessonTranscription.lesson_id == lesson_id
+            ).first()
+            if transcription and (transcription.full_transcript or "").strip():
+                transcript_text = transcription.full_transcript.strip()
+
+        lesson_title = (
+            active_part.title.strip()
+            if (active_part is not None and active_part.title and active_part.title.strip())
+            else (lesson.title or "Aula")
+        )
+
+        if not transcript_text:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"A aula '{lesson.title}' ainda não possui transcrição de áudio. Por favor, processe a transcrição primeiro."
+                detail=f"A aula '{lesson_title}' ainda não possui transcrição de áudio. Por favor, processe a transcrição primeiro."
             )
 
         module = db.query(Module).filter(Module.id == lesson.module_id).first()
@@ -517,14 +166,29 @@ class AiMindmapService:
 
         course_title = course.title if course else "Curso"
         module_title = module.title if module else "Módulo"
-        lesson_title = lesson.title or "Aula"
 
-        logger.info(f"[AI Mindmap] Gerando mapa mental para aula #{lesson_id} ({lesson_title})...")
+        existing_query = db.query(LessonAttachment).filter(
+            LessonAttachment.lesson_id == lesson_id,
+            LessonAttachment.title.ilike("%Mapa Mental%")
+        )
+        if video_id is not None:
+            existing_query = existing_query.filter(LessonAttachment.video_id == video_id)
+        existing_check = existing_query.first()
+        if existing_check and not allow_overwrite:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Esta parte da aula já possui um Mapa Mental gerado. Exclua o mapa atual para gerar um novo."
+                if video_id is not None
+                else "Esta aula já possui um Mapa Mental gerado. Exclua o mapa atual para gerar um novo."
+            )
+
+        logger.info(f"[AI Mindmap] Gerando mapa mental para aula #{lesson_id} (video_id={video_id}, {lesson_title})...")
 
         # 1. Obter estrutura da IA
-        ai_data = await self.request_mindmap_structure_from_ai(lesson_title, transcription.full_transcript)
+        ai_data = await self.request_mindmap_structure_from_ai(lesson_title, transcript_text)
         mermaid_code = ai_data.get("mermaid_code", "flowchart TD\n  A[\"Aula\"]")
         summary_points = ai_data.get("summary_points", [])
+        node_explanations = ai_data.get("node_explanations", {})
 
         # 2. Compilar HTML Dark Premium Neon
         html_content = generate_dark_premium_html(
@@ -532,7 +196,8 @@ class AiMindmapService:
             module_title=module_title,
             lesson_title=lesson_title,
             mermaid_code=mermaid_code,
-            summary_points=summary_points
+            summary_points=summary_points,
+            node_explanations=node_explanations,
         )
 
         html_bytes = html_content.encode("utf-8")
@@ -555,21 +220,26 @@ class AiMindmapService:
 
         # 4. Criar ou atualizar anexo em lesson_attachments
         attachment_title = f"🧠 Mapa Mental - {lesson_title}"
-        existing_att = db.query(LessonAttachment).filter(
+        existing_att_query = db.query(LessonAttachment).filter(
             LessonAttachment.lesson_id == lesson_id,
             LessonAttachment.title.ilike("%Mapa Mental%")
-        ).first()
+        )
+        if video_id is not None:
+            existing_att_query = existing_att_query.filter(LessonAttachment.video_id == video_id)
+        existing_att = existing_att_query.first()
 
         if existing_att:
             existing_att.title = attachment_title
             existing_att.file_url = final_url
             existing_att.file_type = "html"
             existing_att.file_size_bytes = len(html_bytes)
+            existing_att.video_id = video_id
             existing_att.description = "Mapa mental interativo gerado por IA com base na transcrição da aula."
             target_att = existing_att
         else:
             target_att = LessonAttachment(
                 lesson_id=lesson_id,
+                video_id=video_id,
                 title=attachment_title,
                 description="Mapa mental interativo gerado por IA com base na transcrição da aula.",
                 file_url=final_url,
@@ -581,13 +251,25 @@ class AiMindmapService:
         db.commit()
         db.refresh(target_att)
 
-        logger.info(f"[AI Mindmap] Sucesso ao gerar mapa mental da aula #{lesson_id}. Anexo ID #{target_att.id}")
+        logger.info(f"[AI Mindmap] Sucesso ao gerar mapa mental da aula #{lesson_id} (video_id={video_id}). Anexo ID #{target_att.id}")
         return {
             "success": True,
             "lesson_id": lesson_id,
+            "video_id": target_att.video_id,
             "attachment_id": target_att.id,
             "file_url": final_url,
-            "title": target_att.title
+            "title": target_att.title,
+            "attachment": {
+                "id": target_att.id,
+                "lesson_id": target_att.lesson_id,
+                "video_id": target_att.video_id,
+                "title": target_att.title,
+                "description": target_att.description,
+                "file_url": target_att.file_url,
+                "file_type": target_att.file_type,
+                "file_size_bytes": target_att.file_size_bytes,
+                "created_at": target_att.created_at.isoformat() if target_att.created_at else None,
+            },
         }
 
     async def generate_mindmaps_for_module(self, module_id: int, course_id: int, db: Session) -> Dict[str, Any]:
