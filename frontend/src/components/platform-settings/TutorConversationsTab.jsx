@@ -24,14 +24,17 @@ export default function TutorConversationsTab({
 
   const [studentsData, setStudentsData] = useState(EMPTY_PAGE);
   const [studentsPage, setStudentsPage] = useState(1);
+  const [studentsLimit, setStudentsLimit] = useState(15);
 
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [lessonsData, setLessonsData] = useState(EMPTY_PAGE);
   const [lessonsPage, setLessonsPage] = useState(1);
+  const [lessonsLimit, setLessonsLimit] = useState(20);
 
   const [selectedLesson, setSelectedLesson] = useState(null);
   const [messagesData, setMessagesData] = useState({ ...EMPTY_PAGE, limit: 50 });
   const [messagesPage, setMessagesPage] = useState(1);
+  const [messagesLimit, setMessagesLimit] = useState(50);
 
   const getAuthHeaders = () => {
     const token = localStorage.getItem('auth_token') || localStorage.getItem('token');
@@ -53,11 +56,11 @@ export default function TutorConversationsTab({
     }
   }, []);
 
-  const fetchStudents = useCallback(async (page = 1, search = appliedSearch, courseId = selectedCourseId) => {
+  const fetchStudents = useCallback(async (page = 1, search = appliedSearch, courseId = selectedCourseId, limit = studentsLimit) => {
     try {
       setLoading(true);
       setErrorMsg('');
-      const params = new URLSearchParams({ page: String(page), limit: '15' });
+      const params = new URLSearchParams({ page: String(page), limit: String(limit) });
       if (search.trim()) params.append('search', search.trim());
       if (courseId) params.append('course_id', courseId);
 
@@ -73,7 +76,7 @@ export default function TutorConversationsTab({
         total: json.total ?? 0,
         total_pages: json.total_pages || 1,
         page: json.page || page,
-        limit: json.limit || 15
+        limit: json.limit || limit
       });
     } catch (err) {
       console.error('Erro ao carregar alunos do Tutor IA:', err);
@@ -81,14 +84,14 @@ export default function TutorConversationsTab({
     } finally {
       setLoading(false);
     }
-  }, [appliedSearch, selectedCourseId]);
+  }, [appliedSearch, selectedCourseId, studentsLimit]);
 
-  const fetchStudentLessons = useCallback(async (studentId, page = 1, search = appliedSearch, courseId = selectedCourseId) => {
+  const fetchStudentLessons = useCallback(async (studentId, page = 1, search = appliedSearch, courseId = selectedCourseId, limit = lessonsLimit) => {
     if (!studentId) return;
     try {
       setLoading(true);
       setErrorMsg('');
-      const params = new URLSearchParams({ page: String(page), limit: '20' });
+      const params = new URLSearchParams({ page: String(page), limit: String(limit) });
       if (search.trim()) params.append('search', search.trim());
       if (courseId) params.append('course_id', courseId);
 
@@ -104,7 +107,7 @@ export default function TutorConversationsTab({
         total: json.total ?? 0,
         total_pages: json.total_pages || 1,
         page: json.page || page,
-        limit: json.limit || 20
+        limit: json.limit || limit
       });
     } catch (err) {
       console.error('Erro ao carregar aulas do aluno:', err);
@@ -112,9 +115,9 @@ export default function TutorConversationsTab({
     } finally {
       setLoading(false);
     }
-  }, [appliedSearch, selectedCourseId]);
+  }, [appliedSearch, selectedCourseId, lessonsLimit]);
 
-  const fetchLessonMessages = useCallback(async (studentId, lessonCtx, page = 1, search = appliedSearch) => {
+  const fetchLessonMessages = useCallback(async (studentId, lessonCtx, page = 1, search = appliedSearch, limit = messagesLimit) => {
     if (!studentId || !lessonCtx?.course_id) return;
     try {
       setLoading(true);
@@ -122,7 +125,7 @@ export default function TutorConversationsTab({
       const params = new URLSearchParams({
         course_id: String(lessonCtx.course_id),
         page: String(page),
-        limit: '50'
+        limit: String(limit)
       });
       if (lessonCtx.lesson_id !== null && lessonCtx.lesson_id !== undefined) {
         params.append('lesson_id', String(lessonCtx.lesson_id));
@@ -141,7 +144,7 @@ export default function TutorConversationsTab({
         total: json.total ?? 0,
         total_pages: json.total_pages || 1,
         page: json.page || page,
-        limit: json.limit || 50
+        limit: json.limit || limit
       });
     } catch (err) {
       console.error('Erro ao carregar mensagens da aula:', err);
@@ -149,7 +152,7 @@ export default function TutorConversationsTab({
     } finally {
       setLoading(false);
     }
-  }, [appliedSearch]);
+  }, [appliedSearch, messagesLimit]);
 
   useEffect(() => {
     fetchCourses();
@@ -417,6 +420,7 @@ export default function TutorConversationsTab({
           loading={loading}
           onSelectStudent={handleSelectStudent}
           onPageChange={setStudentsPage}
+          onLimitChange={(nextLimit) => { setStudentsPage(1); setStudentsLimit(nextLimit); }}
           isLightBg={isLightBg}
           textColor={textColor}
           subTextColor={subTextColor}
@@ -434,6 +438,7 @@ export default function TutorConversationsTab({
           onBack={handleBackToStudents}
           onSelectLesson={handleSelectLesson}
           onPageChange={setLessonsPage}
+          onLimitChange={(nextLimit) => { setLessonsPage(1); setLessonsLimit(nextLimit); }}
           isLightBg={isLightBg}
           textColor={textColor}
           subTextColor={subTextColor}
@@ -451,6 +456,7 @@ export default function TutorConversationsTab({
           loading={loading}
           onBack={handleBackToLessons}
           onPageChange={setMessagesPage}
+          onLimitChange={(nextLimit) => { setMessagesPage(1); setMessagesLimit(nextLimit); }}
           isLightBg={isLightBg}
           textColor={textColor}
           subTextColor={subTextColor}

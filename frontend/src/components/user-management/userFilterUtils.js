@@ -86,10 +86,17 @@ function formatLocalDateKey(dateValue) {
 }
 
 /**
- * Ordena a lista de usuários por data de cadastro (mais recente ou mais antigo).
+ * Ordena a lista de usuários mantendo o Super Admin sempre em primeiro lugar,
+ * seguido da ordenação por data de cadastro (mais recente ou mais antigo).
  */
 export function sortUsersList(users = [], sortOrder = 'newest') {
   return [...users].sort((a, b) => {
+    const isSuperA = a?.role === 'superadmin' ? 0 : 1;
+    const isSuperB = b?.role === 'superadmin' ? 0 : 1;
+    if (isSuperA !== isSuperB) {
+      return isSuperA - isSuperB;
+    }
+
     const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
     const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
     const validA = Number.isNaN(timeA) ? 0 : timeA;

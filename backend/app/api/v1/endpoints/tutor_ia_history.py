@@ -262,6 +262,7 @@ def get_admin_tutor_history_lesson_messages(
             "id": msg.id,
             "role": msg.role,
             "content": msg.content,
+            "image_url": getattr(msg, "image_url", None),
             "prompt_tokens": msg.prompt_tokens,
             "completion_tokens": msg.completion_tokens,
             "cost_brl": round(float(msg.cost_brl or 0.0), 4),

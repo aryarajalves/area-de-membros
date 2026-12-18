@@ -67,7 +67,8 @@ class AiTutorStatusResponse(BaseModel):
 class AiTutorChatRequest(BaseModel):
     course_id: int
     lesson_id: Optional[int] = None
-    message: str = Field(..., min_length=1, max_length=2000)
+    message: str = Field("", max_length=2000)
+    image_url: Optional[str] = Field(None, max_length=1000)
 
 class AiTutorChatResponse(BaseModel):
     tutor_name: str = "Tutor IA 24h"
@@ -83,6 +84,7 @@ class AiTutorMessageResponse(BaseModel):
     id: int
     role: str
     content: str
+    image_url: Optional[str] = None
     course_id: int
     lesson_id: Optional[int] = None
     cost_brl: float = 0.0
@@ -92,7 +94,7 @@ class AiTutorMessageResponse(BaseModel):
     created_at: str
 
 class AiTutorFeedbackRequest(BaseModel):
-    rating: str = Field(..., pattern="^(like|dislike)$") # 'like' ou 'dislike'
+    rating: Optional[str] = Field(None, pattern="^(like|dislike)$")  # 'like', 'dislike' ou None para desmarcar
     feedback_text: Optional[str] = Field(None, max_length=1500)
 
 class StudentAiTutorUpdate(BaseModel):

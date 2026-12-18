@@ -2,7 +2,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from math import ceil
 from typing import Optional
-from sqlalchemy import Integer, extract, func, or_, and_
+from sqlalchemy import Integer, case, extract, func, or_, and_
 from sqlalchemy.orm import Session
 
 from app.core.logger import logger
@@ -132,11 +132,12 @@ def list_users_paginated(
             except ValueError:
                 pass
 
-        # 7. Ordenação determinística (com desempate por id)
+        # 7. Ordenação determinística (Super Admin sempre primeiro, depois data e desempate por id)
+        superadmin_first = case((User.role == "superadmin", 0), else_=1)
         if sort == "oldest":
-            query = query.order_by(User.created_at.asc(), User.id.asc())
+            query = query.order_by(superadmin_first.asc(), User.created_at.asc(), User.id.asc())
         else:
-            query = query.order_by(User.created_at.desc(), User.id.desc())
+            query = query.order_by(superadmin_first.asc(), User.created_at.desc(), User.id.desc())
 
         total = query.count()
         safe_limit = max(1, min(limit, 100))

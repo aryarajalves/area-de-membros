@@ -137,63 +137,83 @@ export default function LessonRatingsModal({ isOpen, onClose, courseId, lessonId
                   gap: '12px',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                  <div
-                    style={{
-                      width: '34px',
-                      height: '34px',
-                      borderRadius: '50%',
-                      backgroundColor: 'rgba(16, 185, 129, 0.16)',
-                      color: '#34d399',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontWeight: 700,
-                      fontSize: '13px',
-                      overflow: 'hidden',
-                      flexShrink: 0,
-                    }}
-                  >
-                    {item.user_avatar ? (
-                      <img src={item.user_avatar} alt={item.user_name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                    ) : (
-                      (item.user_name || 'A').charAt(0).toUpperCase()
-                    )}
-                  </div>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: '13.5px', fontWeight: 600, color: '#f8fafc', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {item.user_name}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                      <div
+                        style={{
+                          width: '34px',
+                          height: '34px',
+                          borderRadius: '50%',
+                          backgroundColor: 'rgba(16, 185, 129, 0.16)',
+                          color: '#34d399',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontWeight: 700,
+                          fontSize: '13px',
+                          overflow: 'hidden',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {item.user_avatar ? (
+                          <img src={item.user_avatar} alt={item.user_name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        ) : (
+                          (item.user_name || 'A').charAt(0).toUpperCase()
+                        )}
+                      </div>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: '13.5px', fontWeight: 600, color: '#f8fafc', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {item.user_name}
+                        </div>
+                        <div style={{ fontSize: '11.5px', color: '#94a3b8', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {item.user_email}
+                        </div>
+                      </div>
                     </div>
-                    <div style={{ fontSize: '11.5px', color: '#94a3b8', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {item.user_email}
-                    </div>
-                  </div>
-                </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', flexShrink: 0, gap: '2px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
-                    {[1, 2, 3, 4, 5].map((s) => (
-                      <Star
-                        key={s}
-                        size={13}
-                        color={s <= item.rating ? '#eab308' : '#475569'}
-                        fill={s <= item.rating ? '#eab308' : 'none'}
-                      />
-                    ))}
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', flexShrink: 0, gap: '2px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
+                        {[1, 2, 3, 4, 5].map((s) => (
+                          <Star
+                            key={s}
+                            size={13}
+                            color={s <= item.rating ? '#eab308' : '#475569'}
+                            fill={s <= item.rating ? '#eab308' : 'none'}
+                          />
+                        ))}
+                      </div>
+                      {item.created_at && (
+                        <span style={{ fontSize: '11px', color: '#64748b' }} data-testid={`rating-date-${item.user_id}`}>
+                          {new Date(
+                            item.created_at.endsWith('Z') || item.created_at.includes('+') ? item.created_at : `${item.created_at}Z`
+                          ).toLocaleString('pt-BR', {
+                            timeZone: 'America/Sao_Paulo',
+                            day: '2-digit',
+                            month: '2-digit',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  {item.created_at && (
-                    <span style={{ fontSize: '11px', color: '#64748b' }} data-testid={`rating-date-${item.user_id}`}>
-                      {new Date(
-                        item.created_at.endsWith('Z') || item.created_at.includes('+') ? item.created_at : `${item.created_at}Z`
-                      ).toLocaleString('pt-BR', {
-                        timeZone: 'America/Sao_Paulo',
-                        day: '2-digit',
-                        month: '2-digit',
-                        year: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </span>
+                  {item.comment && (
+                    <div
+                      data-testid={`rating-comment-${item.user_id}`}
+                      style={{
+                        fontSize: '12.5px',
+                        color: '#cbd5e1',
+                        backgroundColor: 'rgba(15, 23, 42, 0.55)',
+                        border: '1px solid rgba(255, 255, 255, 0.06)',
+                        borderRadius: '8px',
+                        padding: '8px 10px',
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      "{item.comment}"
+                    </div>
                   )}
                 </div>
               </div>

@@ -139,6 +139,20 @@ describe('userFilterUtils', () => {
       expect(oldestFirst.map((u) => u.id)).toEqual([1, 3, 2]);
     });
 
+    it('mantém o superadmin sempre em primeiro lugar independente da ordenação', () => {
+      const usersWithSuper = [
+        { id: 1, name: 'Super Admin Antigo', role: 'superadmin', created_at: '2026-10-06T12:00:00Z' },
+        { id: 2, name: 'Aluno Recente', role: 'aluno', created_at: '2026-12-08T12:00:00Z' },
+        { id: 3, name: 'Aluno Intermediário', role: 'aluno', created_at: '2026-10-13T12:00:00Z' },
+      ];
+
+      const newestFirst = filterUsersList(usersWithSuper, { sortOrder: 'newest' });
+      expect(newestFirst.map((u) => u.id)).toEqual([1, 2, 3]);
+
+      const oldestFirst = filterUsersList(usersWithSuper, { sortOrder: 'oldest' });
+      expect(oldestFirst.map((u) => u.id)).toEqual([1, 3, 2]);
+    });
+
     it('combina busca, perfil e DDD simultaneamente', () => {
       const res = filterUsersList(mockUsers, {
         roleFilter: 'aluno',

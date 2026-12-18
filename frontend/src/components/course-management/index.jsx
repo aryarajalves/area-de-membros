@@ -8,5 +8,6 @@ export { default as CourseUpsellMediaUploader } from './CourseUpsellMediaUploade
 export { default as CourseSalesHistoryModal } from './CourseSalesHistoryModal';
 export { default as CourseShowcaseToolbar } from './CourseShowcaseToolbar';
 export { default as ContinueWatchingStrip } from './ContinueWatchingStrip';
+export { default as LessonRankingTab } from './LessonRankingTab';
 export { useCourseManagement } from './useCourseManagement';
 

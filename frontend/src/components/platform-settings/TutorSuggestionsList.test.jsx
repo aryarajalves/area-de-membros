@@ -69,4 +69,35 @@ describe('TutorSuggestionsList Component', () => {
       );
     });
   });
+
+  it('exibe alerta e selo quando há demanda de curso sem página de vendas', async () => {
+    vi.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      json: async () => [
+        {
+          id: 99,
+          user_id: 20,
+          student_name: 'Carlos Mendes',
+          student_email: 'carlos@example.com',
+          course_title: 'Curso Avançado',
+          lesson_title: null,
+          suggestion_text: 'Aluno demonstrou interesse no curso sem página de vendas.',
+          category: 'curso_sem_pagina_vendas',
+          status: 'new',
+          created_at: '2026-12-18T13:00:00Z'
+        }
+      ]
+    });
+
+    render(
+      <ToastProvider>
+        <TutorSuggestionsList />
+      </ToastProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('missing-sales-page-alert')).toBeInTheDocument();
+      expect(screen.getByTestId('badge-missing-sales-99')).toBeInTheDocument();
+    });
+  });
 });

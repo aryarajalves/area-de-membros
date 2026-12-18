@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Bookmark, Clock, Pencil } from 'lucide-react';
 import EditLessonChaptersModal from './EditLessonChaptersModal';
+import ConfirmTimestampSeekModal from '../common/ConfirmTimestampSeekModal';
 
 export default function LessonChaptersCard({
   chapters = [],
@@ -17,13 +18,34 @@ export default function LessonChaptersCard({
   onUpdateChapters
 }) {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [pendingChapterSeek, setPendingChapterSeek] = useState(null);
 
   if (!chapters || chapters.length === 0) return null;
 
-  const handleSeek = (seconds) => {
-    window.dispatchEvent(new CustomEvent('video-seek-to', { detail: { seconds } }));
-    const videoContainer = document.querySelector('[data-testid="lesson-player-container"]');
-    if (videoContainer) {
+  const formatSecondsLabel = (sec) => {
+    const total = Math.max(0, Math.floor(Number(sec) || 0));
+    const hrs = Math.floor(total / 3600);
+    const mins = Math.floor((total % 3600) / 60);
+    const secs = total % 60;
+    if (hrs > 0) return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  };
+
+  const handleSeek = (seconds, chapterTitle = '') => {
+    setPendingChapterSeek({
+      seconds,
+      timeLabel: formatSecondsLabel(seconds),
+      chapterTitle
+    });
+  };
+
+  const handleConfirmChapterSeek = () => {
+    if (!pendingChapterSeek) return;
+    const { seconds } = pendingChapterSeek;
+    setPendingChapterSeek(null);
+    window.dispatchEvent(new CustomEvent('video-seek-to', { detail: { seconds, pause: true } }));
+    const videoContainer = document.querySelector('[data-testid="lesson-player-container"]') || document.querySelector('.custom-video-player');
+    if (videoContainer && typeof videoContainer.scrollIntoView === 'function') {
       videoContainer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   };
@@ -96,13 +118,13 @@ export default function LessonChaptersCard({
           <div
             key={idx}
             data-testid={`ai-chapter-item-${idx}`}
-            onClick={() => handleSeek(ch.seconds || 0)}
+            onClick={() => handleSeek(ch.seconds || 0, ch.title)}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                handleSeek(ch.seconds || 0);
+                handleSeek(ch.seconds || 0, ch.title);
               }
             }}
             style={{
@@ -122,7 +144,7 @@ export default function LessonChaptersCard({
               data-testid={`btn-seek-chapter-${idx}`}
               onClick={(e) => {
                 e.stopPropagation();
-                handleSeek(ch.seconds || 0);
+                handleSeek(ch.seconds || 0, ch.title);
               }}
               style={{
                 display: 'inline-flex',
@@ -203,6 +225,15 @@ export default function LessonChaptersCard({
           }}
         />
       )}
+      <ConfirmTimestampSeekModal
+        isOpen={Boolean(pendingChapterSeek)}
+        timeLabel={pendingChapterSeek?.timeLabel || '00:00'}
+        targetLabel={pendingChapterSeek?.chapterTitle || ''}
+        isRedirect={false}
+        onClose={() => setPendingChapterSeek(null)}
+        onConfirm={handleConfirmChapterSeek}
+        isLightBg={isLightBg}
+      />
     </div>
   );
 }

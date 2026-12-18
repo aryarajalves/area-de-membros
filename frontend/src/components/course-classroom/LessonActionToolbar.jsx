@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { CheckCircle2, Star, Flag, AlertTriangle, X, Loader2, Bookmark } from 'lucide-react';
+import { CheckCircle2, Star, Flag, Loader2, Bookmark } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import LessonRatingsModal from './LessonRatingsModal';
+import LessonRatingCommentModal from './LessonRatingCommentModal';
+import LessonReportModal from './LessonReportModal';
 
 export default function LessonActionToolbar({
   courseId,
@@ -17,9 +19,11 @@ export default function LessonActionToolbar({
   onAdvanceToNextPart = null
 }) {
   const { addToast } = useToast();
-  const [ratingData, setRatingData] = useState({ user_rating: 0, average_rating: 0, total_ratings: 0 });
+  const [ratingData, setRatingData] = useState({ user_rating: 0, user_comment: '', average_rating: 0, total_ratings: 0 });
   const [hoverRating, setHoverRating] = useState(0);
   const [savingRating, setSavingRating] = useState(false);
+  const [showRatingCommentModal, setShowRatingCommentModal] = useState(false);
+  const [savingRatingComment, setSavingRatingComment] = useState(false);
   const [showReportModal, setShowReportModal] = useState(false);
   const [reportIssueType, setReportIssueType] = useState('video');
   const [reportDescription, setReportDescription] = useState('');
@@ -186,6 +190,9 @@ export default function LessonActionToolbar({
           newRating > 0 ? `Avaliação de ${newRating} estrelas registrada!` : 'Avaliação removida.',
           'success'
         );
+        if (newRating > 0) {
+          setShowRatingCommentModal(true);
+        }
       } else {
         addToast('Erro ao salvar avaliação.', 'error');
       }
@@ -194,6 +201,40 @@ export default function LessonActionToolbar({
       addToast('Erro de conexão ao avaliar.', 'error');
     } finally {
       setSavingRating(false);
+    }
+  };
+
+  // Salva comentário opcional vinculado à avaliação em estrelas
+  const handleSaveRatingComment = async (commentText, chosenRating) => {
+    const finalRating = chosenRating || ratingData.user_rating;
+    if (savingRatingComment || !finalRating) return;
+    setSavingRatingComment(true);
+    try {
+      const token = localStorage.getItem('auth_token');
+      const res = await fetch(`/api/v1/courses/${courseId}/lessons/${lessonId}/rating`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          rating: finalRating,
+          comment: commentText,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setRatingData(data);
+        setShowRatingCommentModal(false);
+        addToast('Sugestão / avaliação salva com sucesso!', 'success');
+      } else {
+        addToast('Erro ao salvar comentário da avaliação.', 'error');
+      }
+    } catch (err) {
+      console.error('Erro ao salvar comentário da avaliação:', err);
+      addToast('Erro de conexão ao salvar comentário.', 'error');
+    } finally {
+      setSavingRatingComment(false);
     }
   };
 
@@ -328,6 +369,23 @@ export default function LessonActionToolbar({
             Avaliar aula
           </span>
         )}
+        <button
+          type="button"
+          onClick={() => setShowRatingCommentModal(true)}
+          data-testid="edit-rating-comment-btn"
+          style={{
+            background: 'rgba(234, 179, 8, 0.14)',
+            border: '1px solid rgba(234, 179, 8, 0.35)',
+            borderRadius: '999px',
+            padding: '5px 12px',
+            fontSize: '12px',
+            fontWeight: 600,
+            color: '#facc15',
+            cursor: 'pointer',
+          }}
+        >
+          {ratingData.user_comment ? 'Editar sugestão' : 'Enviar Sugestão'}
+        </button>
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
@@ -410,82 +468,29 @@ export default function LessonActionToolbar({
         })()}
       </div>
 
-      {/* Modal de Relato de Problema */}
-      {showReportModal && (
-        <div className="custom-modal-overlay" style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0, 0, 0, 0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200 }} data-testid="lesson-report-modal">
-          <div className="table-card" style={{ maxWidth: '460px', width: '90%', padding: '24px', borderRadius: '12px', backgroundColor: '#ffffff' }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <div style={{ width: '32px', height: '32px', borderRadius: '50%', backgroundColor: '#fee2e2', color: '#ef4444', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><AlertTriangle size={18} /></div>
-                <h3 style={{ fontSize: '16px', fontWeight: 700, margin: 0, color: '#1e293b' }}>Relatar Problema na Aula</h3>
-              </div>
-              <button type="button" onClick={() => setShowReportModal(false)} className="table-action-btn" style={{ border: 'none', background: 'transparent' }} data-testid="close-report-modal-btn"><X size={18} /></button>
-            </div>
-
-            <form onSubmit={handleSendReport}>
-              <div style={{ marginBottom: '14px' }}>
-                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#334155', marginBottom: '6px' }}>
-                  Qual tipo de problema você encontrou?
-                </label>
-                <select
-                  value={reportIssueType}
-                  onChange={(e) => setReportIssueType(e.target.value)}
-                  className="form-control-modern"
-                  style={{ fontSize: '12.5px', padding: '8px 10px' }}
-                  data-testid="report-issue-type-select"
-                >
-                  <option value="video">Vídeo não carrega / trava</option>
-                  <option value="audio">Áudio baixo / com ruído</option>
-                  <option value="material">Material ou anexo com erro / link quebrado</option>
-                  <option value="content">Dúvida ou erro no conteúdo apresentado</option>
-                  <option value="other">Outro problema</option>
-                </select>
-              </div>
-
-              <div style={{ marginBottom: '18px' }}>
-                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#334155', marginBottom: '6px' }}>
-                  Descrição detalhada *
-                </label>
-                <textarea
-                  rows={4}
-                  required
-                  placeholder="Explique o que aconteceu, tempo do vídeo onde ocorre a falha, etc..."
-                  value={reportDescription}
-                  onChange={(e) => setReportDescription(e.target.value)}
-                  className="form-control-modern"
-                  style={{ fontSize: '12.5px', padding: '8px 10px', resize: 'vertical' }}
-                  data-testid="report-description-input"
-                />
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-                <button
-                  type="button"
-                  className="secondary-btn"
-                  onClick={() => setShowReportModal(false)}
-                  disabled={sendingReport}
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="primary-btn"
-                  style={{ backgroundColor: '#ef4444' }}
-                  disabled={sendingReport}
-                  data-testid="submit-report-btn"
-                >
-                  {sendingReport ? 'Enviando...' : 'Enviar Relato'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <LessonReportModal
+        isOpen={showReportModal}
+        onClose={() => setShowReportModal(false)}
+        reportIssueType={reportIssueType}
+        setReportIssueType={setReportIssueType}
+        reportDescription={reportDescription}
+        setReportDescription={setReportDescription}
+        sendingReport={sendingReport}
+        onSubmit={handleSendReport}
+      />
       <LessonRatingsModal
         isOpen={showRatingsModal}
         onClose={() => setShowRatingsModal(false)}
         courseId={courseId}
         lessonId={lessonId}
+      />
+      <LessonRatingCommentModal
+        isOpen={showRatingCommentModal}
+        onClose={() => setShowRatingCommentModal(false)}
+        rating={ratingData.user_rating}
+        initialComment={ratingData.user_comment || ''}
+        saving={savingRatingComment}
+        onSaveComment={handleSaveRatingComment}
       />
     </div>
   );

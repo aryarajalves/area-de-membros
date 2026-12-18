@@ -161,6 +161,25 @@ export default function TutorSuggestionsList({
         </button>
       </div>
 
+      {/* Alerta de Demandas sem Página de Vendas */}
+      {suggestions.some((s) => s.category === 'curso_sem_pagina_vendas' && s.status === 'new') && (
+        <div
+          data-testid="missing-sales-page-alert"
+          style={{
+            padding: '12px 16px',
+            borderRadius: '10px',
+            backgroundColor: 'rgba(245, 158, 11, 0.14)',
+            border: '1px solid rgba(245, 158, 11, 0.4)',
+            color: isLightBg ? '#b45309' : '#fcd34d',
+            fontSize: '13px',
+            fontWeight: 600,
+          }}
+        >
+          ⚠️ {suggestions.filter((s) => s.category === 'curso_sem_pagina_vendas' && s.status === 'new').length}{' '}
+          aluno(s) perguntaram no Tutor IA por cursos que ainda não possuem Página de Vendas cadastrada.
+        </div>
+      )}
+
       {/* Barra de Filtros */}
       <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
@@ -259,6 +278,22 @@ export default function TutorSuggestionsList({
                   <span style={{ fontSize: '11px', color: subTextColor }}>
                     ({sugg.student_email})
                   </span>
+                  {sugg.category === 'curso_sem_pagina_vendas' && (
+                    <span
+                      data-testid={`badge-missing-sales-${sugg.id}`}
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        padding: '2px 8px',
+                        borderRadius: '999px',
+                        backgroundColor: 'rgba(245, 158, 11, 0.18)',
+                        color: '#fbbf24',
+                        border: '1px solid rgba(245, 158, 11, 0.4)',
+                      }}
+                    >
+                      🛒 Sem Página de Vendas
+                    </span>
+                  )}
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

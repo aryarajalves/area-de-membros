@@ -198,5 +198,17 @@ describe('PlatformAiTutorTab Component', () => {
     expect(suggestionsTabBtn).toBeInTheDocument();
     fireEvent.click(suggestionsTabBtn);
     expect(await screen.findByTestId('tutor-suggestions-list')).toBeInTheDocument();
+
+    // Custos & Financeiro e Histórico ficam dentro de "Mais opções"
+    expect(screen.queryByTestId('tab-tutor-financial')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tab-tutor-conversations')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('tab-tutor-more-options'));
+    expect(screen.getByTestId('tab-tutor-financial')).toBeInTheDocument();
+    expect(screen.getByTestId('tab-tutor-conversations')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('tab-tutor-conversations'));
+    expect(await screen.findByText('Histórico de Conversas com Alunos')).toBeInTheDocument();
+    expect(screen.getByTestId('tab-tutor-more-options')).toHaveTextContent('Histórico');
   });
 });

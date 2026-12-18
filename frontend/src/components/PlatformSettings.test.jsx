@@ -89,9 +89,10 @@ describe('PlatformSettings Component', () => {
       </ToastProvider>
     );
 
-    expect(screen.getByTestId('tab-appearance-btn')).toBeInTheDocument();
     expect(screen.getByTestId('tab-profile-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('tab-appearance-btn')).toBeInTheDocument();
     expect(screen.queryByTestId('tab-api-tokens-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tab-more-options-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('tab-whitelabel-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('tab-tutor-ia-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('tab-knowledge-base-btn')).not.toBeInTheDocument();
@@ -174,13 +175,17 @@ describe('PlatformSettings Component', () => {
     const profileBtn = screen.getByTestId('tab-profile-btn');
     const apiTokensBtn = screen.getByTestId('tab-api-tokens-btn');
     const linksBtn = screen.getByTestId('tab-platform-links-btn');
-    const whitelabelBtn = screen.getByTestId('tab-whitelabel-btn');
+    const moreBtn = screen.getByTestId('tab-more-options-btn');
 
-    expect(appearanceBtn).toHaveClass('platform-settings-tab-btn');
     expect(profileBtn).toHaveClass('platform-settings-tab-btn');
+    expect(appearanceBtn).toHaveClass('platform-settings-tab-btn');
     expect(apiTokensBtn).toHaveClass('platform-settings-tab-btn');
     expect(linksBtn).toHaveClass('platform-settings-tab-btn');
-    expect(whitelabelBtn).toHaveClass('platform-settings-tab-btn');
+    expect(moreBtn).toHaveClass('platform-settings-tab-btn');
+
+    // Meu Perfil deve ser a primeira aba à esquerda
+    const visibleTabs = Array.from(tabsContainer.querySelectorAll(':scope > button')).map((el) => el.getAttribute('data-testid'));
+    expect(visibleTabs).toEqual(['tab-profile-btn', 'tab-appearance-btn', 'tab-api-tokens-btn', 'tab-platform-links-btn']);
   });
 
   it('exibe a aba WhiteLabel para administradores e permite alternar para ela', async () => {
@@ -205,6 +210,7 @@ describe('PlatformSettings Component', () => {
       </ToastProvider>
     );
 
+    fireEvent.click(screen.getByTestId('tab-more-options-btn'));
     const whitelabelBtn = screen.getByTestId('tab-whitelabel-btn');
     expect(whitelabelBtn).toBeInTheDocument();
 
@@ -212,6 +218,7 @@ describe('PlatformSettings Component', () => {
 
     expect(await screen.findByTestId('platform-whitelabel-tab')).toBeInTheDocument();
     expect(screen.getByText('Nome da Plataforma (Marca / WhiteLabel)')).toBeInTheDocument();
+    expect(screen.getByTestId('tab-more-options-btn')).toHaveTextContent('WhiteLabel');
   });
 
   it('exibe a aba Base de Conhecimento RAG para administradores e permite alternar para ela', async () => {
@@ -239,6 +246,14 @@ describe('PlatformSettings Component', () => {
       </ToastProvider>
     );
 
+    fireEvent.click(screen.getByTestId('tab-more-options-btn'));
+    const menuItems = screen.getByTestId('tab-more-options-menu').querySelectorAll('button');
+    expect(Array.from(menuItems).map((el) => el.getAttribute('data-testid'))).toEqual([
+      'tab-knowledge-base-btn',
+      'tab-tutor-ia-btn',
+      'tab-whitelabel-btn',
+    ]);
+
     const kbBtn = screen.getByTestId('tab-knowledge-base-btn');
     expect(kbBtn).toBeInTheDocument();
 
@@ -246,6 +261,7 @@ describe('PlatformSettings Component', () => {
 
     expect(await screen.findByTestId('platform-knowledge-base-tab')).toBeInTheDocument();
     expect(screen.getByText('Sincronização em Lote da Base de Conhecimento')).toBeInTheDocument();
+    expect(screen.getByTestId('tab-more-options-btn')).toHaveTextContent('Base de Conhecimento RAG');
   });
 });
 

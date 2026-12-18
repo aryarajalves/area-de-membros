@@ -30,7 +30,10 @@ from app.schemas.student import (
 from app.schemas.student_tag import StudentTagAssignmentItem
 from app.schemas.gamification import GamificationHistoryItem
 from app.services.gamification_level_service import calculate_student_level
-from app.services.student_progress_filter import filter_students_by_progress, get_target_progress_percent
+from app.services.student_progress_filter import (
+    filter_students_by_progress,
+    get_progress_sort_key,
+)
 from app.services.presence_service import get_online_user_ids
 from app.services.webhook_service import execute_webhook_request, SUPPORTED_EVENTS
 from app.services.student_history_service import get_paginated_student_course_history
@@ -105,6 +108,7 @@ def _build_students_details(students: List[User], db: Session) -> List[StudentLi
         courses_data: List[StudentCourseProgressItem] = []
         total_progress_sum = 0
         trackable_courses_count = 0
+        total_completed_trackable_lessons = 0
 
         for uc in user_courses:
             course = db.query(Course).filter(Course.id == uc.course_id).first()
@@ -145,10 +149,15 @@ def _build_students_details(students: List[User], db: Session) -> List[StudentLi
                     last_lesson_title = lesson_id_to_title.get(last_record.lesson_id)
                     last_activity_at = last_record.updated_at or last_record.completed_at
 
-            progress_percent = int(round((completed_lessons / total_lessons) * 100)) if total_lessons > 0 else 0
+            if total_lessons > 0:
+                raw_pct = int(round((completed_lessons / total_lessons) * 100))
+                progress_percent = max(1, raw_pct) if completed_lessons > 0 else 0
+            else:
+                progress_percent = 0
             if not is_tool:
                 total_progress_sum += progress_percent
                 trackable_courses_count += 1
+                total_completed_trackable_lessons += completed_lessons
 
             is_expired = False
             days_remaining = None
@@ -193,7 +202,11 @@ def _build_students_details(students: List[User], db: Session) -> List[StudentLi
             )
 
         total_courses = len(courses_data)
-        overall_progress_percent = int(round(total_progress_sum / trackable_courses_count)) if trackable_courses_count > 0 else 0
+        if trackable_courses_count > 0:
+            raw_overall = int(round(total_progress_sum / trackable_courses_count))
+            overall_progress_percent = max(1, raw_overall) if total_completed_trackable_lessons > 0 else 0
+        else:
+            overall_progress_percent = 0
 
         total_pts = points_map.get(student.id, 0)
         level_info = calculate_student_level(total_pts)
@@ -359,8 +372,8 @@ def list_students(
             )
 
             if order_by == "progress_desc":
-                # Alunos mais perto de terminar o curso (no curso selecionado ou geral)
-                all_items.sort(key=lambda s: get_target_progress_percent(s, course_id), reverse=True)
+                # Alunos mais perto de terminar o curso, desempatando por aulas concluídas, pontos e atividade
+                all_items.sort(key=lambda s: get_progress_sort_key(s, course_id), reverse=True)
             elif order_by == "renewal_asc":
                 # Alunos quase precisando renovar o curso (menor número de dias restantes primeiro)
                 def renewal_sort_key(s):

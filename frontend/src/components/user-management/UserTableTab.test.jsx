@@ -200,8 +200,12 @@ describe('UserTableTab Component', () => {
     expect(badge).toHaveTextContent('Bloqueado (6 min)');
     expect(screen.queryByTestId('locked-status-badge-3')).not.toBeInTheDocument();
 
+    // Desbloquear fica dentro do menu Mais opções
+    expect(screen.queryByTestId('unlock-user-btn-2')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('more-actions-btn-2'));
+
     const unlockBtn = screen.getByTestId('unlock-user-btn-2');
-    expect(unlockBtn).toHaveTextContent('Desbloquear');
+    expect(unlockBtn).toHaveTextContent('Desbloquear acesso');
     expect(screen.queryByTestId('unlock-user-btn-3')).not.toBeInTheDocument();
 
     fireEvent.click(unlockBtn);
@@ -241,8 +245,103 @@ describe('UserTableTab Component', () => {
       />
     );
 
+    fireEvent.click(screen.getByTestId('more-actions-btn-2'));
     const unlockBtn = screen.getByTestId('unlock-user-btn-2');
     expect(unlockBtn).toBeDisabled();
     expect(unlockBtn).toHaveTextContent('Desbloqueando...');
+  });
+
+  it('exibe apenas Editar e Mais opções na linha, agrupando demais ações no dropdown', () => {
+    const handleOpenEdit = vi.fn();
+    const handleRequestPasswordReset = vi.fn();
+    const handleDeleteUser = vi.fn();
+
+    render(
+      <UserTableTab
+        currentUser={{ id: 1, role: 'superadmin' }}
+        filteredUsers={mockUsers}
+        paginatedUsers={mockUsers}
+        userRoleFilter="all"
+        setUserRoleFilter={vi.fn()}
+        selectedUserIds={[]}
+        setSelectedUserIds={vi.fn()}
+        selectableUserIds={[2, 3]}
+        isAllUsersSelected={false}
+        toggleSelectAllUsers={vi.fn()}
+        toggleSelectUser={vi.fn()}
+        handleBulkDeleteUsers={vi.fn()}
+        handleOpenEdit={handleOpenEdit}
+        handleRequestPasswordReset={handleRequestPasswordReset}
+        handleDeleteUser={handleDeleteUser}
+        usersPage={1}
+        setUsersPage={vi.fn()}
+        totalUserPages={1}
+        pageSize={20}
+      />
+    );
+
+    // Na linha só aparece Editar e Mais opções
+    expect(screen.getByTestId('edit-user-btn-2')).toBeInTheDocument();
+    expect(screen.getByTestId('more-actions-btn-2')).toBeInTheDocument();
+    expect(screen.queryByTestId('reset-pass-btn-2')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('delete-user-btn-2')).not.toBeInTheDocument();
+
+    // Editar funciona diretamente
+    fireEvent.click(screen.getByTestId('edit-user-btn-2'));
+    expect(handleOpenEdit).toHaveBeenCalledWith(mockUsers[1]);
+
+    // Abre dropdown e aciona Redefinir senha
+    fireEvent.click(screen.getByTestId('more-actions-btn-2'));
+    expect(screen.getByTestId('more-actions-menu-2')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('reset-pass-btn-2'));
+    expect(handleRequestPasswordReset).toHaveBeenCalledWith(mockUsers[1]);
+    expect(screen.queryByTestId('more-actions-menu-2')).not.toBeInTheDocument();
+
+    // Abre dropdown novamente e aciona Excluir usuário
+    fireEvent.click(screen.getByTestId('more-actions-btn-2'));
+    fireEvent.click(screen.getByTestId('delete-user-btn-2'));
+    expect(handleDeleteUser).toHaveBeenCalledWith(2, 'Aluno Com Zap');
+    expect(screen.queryByTestId('more-actions-menu-2')).not.toBeInTheDocument();
+
+    // Fecha com tecla ESC e ao clicar fora
+    fireEvent.click(screen.getByTestId('more-actions-btn-2'));
+    expect(screen.getByTestId('more-actions-menu-2')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('more-actions-menu-2')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('more-actions-btn-2'));
+    expect(screen.getByTestId('more-actions-menu-2')).toBeInTheDocument();
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByTestId('more-actions-menu-2')).not.toBeInTheDocument();
+  });
+
+  it('não exibe opção de excluir no dropdown para o próprio usuário logado', () => {
+    render(
+      <UserTableTab
+        currentUser={{ id: 3, role: 'admin' }}
+        filteredUsers={[mockUsers[2]]}
+        paginatedUsers={[mockUsers[2]]}
+        userRoleFilter="all"
+        setUserRoleFilter={vi.fn()}
+        selectedUserIds={[]}
+        setSelectedUserIds={vi.fn()}
+        selectableUserIds={[]}
+        isAllUsersSelected={false}
+        toggleSelectAllUsers={vi.fn()}
+        toggleSelectUser={vi.fn()}
+        handleBulkDeleteUsers={vi.fn()}
+        handleOpenEdit={vi.fn()}
+        handleRequestPasswordReset={vi.fn()}
+        handleDeleteUser={vi.fn()}
+        usersPage={1}
+        setUsersPage={vi.fn()}
+        totalUserPages={1}
+        pageSize={20}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('more-actions-btn-3'));
+    expect(screen.getByTestId('reset-pass-btn-3')).toBeInTheDocument();
+    expect(screen.queryByTestId('delete-user-btn-3')).not.toBeInTheDocument();
   });
 });

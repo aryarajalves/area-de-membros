@@ -6,9 +6,9 @@ from app.api.v1.endpoints import (
     favorites, student_tags, chat_broadcast, funnels, agentflow, tutorials,
     whitelabel, introductions, public_register, chat_members, course_sales,
     infrastructure, course_upsell, events, course_lessons, certificates,
-    lesson_mindmaps, tutor_ia, tutor_ia_history, presence, chat_superadmin_dms,
+    lesson_mindmaps, tutor_ia, tutor_ia_admin, tutor_ia_history, tutor_ia_media, presence, chat_superadmin_dms,
     community_feed, community_stories, community_feed_interactions,
-    community_strikes, chat_reactions, push, user_blocks, course_attachments, freelance, mcp, course_audit, course_comments_admin
+    community_strikes, chat_reactions, push, user_blocks, course_attachments, freelance, mcp, course_audit, course_comments_admin, lesson_ranking
 )
 
 api_router = APIRouter()
@@ -19,6 +19,7 @@ api_router.include_router(profile.router)
 api_router.include_router(backups.router, include_in_schema=False)
 api_router.include_router(logs.router, include_in_schema=False)
 api_router.include_router(lesson_interactions.router)
+api_router.include_router(lesson_ranking.router)
 api_router.include_router(media_uploads.router)
 api_router.include_router(course_lessons.router)
 api_router.include_router(course_attachments.router, prefix="/courses", tags=["Cursos e Módulos"])
@@ -51,7 +52,9 @@ api_router.include_router(events.router, prefix="/events", tags=["events"])
 api_router.include_router(certificates.router)
 api_router.include_router(lesson_mindmaps.router)
 api_router.include_router(tutor_ia.router)
+api_router.include_router(tutor_ia_admin.router)
 api_router.include_router(tutor_ia_history.router)
+api_router.include_router(tutor_ia_media.router)
 api_router.include_router(presence.router, prefix="/presence", tags=["presence"])
 api_router.include_router(community_feed.router, prefix="/community", tags=["community-feed"])
 api_router.include_router(community_feed_interactions.router, prefix="/community", tags=["community-feed"])

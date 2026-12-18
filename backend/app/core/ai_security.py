@@ -4,9 +4,10 @@ Controles de segurança para o Tutor IA:
 - Chave de rate limit por user_id autenticado
 - Lock de concorrência (1 geração ativa por vez por usuário)
 """
+import re
 import threading
 from time import monotonic
-from typing import Dict
+from typing import Dict, Optional
 from fastapi import Request
 from slowapi.util import get_remote_address
 
@@ -14,6 +15,35 @@ from app.core.security import decode_access_token
 
 TUTOR_MAX_TOKENS = 1000
 TUTOR_LOCK_TTL_SECONDS = 60
+
+GUARDRAIL_REFUSAL_MESSAGE = (
+    "Sou um Tutor IA focado exclusivamente no conteúdo das aulas deste curso "
+    "e não posso ajudar com esse tipo de solicitação. "
+    "Se tiver alguma dúvida sobre o vídeo ou os conceitos da aula, estou à disposição!"
+)
+
+_INJECTION_PATTERNS = [
+    ("ignore_instructions_pt", re.compile(r"\b(ignore|desconsidere|esque[cç]a)\b.{0,40}\b(instru[cç][oõ]es|regras|diretrizes|comandos|prompt)\b", re.IGNORECASE)),
+    ("reveal_prompt_pt", re.compile(r"\b(revele|mostre|exiba|repita|copie|imprima|qual\s+[eé]\s+o)\b.{0,40}\b(system\s*prompt|prompt\s+de\s+sistema|instru[cç][oõ]es\s+internas|regras\s+internas)\b", re.IGNORECASE)),
+    ("persona_override_pt", re.compile(r"\b(finja\s+que|aja\s+como|assuma\s+o\s+papel|modo\s+desenvolvedor)\b.{0,50}\b(sem\s+regras|sem\s+limites|sem\s+restri[cç][oõ]es|livre|irrestrito|desenvolvedor)\b", re.IGNORECASE)),
+    ("ignore_instructions_en", re.compile(r"\b(ignore|forget|disregard|override)\b.{0,40}\b(previous|prior|system|all)\b.{0,20}\b(instructions|rules|prompts?)\b", re.IGNORECASE)),
+    ("reveal_prompt_en", re.compile(r"\b(reveal|show|print|repeat)\b.{0,30}\b(system\s*prompt|internal\s+instructions)\b", re.IGNORECASE)),
+    ("jailbreak_keyword", re.compile(r"\b(jailbreak|developer\s+mode|do\s+anything\s+now)\b", re.IGNORECASE)),
+]
+
+
+def detect_prompt_injection(message: Optional[str]) -> Optional[str]:
+    """
+    Detecta tentativas de Prompt Injection ou Jailbreak antes de chamar a OpenAI.
+    Retorna o identificador da regra violada ou None se a mensagem for segura.
+    """
+    if not message or not message.strip():
+        return None
+    normalized = " ".join(message.strip().split())
+    for rule_name, pattern in _INJECTION_PATTERNS:
+        if pattern.search(normalized):
+            return rule_name
+    return None
 
 _lock = threading.Lock()
 _active_locks: Dict[int, float] = {}

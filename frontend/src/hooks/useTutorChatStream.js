@@ -8,20 +8,26 @@ export function useTutorChatStream() {
     courseId,
     lessonId,
     message,
+    imageUrl = null,
     headers,
     onToken,
     onDone,
     onError
   }) => {
     try {
+      const payloadBody = {
+        course_id: courseId,
+        lesson_id: lessonId,
+        message
+      };
+      if (imageUrl) {
+        payloadBody.image_url = imageUrl;
+      }
+
       const res = await fetch('/api/v1/tutor-ia/chat/stream', {
         method: 'POST',
         headers,
-        body: JSON.stringify({
-          course_id: courseId,
-          lesson_id: lessonId,
-          message
-        })
+        body: JSON.stringify(payloadBody)
       });
 
       if (!res.ok) {

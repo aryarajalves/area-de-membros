@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { Bot, User, Copy, Check, Clock, ExternalLink, ThumbsUp, ThumbsDown, MessageSquare, BookOpen } from 'lucide-react';
+import ConfirmTimestampSeekModal from '../common/ConfirmTimestampSeekModal';
+import { renderFormattedTutorText } from './tutorTextFormatter';
 
 function timeToSeconds(timeStr) {
   const parts = timeStr.split(':').map(Number);
@@ -22,6 +24,7 @@ export default function TutorMessageItem({
   isLightBg = false
 }) {
   const [copied, setCopied] = useState(false);
+  const [pendingSeek, setPendingSeek] = useState(null);
   const isAssistant = message.role === 'assistant';
 
   const handleCopy = () => {
@@ -32,73 +35,44 @@ export default function TutorMessageItem({
 
   const handleTimestampClick = (timeStr) => {
     const seconds = timeToSeconds(timeStr);
+    const playerEl = document.querySelector('.custom-video-player') || document.querySelector('[data-testid="lesson-player-container"]') || document.querySelector('[data-testid="custom-video-player"]');
+    const canRedirect = Boolean(!playerEl && message.course_id && message.lesson_id);
+    setPendingSeek({ timeStr, seconds, isRedirect: canRedirect });
+  };
+
+  const handleConfirmSeek = () => {
+    if (!pendingSeek) return;
+    const { seconds, isRedirect } = pendingSeek;
+    setPendingSeek(null);
+
     if (onSeekTime) {
       onSeekTime(seconds);
     }
-    // Dispara o evento oficial ouvido pelo CustomVideoPlayer da aula
-    window.dispatchEvent(new CustomEvent('video-seek-to', { detail: { seconds } }));
-    window.dispatchEvent(new CustomEvent('seek-video-time', { detail: { seconds } }));
+
+    if (isRedirect && message.course_id && message.lesson_id) {
+      try {
+        sessionStorage.setItem('pending_video_seek_seconds', String(seconds));
+      } catch {
+        // Ignora erro de storage
+      }
+      window.dispatchEvent(new CustomEvent('open_course_lesson', {
+        detail: { courseId: message.course_id, lessonId: message.lesson_id }
+      }));
+      return;
+    }
+
+    // Dispara o evento oficial ouvido pelo CustomVideoPlayer da aula (pausado aguardando play)
+    window.dispatchEvent(new CustomEvent('video-seek-to', { detail: { seconds, pause: true } }));
+    window.dispatchEvent(new CustomEvent('seek-video-time', { detail: { seconds, pause: true } }));
 
     // Rola suavemente até o player de vídeo para visualização imediata do trecho
-    const playerEl = document.querySelector('.custom-video-player') || document.querySelector('[data-testid="custom-video-player"]');
-    if (playerEl) {
+    const playerEl = document.querySelector('.custom-video-player') || document.querySelector('[data-testid="lesson-player-container"]') || document.querySelector('[data-testid="custom-video-player"]');
+    if (playerEl && typeof playerEl.scrollIntoView === 'function') {
       playerEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   };
 
-  // Renderiza o texto substituindo minutagens no formato 00:00 por botões clicáveis
-  const renderFormattedContent = (content) => {
-    const timeRegex = /\b(\d{1,2}:\d{2}(?::\d{2})?)\b/g;
-    const elements = [];
-    let lastIndex = 0;
-    let match;
-
-    while ((match = timeRegex.exec(content)) !== null) {
-      const matchIndex = match.index;
-      const timeStr = match[1];
-
-      if (matchIndex > lastIndex) {
-        elements.push(content.substring(lastIndex, matchIndex));
-      }
-
-      elements.push(
-        <button
-          key={`ts-${matchIndex}`}
-          type="button"
-          onClick={() => handleTimestampClick(timeStr)}
-          title={`Pular vídeo para ${timeStr}`}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '3px',
-            backgroundColor: 'rgba(168, 85, 247, 0.2)',
-            color: '#c084fc',
-            border: '1px solid rgba(168, 85, 247, 0.45)',
-            borderRadius: '6px',
-            padding: '1px 6px',
-            fontSize: '12px',
-            fontWeight: 700,
-            cursor: 'pointer',
-            margin: '0 2px',
-            verticalAlign: 'baseline',
-            transition: 'all 0.15s ease'
-          }}
-          data-testid={`btn-seek-timestamp-${timeStr}`}
-        >
-          <Clock size={11} />
-          <span>{timeStr}</span>
-        </button>
-      );
-
-      lastIndex = timeRegex.lastIndex;
-    }
-
-    if (lastIndex < content.length) {
-      elements.push(content.substring(lastIndex));
-    }
-
-    return elements;
-  };
+  const renderFormattedContent = (content) => renderFormattedTutorText(content, handleTimestampClick);
 
   const containerBg = isAssistant
     ? (isLightBg ? '#f8fafc' : 'rgba(255, 255, 255, 0.04)')
@@ -188,6 +162,32 @@ export default function TutorMessageItem({
                   (digitando...)
                 </span>
               )}
+            </div>
+          )}
+
+          {message.image_url && (
+            <div style={{ marginBottom: message.content ? '8px' : 0 }}>
+              <a
+                href={message.image_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Abrir imagem em nova guia"
+                style={{ display: 'inline-block' }}
+              >
+                <img
+                  src={message.image_url}
+                  alt="Imagem enviada ao Tutor IA"
+                  data-testid={`tutor-message-image-${message.id || message.role}`}
+                  style={{
+                    maxWidth: '260px',
+                    maxHeight: '220px',
+                    borderRadius: '10px',
+                    objectFit: 'cover',
+                    border: '1px solid rgba(255, 255, 255, 0.14)',
+                    display: 'block'
+                  }}
+                />
+              </a>
             </div>
           )}
 
@@ -305,8 +305,14 @@ export default function TutorMessageItem({
               <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                 <button
                   type="button"
-                  onClick={() => onFeedback && onFeedback({ messageId: message.id, rating: 'like' })}
-                  title={message.feedback_rating === 'like' ? 'Você marcou como útil' : 'Gostei desta resposta'}
+                  onClick={() =>
+                    onFeedback &&
+                    onFeedback({
+                      messageId: message.id,
+                      rating: message.feedback_rating === 'like' ? null : 'like',
+                    })
+                  }
+                  title={message.feedback_rating === 'like' ? 'Clique para desmarcar útil' : 'Gostei desta resposta'}
                   data-testid="btn-feedback-like"
                   style={{
                     background: message.feedback_rating === 'like' ? 'rgba(16, 185, 129, 0.15)' : 'transparent',
@@ -328,8 +334,18 @@ export default function TutorMessageItem({
 
                 <button
                   type="button"
-                  onClick={() => onRequestDislikeFeedback ? onRequestDislikeFeedback(message) : (onFeedback && onFeedback({ messageId: message.id, rating: 'dislike' }))}
-                  title={message.feedback_rating === 'dislike' ? 'Você indicou que precisa melhorar' : 'Não gostei / precisa melhorar'}
+                  onClick={() => {
+                    if (message.feedback_rating === 'dislike') {
+                      if (onFeedback) onFeedback({ messageId: message.id, rating: null });
+                      return;
+                    }
+                    if (onRequestDislikeFeedback) {
+                      onRequestDislikeFeedback(message);
+                    } else if (onFeedback) {
+                      onFeedback({ messageId: message.id, rating: 'dislike' });
+                    }
+                  }}
+                  title={message.feedback_rating === 'dislike' ? 'Clique para desmarcar não útil' : 'Não gostei / precisa melhorar'}
                   data-testid="btn-feedback-dislike"
                   style={{
                     background: message.feedback_rating === 'dislike' ? 'rgba(249, 115, 22, 0.15)' : 'transparent',
@@ -402,6 +418,14 @@ export default function TutorMessageItem({
           )}
         </div>
       </div>
+      <ConfirmTimestampSeekModal
+        isOpen={Boolean(pendingSeek)}
+        timeLabel={pendingSeek?.timeStr || '00:00'}
+        isRedirect={Boolean(pendingSeek?.isRedirect)}
+        onClose={() => setPendingSeek(null)}
+        onConfirm={handleConfirmSeek}
+        isLightBg={isLightBg}
+      />
     </div>
   );
 }

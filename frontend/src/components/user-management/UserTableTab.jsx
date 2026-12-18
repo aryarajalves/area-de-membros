@@ -1,17 +1,13 @@
 import React from 'react';
 import {
-  Trash2,
-  Edit2,
-  KeyRound,
   ChevronLeft,
   ChevronRight,
   MessageCircle,
   Lock,
-  Unlock,
-  Loader2,
 } from 'lucide-react';
 import OnlineStatusBadge, { OnlineStatusDot } from '../common/OnlineStatusBadge';
 import UserTableFiltersBar from './UserTableFiltersBar';
+import UserRowActionsMenu from './UserRowActionsMenu';
 
 export default function UserTableTab({
   currentUser,
@@ -244,83 +240,17 @@ export default function UserTableTab({
                       {new Date(u.created_at).toLocaleDateString('pt-BR')}
                     </td>
                     <td className="table-actions-cell">
-                      {isSuperAdmin ? (
-                        <div className="table-actions-group">
-                          {isLoginLocked && handleUnlockUser ? (
-                            <button
-                              type="button"
-                              onClick={() => handleUnlockUser(u)}
-                              disabled={isUnlocking}
-                              className="table-action-btn"
-                              title="Resetar bloqueio de login por excesso de tentativas"
-                              data-testid={`unlock-user-btn-${u.id}`}
-                              style={{
-                                backgroundColor: 'rgba(16, 185, 129, 0.18)',
-                                color: '#6ee7b7',
-                                border: '1px solid rgba(16, 185, 129, 0.5)',
-                              }}
-                            >
-                              {isUnlocking ? <Loader2 size={13} className="spin" /> : <Unlock size={13} />}
-                              <span>{isUnlocking ? 'Desbloqueando...' : 'Desbloquear'}</span>
-                            </button>
-                          ) : (
-                            <span className="text-muted" title="O Super Admin é protegido de edição">Protegido</span>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="table-actions-group">
-                          {isLoginLocked && handleUnlockUser && (
-                            <button
-                              type="button"
-                              onClick={() => handleUnlockUser(u)}
-                              disabled={isUnlocking}
-                              className="table-action-btn"
-                              title="Resetar bloqueio de login por excesso de tentativas"
-                              data-testid={`unlock-user-btn-${u.id}`}
-                              style={{
-                                backgroundColor: 'rgba(16, 185, 129, 0.18)',
-                                color: '#6ee7b7',
-                                border: '1px solid rgba(16, 185, 129, 0.5)',
-                              }}
-                            >
-                              {isUnlocking ? <Loader2 size={13} className="spin" /> : <Unlock size={13} />}
-                              <span>{isUnlocking ? 'Desbloqueando...' : 'Desbloquear'}</span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEdit(u)}
-                            className="table-action-btn btn-secondary"
-                            title="Alterar perfil"
-                            data-testid={`edit-user-btn-${u.id}`}
-                          >
-                            <Edit2 size={13} />
-                            <span>Editar</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleRequestPasswordReset(u)}
-                            className="table-action-btn btn-reset"
-                            title="Redefinir senha"
-                            data-testid={`reset-pass-btn-${u.id}`}
-                          >
-                            <KeyRound size={13} />
-                            <span>Redefinir</span>
-                          </button>
-                          {!isSelf && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteUser(u.id, u.name)}
-                              className="table-action-btn btn-danger"
-                              title="Excluir usuário"
-                              data-testid={`delete-user-btn-${u.id}`}
-                            >
-                              <Trash2 size={13} />
-                              <span>Excluir</span>
-                            </button>
-                          )}
-                        </div>
-                      )}
+                      <UserRowActionsMenu
+                        user={u}
+                        isSelf={isSelf}
+                        isSuperAdmin={isSuperAdmin}
+                        isLoginLocked={isLoginLocked}
+                        isUnlocking={isUnlocking}
+                        handleOpenEdit={handleOpenEdit}
+                        handleRequestPasswordReset={handleRequestPasswordReset}
+                        handleUnlockUser={handleUnlockUser}
+                        handleDeleteUser={handleDeleteUser}
+                      />
                     </td>
                   </tr>
                 );

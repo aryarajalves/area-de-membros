@@ -55,6 +55,7 @@ class AiTutorMessage(Base):
     lesson_id = Column(Integer, ForeignKey("lessons.id", ondelete="SET NULL"), nullable=True, index=True)
     role = Column(String, nullable=False) # 'user' ou 'assistant'
     content = Column(Text, nullable=False)
+    image_url = Column(String(1000), nullable=True)
     prompt_tokens = Column(Integer, nullable=True, default=0)
     completion_tokens = Column(Integer, nullable=True, default=0)
     cost_brl = Column(Float, default=0.0, nullable=False)
@@ -91,6 +92,7 @@ class AiKnowledgeChunk(Base):
     if Vector is not None:
         embedding = Column(Vector(1536), nullable=True) # Vetor nativo para busca vetorial indexada no PostgreSQL (pgvector)
     token_count = Column(Integer, default=0, nullable=False)
+    qa_generator_version = Column(Integer, default=1, nullable=True)
     created_at = Column(DateTime, default=utc_now)
     updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 

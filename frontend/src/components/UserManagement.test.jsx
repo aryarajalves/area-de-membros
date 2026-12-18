@@ -218,6 +218,8 @@ describe('UserManagement Component Tabs', () => {
       </ToastProvider>
     );
 
+    const moreBtn = await screen.findByTestId('more-actions-btn-2');
+    fireEvent.click(moreBtn);
     const deleteBtn = await screen.findByTestId('delete-user-btn-2');
     fireEvent.click(deleteBtn);
 

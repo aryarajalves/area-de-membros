@@ -441,9 +441,14 @@ describe('LessonAiTranscriptionTab Component', () => {
     expect(seekBtn).toHaveTextContent('01:30');
     fireEvent.click(seekBtn);
 
+    expect(screen.getByTestId('confirm-timestamp-seek-modal')).toBeInTheDocument();
+    expect(seekSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('btn-confirm-timestamp-seek'));
     expect(seekSpy).toHaveBeenCalled();
     const eventDetail = seekSpy.mock.calls[0][0].detail;
     expect(eventDetail.seconds).toBe(90);
+    expect(eventDetail.pause).toBe(true);
 
     window.removeEventListener('video-seek-to', seekSpy);
   });

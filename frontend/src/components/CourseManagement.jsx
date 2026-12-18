@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { BookOpen, ChevronLeft, ChevronRight } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, Trophy } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import CourseClassroom from './course-classroom/CourseClassroom';
 import {
@@ -11,6 +11,7 @@ import {
   CourseSalesHistoryModal,
   CourseShowcaseToolbar,
   ContinueWatchingStrip,
+  LessonRankingTab,
   useCourseManagement,
 } from './course-management';
 
@@ -19,6 +20,7 @@ const ITEMS_PER_PAGE = 20;
 export default function CourseManagement({ currentUser, onCourseViewChange, bgColor: propBgColor = '#090d16', onThemeColorChange, onNavigateTab }) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [courseSectionTab, setCourseSectionTab] = useState('courses');
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedCourse, setSelectedCourse] = useState(null);
   const [initialTargetLesson, setInitialTargetLesson] = useState(null);
@@ -167,7 +169,74 @@ export default function CourseManagement({ currentUser, onCourseViewChange, bgCo
       data-testid="courses-page"
       style={{ backgroundColor: activeBgColor, color: textColor, minHeight: '100vh', width: '100%', maxWidth: '100%', margin: 0, boxSizing: 'border-box', transition: 'background-color 0.3s ease' }}
     >
-      <CourseShowcaseToolbar
+      {isManager && (
+        <div
+          style={{ display: 'flex', gap: '8px', marginBottom: '16px', flexWrap: 'wrap' }}
+          data-testid="course-management-tabs"
+        >
+          <button
+            type="button"
+            onClick={() => setCourseSectionTab('courses')}
+            data-testid="tab-courses-catalog"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              padding: '8px 16px',
+              borderRadius: '10px',
+              fontSize: '13px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              border: courseSectionTab === 'courses' ? '1px solid rgba(139, 92, 246, 0.7)' : cardBorder,
+              backgroundColor: courseSectionTab === 'courses' ? 'rgba(139, 92, 246, 0.18)' : cardBg,
+              color: courseSectionTab === 'courses' ? '#c4b5fd' : subTextColor,
+            }}
+          >
+            <BookOpen size={15} />
+            <span>Cursos</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setCourseSectionTab('ranking')}
+            data-testid="tab-lessons-ranking"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              padding: '8px 16px',
+              borderRadius: '10px',
+              fontSize: '13px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              border: courseSectionTab === 'ranking' ? '1px solid rgba(234, 179, 8, 0.7)' : cardBorder,
+              backgroundColor: courseSectionTab === 'ranking' ? 'rgba(234, 179, 8, 0.16)' : cardBg,
+              color: courseSectionTab === 'ranking' ? '#facc15' : subTextColor,
+            }}
+          >
+            <Trophy size={15} />
+            <span>Ranking de Aulas</span>
+          </button>
+        </div>
+      )}
+
+      {isManager && courseSectionTab === 'ranking' ? (
+        <LessonRankingTab
+          courses={courses}
+          isLightBg={isLightBg}
+          textColor={textColor}
+          subTextColor={subTextColor}
+          cardBg={cardBg}
+          cardBorder={cardBorder}
+          onOpenLesson={({ courseId, moduleId, lessonId }) => {
+            const targetCourse = courses.find((c) => c.id === Number(courseId));
+            if (targetCourse) {
+              navigateToCourseTarget(targetCourse, { moduleId, lessonId });
+            }
+          }}
+        />
+      ) : (
+        <>
+          <CourseShowcaseToolbar
         isManager={isManager}
         isLightBg={isLightBg}
         textColor={textColor}
@@ -258,6 +327,8 @@ export default function CourseManagement({ currentUser, onCourseViewChange, bgCo
               </button>
             </div>
           </div>
+        </>
+      )}
         </>
       )}
 

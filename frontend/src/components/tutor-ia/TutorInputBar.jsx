@@ -1,5 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Send, Loader2, Sparkles } from 'lucide-react';
+import { Send, Loader2, Sparkles, ImagePlus, X } from 'lucide-react';
+
+const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+const MAX_IMAGE_SIZE_BYTES = 8 * 1024 * 1024;
 
 export default function TutorInputBar({
   onSendMessage,
@@ -12,14 +15,83 @@ export default function TutorInputBar({
   isInMaintenance = false
 }) {
   const [text, setText] = useState('');
+  const [selectedImage, setSelectedImage] = useState(null);
+  const [imageError, setImageError] = useState('');
   const textareaRef = useRef(null);
+  const fileInputRef = useRef(null);
 
   const isUnlimited = isSubscriber || totalLimit === -1;
+  const hasContentToSend = Boolean(text.trim() || selectedImage?.file);
+
+  useEffect(() => {
+    return () => {
+      if (selectedImage?.previewUrl) {
+        URL.revokeObjectURL(selectedImage.previewUrl);
+      }
+    };
+  }, [selectedImage]);
+
+  const attachImageFile = (file) => {
+    if (!file) return;
+    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+      setImageError('Envie apenas imagens (JPG, PNG, WEBP ou GIF).');
+      return;
+    }
+    if (file.size > MAX_IMAGE_SIZE_BYTES) {
+      setImageError('A imagem deve ter no máximo 8 MB.');
+      return;
+    }
+    setImageError('');
+    if (selectedImage?.previewUrl) {
+      URL.revokeObjectURL(selectedImage.previewUrl);
+    }
+    const previewUrl = URL.createObjectURL(file);
+    setSelectedImage({ file, previewUrl });
+  };
+
+  const handleRemoveImage = () => {
+    if (selectedImage?.previewUrl) {
+      URL.revokeObjectURL(selectedImage.previewUrl);
+    }
+    setSelectedImage(null);
+    setImageError('');
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      attachImageFile(file);
+    }
+    e.target.value = '';
+  };
+
+  const handlePaste = (e) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.type && item.type.startsWith('image/')) {
+        const pastedFile = item.getAsFile();
+        if (pastedFile) {
+          e.preventDefault();
+          attachImageFile(pastedFile);
+          break;
+        }
+      }
+    }
+  };
 
   const handleSend = () => {
-    if (!text.trim() || loading || !canAsk || isInMaintenance) return;
-    onSendMessage(text.trim());
+    if (!hasContentToSend || loading || !canAsk || isInMaintenance) return;
+    onSendMessage(text.trim(), selectedImage?.file || null);
     setText('');
+    setImageError('');
+    if (selectedImage?.previewUrl) {
+      URL.revokeObjectURL(selectedImage.previewUrl);
+    }
+    setSelectedImage(null);
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
     }
@@ -71,8 +143,105 @@ export default function TutorInputBar({
         )}
       </div>
 
-      {/* Área de Digitação + Botão de Envio */}
+      {/* Preview da imagem/print anexado */}
+      {selectedImage && (
+        <div
+          data-testid="tutor-image-preview"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            padding: '6px 8px',
+            borderRadius: '10px',
+            backgroundColor: isLightBg ? '#eef2ff' : 'rgba(124, 58, 237, 0.12)',
+            border: `1px solid ${isLightBg ? '#c7d2fe' : 'rgba(168, 85, 247, 0.3)'}`,
+            width: 'fit-content',
+            maxWidth: '100%'
+          }}
+        >
+          <img
+            src={selectedImage.previewUrl}
+            alt="Prévia da imagem anexada"
+            style={{
+              width: '48px',
+              height: '48px',
+              borderRadius: '8px',
+              objectFit: 'cover',
+              flexShrink: 0
+            }}
+          />
+          <span style={{ fontSize: '12px', color: isLightBg ? '#334155' : '#e2e8f0', maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {selectedImage.file.name || 'Print colado'}
+          </span>
+          <button
+            type="button"
+            onClick={handleRemoveImage}
+            title="Remover imagem"
+            aria-label="Remover imagem"
+            data-testid="btn-remove-tutor-image"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '24px',
+              height: '24px',
+              borderRadius: '999px',
+              border: 'none',
+              backgroundColor: 'rgba(239, 68, 68, 0.2)',
+              color: '#f87171',
+              cursor: 'pointer',
+              flexShrink: 0
+            }}
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
+
+      {imageError && (
+        <span data-testid="tutor-image-error" style={{ fontSize: '11.5px', color: '#f87171', fontWeight: 500 }}>
+          {imageError}
+        </span>
+      )}
+
+      {/* Área de Digitação + Anexo de Imagem + Botão de Envio */}
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: '8px' }}>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          onChange={handleFileChange}
+          data-testid="input-tutor-image-file"
+          style={{ display: 'none' }}
+        />
+
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={!canAsk || loading || isInMaintenance}
+          title="Enviar imagem ou print (ou cole com Ctrl+V)"
+          aria-label="Anexar imagem"
+          data-testid="btn-attach-tutor-image"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: '36px',
+            height: '36px',
+            borderRadius: '8px',
+            backgroundColor: isLightBg ? '#e2e8f0' : 'rgba(255, 255, 255, 0.06)',
+            color: (!canAsk || loading || isInMaintenance)
+              ? (isLightBg ? '#94a3b8' : '#475569')
+              : (isLightBg ? '#475569' : '#cbd5e1'),
+            border: `1px solid ${isLightBg ? '#cbd5e1' : 'rgba(255, 255, 255, 0.1)'}`,
+            cursor: (!canAsk || loading || isInMaintenance) ? 'not-allowed' : 'pointer',
+            transition: 'all 0.15s ease',
+            flexShrink: 0
+          }}
+        >
+          <ImagePlus size={16} />
+        </button>
+
         <textarea
           ref={textareaRef}
           rows={1}
@@ -80,11 +249,12 @@ export default function TutorInputBar({
           value={text}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
           placeholder={
             isInMaintenance
               ? 'O envio de dúvidas está temporariamente em manutenção preventiva...'
               : (canAsk
-                ? 'Tire uma dúvida sobre o que o instrutor falou nesta aula...'
+                ? 'Tire uma dúvida sobre a aula ou cole um print (Ctrl+V)...'
                 : 'Limite gratuito atingido. Desbloqueie o Tutor IA para continuar.')
           }
           data-testid="input-tutor-message"
@@ -106,7 +276,7 @@ export default function TutorInputBar({
         <button
           type="button"
           onClick={handleSend}
-          disabled={!text.trim() || loading || !canAsk}
+          disabled={!hasContentToSend || loading || !canAsk || isInMaintenance}
           data-testid="btn-send-tutor-message"
           style={{
             display: 'flex',
@@ -115,12 +285,12 @@ export default function TutorInputBar({
             width: '36px',
             height: '36px',
             borderRadius: '8px',
-            backgroundColor: (!text.trim() || loading || !canAsk)
+            backgroundColor: (!hasContentToSend || loading || !canAsk || isInMaintenance)
               ? (isLightBg ? '#e2e8f0' : 'rgba(255, 255, 255, 0.08)')
               : '#7c3aed',
             color: '#ffffff',
             border: 'none',
-            cursor: (!text.trim() || loading || !canAsk) ? 'not-allowed' : 'pointer',
+            cursor: (!hasContentToSend || loading || !canAsk || isInMaintenance) ? 'not-allowed' : 'pointer',
             transition: 'all 0.15s ease',
             flexShrink: 0
           }}

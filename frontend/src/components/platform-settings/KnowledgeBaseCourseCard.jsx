@@ -271,23 +271,45 @@ export default function KnowledgeBaseCourseCard({
                                   {l.chunks_count} chunks
                                 </span>
                                 {l.qa_count > 0 ? (
-                                  <span
-                                    style={{
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: '3px',
-                                      fontSize: '11px',
-                                      fontWeight: 700,
-                                      color: '#a855f7',
-                                      backgroundColor: 'rgba(168, 85, 247, 0.12)',
-                                      padding: '3px 7px',
-                                      borderRadius: '6px'
-                                    }}
-                                    title={`${l.qa_count} perguntas e respostas geradas pela IA`}
-                                  >
-                                    <Sparkles size={11} />
-                                    {l.qa_count} Q&A
-                                  </span>
+                                  <>
+                                    <span
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '3px',
+                                        fontSize: '11px',
+                                        fontWeight: 700,
+                                        color: '#a855f7',
+                                        backgroundColor: 'rgba(168, 85, 247, 0.12)',
+                                        padding: '3px 7px',
+                                        borderRadius: '6px'
+                                      }}
+                                      title={`${l.qa_count} perguntas e respostas geradas pela IA`}
+                                    >
+                                      <Sparkles size={11} />
+                                      {l.qa_count} Q&A
+                                    </span>
+                                    {l.qa_outdated && (
+                                      <span
+                                        data-testid={`badge-qa-outdated-${l.lesson_id}`}
+                                        title="Q&A gerado na versão antiga (apenas início da aula). Clique em Atualizar Q&As antigos ou Re-gerar Q&A."
+                                        style={{
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: '3px',
+                                          fontSize: '10.5px',
+                                          fontWeight: 700,
+                                          color: '#fbbf24',
+                                          backgroundColor: 'rgba(245, 158, 11, 0.14)',
+                                          border: '1px solid rgba(245, 158, 11, 0.35)',
+                                          padding: '2px 7px',
+                                          borderRadius: '6px'
+                                        }}
+                                      >
+                                        Q&A desatualizado
+                                      </span>
+                                    )}
+                                  </>
                                 ) : (
                                   <span
                                     style={{

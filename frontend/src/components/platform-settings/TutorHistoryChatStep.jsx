@@ -1,5 +1,6 @@
 import React from 'react';
-import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, ThumbsUp, ThumbsDown } from 'lucide-react';
+import { ArrowLeft, BookOpen, ThumbsUp, ThumbsDown } from 'lucide-react';
+import TutorHistoryPaginationBar from './TutorHistoryPaginationBar';
 
 export default function TutorHistoryChatStep({
   student,
@@ -9,14 +10,13 @@ export default function TutorHistoryChatStep({
   loading = false,
   onBack,
   onPageChange,
+  onLimitChange,
   isLightBg = false,
   textColor = '#f8fafc',
   subTextColor = '#94a3b8',
   cardBg = 'rgba(255, 255, 255, 0.04)',
   cardBorder = '1px solid rgba(255, 255, 255, 0.1)'
 }) {
-  const currentPage = pagination.page || 1;
-  const totalPages = pagination.total_pages || 1;
   const studentName = student?.student_name || student?.name || 'Aluno';
 
   return (
@@ -196,6 +196,25 @@ export default function TutorHistoryChatStep({
                     border: `1px solid ${isLightBg ? '#e2e8f0' : 'rgba(255, 255, 255, 0.05)'}`
                   }}
                 >
+                  {item.image_url && (
+                    <div style={{ marginBottom: item.content ? '8px' : 0 }}>
+                      <a href={item.image_url} target="_blank" rel="noopener noreferrer" title="Abrir imagem em nova guia">
+                        <img
+                          src={item.image_url}
+                          alt="Print enviado pelo aluno"
+                          data-testid={`admin-history-image-${item.id}`}
+                          style={{
+                            maxWidth: '280px',
+                            maxHeight: '220px',
+                            borderRadius: '8px',
+                            objectFit: 'cover',
+                            border: `1px solid ${isLightBg ? '#cbd5e1' : 'rgba(255, 255, 255, 0.14)'}`,
+                            display: 'block'
+                          }}
+                        />
+                      </a>
+                    </div>
+                  )}
                   {item.content}
                 </div>
 
@@ -210,57 +229,17 @@ export default function TutorHistoryChatStep({
         </div>
       )}
 
-      {totalPages > 1 && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '6px' }}>
-          <span style={{ fontSize: '12px', color: subTextColor }}>
-            Página {currentPage} de {totalPages} ({pagination.total} mensagens)
-          </span>
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button
-              type="button"
-              disabled={currentPage <= 1 || loading}
-              onClick={() => onPageChange(Math.max(1, currentPage - 1))}
-              data-testid="btn-prev-page"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                padding: '6px 12px',
-                borderRadius: '6px',
-                backgroundColor: isLightBg ? '#f1f5f9' : 'rgba(255, 255, 255, 0.06)',
-                border: `1px solid ${isLightBg ? '#cbd5e1' : 'rgba(255, 255, 255, 0.1)'}`,
-                color: textColor,
-                fontSize: '12px',
-                cursor: currentPage <= 1 ? 'not-allowed' : 'pointer'
-              }}
-            >
-              <ChevronLeft size={14} />
-              <span>Anterior</span>
-            </button>
-            <button
-              type="button"
-              disabled={currentPage >= totalPages || loading}
-              onClick={() => onPageChange(currentPage + 1)}
-              data-testid="btn-next-page"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                padding: '6px 12px',
-                borderRadius: '6px',
-                backgroundColor: isLightBg ? '#f1f5f9' : 'rgba(255, 255, 255, 0.06)',
-                border: `1px solid ${isLightBg ? '#cbd5e1' : 'rgba(255, 255, 255, 0.1)'}`,
-                color: textColor,
-                fontSize: '12px',
-                cursor: currentPage >= totalPages ? 'not-allowed' : 'pointer'
-              }}
-            >
-              <span>Próxima</span>
-              <ChevronRight size={14} />
-            </button>
-          </div>
-        </div>
-      )}
+      <TutorHistoryPaginationBar
+        pagination={pagination}
+        itemLabel="mensagens"
+        loading={loading}
+        onPageChange={onPageChange}
+        onLimitChange={onLimitChange}
+        isLightBg={isLightBg}
+        textColor={textColor}
+        subTextColor={subTextColor}
+        cardBorder={cardBorder}
+      />
     </div>
   );
 }

@@ -410,7 +410,7 @@ def test_get_suggested_questions_endpoint(setup_tutor_test_data):
     course_id = setup_tutor_test_data["course_id"]
     lesson_id = setup_tutor_test_data["lesson_id"]
 
-    # 1. Teste para aula antes de ter chunks Q&A (fallback didático)
+    # 1. Teste para aula antes de ter chunks Q&A (não deve exibir perguntas genéricas)
     res_lesson = client.get(
         f"/api/v1/tutor-ia/suggested-questions?course_id={course_id}&lesson_id={lesson_id}",
         headers={"Authorization": f"Bearer {student_token}"}
@@ -418,8 +418,7 @@ def test_get_suggested_questions_endpoint(setup_tutor_test_data):
     assert res_lesson.status_code == 200
     data_lesson = res_lesson.json()
     assert data_lesson["lesson_id"] == lesson_id
-    assert len(data_lesson["questions"]) >= 3
-    assert any("Aula 1" in q or "conceitos" in q for q in data_lesson["questions"])
+    assert data_lesson["questions"] == []
     assert data_lesson["has_custom_qa"] is False
 
     # 2. Adiciona um chunk Q&A customizado para a aula
@@ -463,6 +462,115 @@ def test_get_suggested_questions_endpoint(setup_tutor_test_data):
     assert data_course["lesson_id"] is None
     assert len(data_course["questions"]) >= 3
     assert any("módulos" in q or "carga horária" in q for q in data_course["questions"])
+
+
+def test_sample_transcript_for_qa_covers_start_middle_end():
+    from app.services.ai_rag_service import sample_transcript_for_qa
+
+    short_text = "Transcrição curta da aula."
+    assert sample_transcript_for_qa(short_text, max_chars=9000) == short_text
+
+    long_text = ("INICIO_" * 600) + ("MEIO_" * 600) + ("FINAL_" * 600)
+    sampled = sample_transcript_for_qa(long_text, max_chars=900)
+    assert "[INÍCIO DA AULA]" in sampled
+    assert "[MEIO DA AULA]" in sampled
+    assert "[FINAL DA AULA]" in sampled
+    assert "INICIO_" in sampled
+    assert "MEIO_" in sampled
+    assert "FINAL_" in sampled
+
+
+def test_refresh_outdated_qa_overview_and_endpoint(setup_tutor_test_data):
+    """Garante que apenas aulas longas com Q&A v1 sejam marcadas como desatualizadas e atualizadas para v2."""
+    admin_token = setup_tutor_test_data["admin_token"]
+    course_id = setup_tutor_test_data["course_id"]
+    base_lesson_id = setup_tutor_test_data["lesson_id"]
+
+    db = TestingSessionLocal()
+    created_lesson_ids = []
+    try:
+        from app.models.course import Lesson, LessonTranscription
+        from app.models.tutor_ia import AiKnowledgeChunk
+
+        module_id = db.query(Lesson).filter(Lesson.id == base_lesson_id).first().module_id
+
+        l_long = Lesson(module_id=module_id, title="Aula Longa Antiga", order_index=90, duration="45 min")
+        l_short = Lesson(module_id=module_id, title="Aula Curta Antiga", order_index=91, duration="5 min")
+        db.add_all([l_long, l_short])
+        db.commit()
+        db.refresh(l_long)
+        db.refresh(l_short)
+        created_lesson_ids = [l_long.id, l_short.id]
+
+        db.add(LessonTranscription(lesson_id=l_long.id, full_transcript="Texto longo " * 1200))
+        db.add(LessonTranscription(lesson_id=l_short.id, full_transcript="Texto curto"))
+        db.add(
+            AiKnowledgeChunk(
+                course_id=course_id,
+                module_id=module_id,
+                lesson_id=l_long.id,
+                chunk_index=0,
+                chunk_type="qa_pair",
+                question_text="Pergunta antiga longa?",
+                answer_text="Resposta antiga.",
+                content="Pergunta: Pergunta antiga longa?\nResposta: Resposta antiga.",
+                embedding_json="[0.1, 0.2]",
+                token_count=10,
+                qa_generator_version=1,
+            )
+        )
+        db.add(
+            AiKnowledgeChunk(
+                course_id=course_id,
+                module_id=module_id,
+                lesson_id=l_short.id,
+                chunk_index=0,
+                chunk_type="qa_pair",
+                question_text="Pergunta antiga curta?",
+                answer_text="Resposta curta.",
+                content="Pergunta: Pergunta antiga curta?\nResposta: Resposta curta.",
+                embedding_json="[0.1, 0.2]",
+                token_count=10,
+                qa_generator_version=1,
+            )
+        )
+        db.commit()
+        long_id, short_id = l_long.id, l_short.id
+    finally:
+        db.close()
+
+    headers = {"Authorization": f"Bearer {admin_token}"}
+    res_ov = client.get("/api/v1/tutor-ia/knowledge-base", headers=headers)
+    assert res_ov.status_code == 200
+    lessons_map = {item["lesson_id"]: item for item in res_ov.json()["lessons"]}
+    assert lessons_map[long_id]["qa_outdated"] is True
+    assert lessons_map[short_id]["qa_outdated"] is False
+    assert res_ov.json()["metrics"]["outdated_qa_count"] >= 1
+
+    with patch("app.services.ai_rag_service.generate_lesson_qa_pairs", new_callable=AsyncMock) as mock_qa, \
+         patch("app.services.ai_rag_service.generate_embeddings_batch", new_callable=AsyncMock) as mock_emb:
+        mock_qa.return_value = [{"question": "Pergunta v2?", "answer": "Resposta v2."}]
+        mock_emb.return_value = [[0.1, 0.2]]
+
+        res_ref = client.post("/api/v1/tutor-ia/knowledge-base/refresh-outdated-qa", headers=headers)
+        assert res_ref.status_code == 200
+        assert res_ref.json()["updated_count"] >= 1
+
+    res_ov2 = client.get("/api/v1/tutor-ia/knowledge-base", headers=headers)
+    assert res_ov2.status_code == 200
+    lessons_map2 = {item["lesson_id"]: item for item in res_ov2.json()["lessons"]}
+    assert lessons_map2[long_id]["qa_outdated"] is False
+
+    db = TestingSessionLocal()
+    try:
+        from app.models.course import Lesson, LessonTranscription
+        from app.models.tutor_ia import AiKnowledgeChunk
+        db.query(AiKnowledgeChunk).filter(AiKnowledgeChunk.lesson_id.in_(created_lesson_ids)).delete(synchronize_session=False)
+        db.query(LessonTranscription).filter(LessonTranscription.lesson_id.in_(created_lesson_ids)).delete(synchronize_session=False)
+        db.query(Lesson).filter(Lesson.id.in_(created_lesson_ids)).delete(synchronize_session=False)
+        db.commit()
+    finally:
+        db.close()
 
 
 def test_tutor_chat_stream_endpoint(setup_tutor_test_data):
@@ -718,3 +826,111 @@ def test_admin_tutor_messages_and_financial_summary(setup_tutor_test_data):
     assert "financial_summary" in data_student
     for item in data_student["items"]:
         assert item["student_id"] == student_id
+
+
+def test_find_related_lessons_ignores_stopwords_and_requires_two_matches(setup_tutor_test_data):
+    """Garante que stop-words e 1 termo isolado não geram indicações aleatórias."""
+    from app.services.ai_tutor_service import find_related_lesson_mentions
+    from app.models.course import Lesson
+
+    db = TestingSessionLocal()
+    created_id = None
+    try:
+        course_id = setup_tutor_test_data["course_id"]
+        base_lesson = db.query(Lesson).filter(Lesson.id == setup_tutor_test_data["lesson_id"]).first()
+
+        lesson_target = Lesson(
+            title="Saturno e Urano em Virgem",
+            description="Aspectos profundos de Saturno com Urano",
+            module_id=base_lesson.module_id,
+            order_index=98,
+        )
+        db.add(lesson_target)
+        db.commit()
+        db.refresh(lesson_target)
+        created_id = lesson_target.id
+
+        # Apenas stop-words + 1 única palavra relevante não deve indicar nada
+        res_single = find_related_lesson_mentions(
+            db=db,
+            permitted_course_ids=[course_id],
+            query_text="como explicar essa aula sobre saturno?",
+            current_lesson_id=base_lesson.id,
+        )
+        assert res_single == []
+
+        # 2+ termos relevantes devem encontrar a aula alvo
+        res_multi = find_related_lesson_mentions(
+            db=db,
+            permitted_course_ids=[course_id],
+            query_text="saturno urano virgem",
+            current_lesson_id=base_lesson.id,
+        )
+        assert any(r["lesson_id"] == created_id for r in res_multi)
+    finally:
+        if created_id:
+            db.query(Lesson).filter(Lesson.id == created_id).delete()
+            db.commit()
+        db.close()
+
+
+@pytest.mark.asyncio
+async def test_prepare_tutor_context_filters_low_similarity_rag_and_caps_at_three(setup_tutor_test_data):
+    """Garante que chunks de outras aulas só entram com similaridade >= 0.55 e no máximo 3 aulas."""
+    from app.services.ai_tutor_service import prepare_tutor_chat_context
+    from app.models.course import Lesson
+    from app.models.user import User
+
+    db = TestingSessionLocal()
+    try:
+        course_id = setup_tutor_test_data["course_id"]
+        lesson_id = setup_tutor_test_data["lesson_id"]
+        student = db.query(User).filter(User.id == setup_tutor_test_data["student_id"]).first()
+        base_lesson = db.query(Lesson).filter(Lesson.id == lesson_id).first()
+
+        fake_chunks = [
+            {
+                "lesson_id": 9001,
+                "lesson_title": "Baixa Relevância",
+                "course_id": course_id,
+                "course_title": "Curso",
+                "module_id": base_lesson.module_id,
+                "module_title": "Mod",
+                "is_current_lesson": False,
+                "similarity": 0.42,
+                "start_time_str": "00:10",
+                "end_time_str": "00:30",
+                "content": "trecho fraco",
+            },
+            *[
+                {
+                    "lesson_id": 9010 + i,
+                    "lesson_title": f"Alta Relevância {i}",
+                    "course_id": course_id,
+                    "course_title": "Curso",
+                    "module_id": base_lesson.module_id,
+                    "module_title": "Mod",
+                    "is_current_lesson": False,
+                    "similarity": 0.75 - (i * 0.02),
+                    "start_time_str": "01:00",
+                    "end_time_str": "01:30",
+                    "content": "trecho forte",
+                }
+                for i in range(4)
+            ],
+        ]
+
+        with patch("app.services.ai_rag_service.search_rag_chunks", new=AsyncMock(return_value=fake_chunks)):
+            _, _, related_lessons, _, _ = await prepare_tutor_chat_context(
+                db=db,
+                user=student,
+                course_id=course_id,
+                lesson_id=lesson_id,
+                user_message="como funciona isso?",
+            )
+
+        related_ids = [r["lesson_id"] for r in related_lessons]
+        assert 9001 not in related_ids
+        assert len(related_lessons) == 3
+    finally:
+        db.close()

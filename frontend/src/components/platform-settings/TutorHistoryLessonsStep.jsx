@@ -1,5 +1,6 @@
 import React from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, ChevronLeft, ChevronRight, MessageSquare } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, MessageSquare } from 'lucide-react';
+import TutorHistoryPaginationBar from './TutorHistoryPaginationBar';
 
 export default function TutorHistoryLessonsStep({
   student,
@@ -9,15 +10,13 @@ export default function TutorHistoryLessonsStep({
   onBack,
   onSelectLesson,
   onPageChange,
+  onLimitChange,
   isLightBg = false,
   textColor = '#f8fafc',
   subTextColor = '#94a3b8',
   cardBg = 'rgba(255, 255, 255, 0.04)',
   cardBorder = '1px solid rgba(255, 255, 255, 0.1)'
 }) {
-  const currentPage = pagination.page || 1;
-  const totalPages = pagination.total_pages || 1;
-
   return (
     <div data-testid="tutor-history-lessons-step" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
       <div
@@ -175,57 +174,17 @@ export default function TutorHistoryLessonsStep({
         </div>
       )}
 
-      {totalPages > 1 && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '6px' }}>
-          <span style={{ fontSize: '12px', color: subTextColor }}>
-            Página {currentPage} de {totalPages} ({pagination.total} aulas)
-          </span>
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button
-              type="button"
-              disabled={currentPage <= 1 || loading}
-              onClick={() => onPageChange(Math.max(1, currentPage - 1))}
-              data-testid="btn-prev-page"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                padding: '6px 12px',
-                borderRadius: '6px',
-                backgroundColor: isLightBg ? '#f1f5f9' : 'rgba(255, 255, 255, 0.06)',
-                border: `1px solid ${isLightBg ? '#cbd5e1' : 'rgba(255, 255, 255, 0.1)'}`,
-                color: textColor,
-                fontSize: '12px',
-                cursor: currentPage <= 1 ? 'not-allowed' : 'pointer'
-              }}
-            >
-              <ChevronLeft size={14} />
-              <span>Anterior</span>
-            </button>
-            <button
-              type="button"
-              disabled={currentPage >= totalPages || loading}
-              onClick={() => onPageChange(currentPage + 1)}
-              data-testid="btn-next-page"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                padding: '6px 12px',
-                borderRadius: '6px',
-                backgroundColor: isLightBg ? '#f1f5f9' : 'rgba(255, 255, 255, 0.06)',
-                border: `1px solid ${isLightBg ? '#cbd5e1' : 'rgba(255, 255, 255, 0.1)'}`,
-                color: textColor,
-                fontSize: '12px',
-                cursor: currentPage >= totalPages ? 'not-allowed' : 'pointer'
-              }}
-            >
-              <span>Próxima</span>
-              <ChevronRight size={14} />
-            </button>
-          </div>
-        </div>
-      )}
+      <TutorHistoryPaginationBar
+        pagination={pagination}
+        itemLabel="aulas"
+        loading={loading}
+        onPageChange={onPageChange}
+        onLimitChange={onLimitChange}
+        isLightBg={isLightBg}
+        textColor={textColor}
+        subTextColor={subTextColor}
+        cardBorder={cardBorder}
+      />
     </div>
   );
 }

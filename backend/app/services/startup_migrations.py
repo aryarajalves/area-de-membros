@@ -324,6 +324,8 @@ def run_startup_auto_migrations(engine):
                         ALTER TABLE ai_tutor_messages ADD COLUMN IF NOT EXISTS feedback_rating VARCHAR(10) NULL;
                         ALTER TABLE ai_tutor_messages ADD COLUMN IF NOT EXISTS feedback_text TEXT NULL;
                         ALTER TABLE ai_tutor_messages ADD COLUMN IF NOT EXISTS feedback_at TIMESTAMP NULL;
+                        ALTER TABLE ai_tutor_messages ADD COLUMN IF NOT EXISTS image_url VARCHAR(1000) NULL;
+                        ALTER TABLE lesson_ratings ADD COLUMN IF NOT EXISTS comment TEXT NULL;
                         CREATE INDEX IF NOT EXISTS ix_ai_tutor_messages_user_id ON ai_tutor_messages(user_id);
                         CREATE INDEX IF NOT EXISTS ix_ai_tutor_messages_course_id ON ai_tutor_messages(course_id);
                         CREATE INDEX IF NOT EXISTS ix_ai_tutor_messages_lesson_id ON ai_tutor_messages(lesson_id);
@@ -348,6 +350,7 @@ def run_startup_auto_migrations(engine):
                         ALTER TABLE ai_knowledge_chunks ADD COLUMN IF NOT EXISTS chunk_type VARCHAR(30) DEFAULT 'transcript' NOT NULL;
                         ALTER TABLE ai_knowledge_chunks ADD COLUMN IF NOT EXISTS question_text TEXT NULL;
                         ALTER TABLE ai_knowledge_chunks ADD COLUMN IF NOT EXISTS answer_text TEXT NULL;
+                        ALTER TABLE ai_knowledge_chunks ADD COLUMN IF NOT EXISTS qa_generator_version INTEGER NULL DEFAULT 1;
                         DO $$
                         BEGIN
                             BEGIN
@@ -795,6 +798,21 @@ def run_startup_auto_migrations(engine):
                         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_community_post_views_user_id ON community_post_views(user_id)"))
                         for stmt in ("ALTER TABLE users ADD COLUMN community_strikes_count INTEGER DEFAULT 0 NOT NULL", "ALTER TABLE users ADD COLUMN is_community_banned BOOLEAN DEFAULT 0 NOT NULL", "ALTER TABLE users ADD COLUMN is_internal_student BOOLEAN DEFAULT 0 NOT NULL"):
                             conn.execute(text(stmt))
+                    except Exception:
+                        pass
+                    try:
+                        conn.execute(text("ALTER TABLE ai_tutor_messages ADD COLUMN image_url VARCHAR(1000) NULL"))
+                    except Exception:
+                        pass
+                    try:
+                        conn.execute(text("ALTER TABLE ai_knowledge_chunks ADD COLUMN qa_generator_version INTEGER NULL DEFAULT 1"))
+                    except Exception:
+                        pass
+                    try:
+                        conn.execute(text("ALTER TABLE lesson_ratings ADD COLUMN comment TEXT NULL"))
+                    except Exception:
+                        pass
+                    try:
                         conn.execute(text("CREATE TABLE IF NOT EXISTS community_strikes (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, moderator_id INTEGER REFERENCES users(id) ON DELETE SET NULL, post_id INTEGER REFERENCES community_posts(id) ON DELETE SET NULL, comment_id INTEGER REFERENCES community_post_comments(id) ON DELETE SET NULL, reason VARCHAR(255) NOT NULL, description TEXT NULL, strike_number INTEGER DEFAULT 1 NOT NULL, appeal_status VARCHAR(50) DEFAULT 'none' NOT NULL, appeal_reason TEXT NULL, appeal_reviewed_by INTEGER REFERENCES users(id) ON DELETE SET NULL, appeal_reviewed_at TIMESTAMP NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)"))
                         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_community_strikes_user_id ON community_strikes(user_id)"))
                         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_community_strikes_appeal_status ON community_strikes(appeal_status)"))

@@ -157,3 +157,54 @@ def test_create_user_manual_password_requirements(superadmin_token, invalid_pass
     detail = response.json().get("detail", "")
     detail_str = str(detail)
     assert expected_error in detail_str
+
+
+def test_list_users_superadmin_always_first(superadmin_token):
+    """Garante que o superadmin seja sempre o primeiro usuário na listagem paginada (newest e oldest)."""
+    from datetime import datetime, timezone
+
+    client = TestClient(app)
+    db: Session = SessionLocal()
+    created_ids = []
+    try:
+        u_newer = User(
+            email="aluno_mais_recente_ordem@teste.com",
+            name="Aluno Mais Recente",
+            hashed_password=get_password_hash("SenhaSegura123!"),
+            role="aluno",
+            is_active=True,
+            created_at=datetime(2026, 12, 18, 12, 0, 0, tzinfo=timezone.utc),
+        )
+        u_older = User(
+            email="aluno_mais_antigo_ordem@teste.com",
+            name="Aluno Mais Antigo",
+            hashed_password=get_password_hash("SenhaSegura123!"),
+            role="aluno",
+            is_active=True,
+            created_at=datetime(2020, 1, 1, 12, 0, 0, tzinfo=timezone.utc),
+        )
+        db.add_all([u_newer, u_older])
+        db.commit()
+        db.refresh(u_newer)
+        db.refresh(u_older)
+        created_ids = [u_newer.id, u_older.id]
+    finally:
+        db.close()
+
+    try:
+        for sort_mode in ("newest", "oldest"):
+            res = client.get(
+                f"/api/v1/auth/users?page=1&limit=20&sort={sort_mode}",
+                headers={"Authorization": f"Bearer {superadmin_token}"},
+            )
+            assert res.status_code == 200
+            items = res.json()["items"]
+            assert len(items) >= 3
+            assert items[0]["role"] == "superadmin"
+    finally:
+        db = SessionLocal()
+        try:
+            db.query(User).filter(User.id.in_(created_ids)).delete(synchronize_session=False)
+            db.commit()
+        finally:
+            db.close()

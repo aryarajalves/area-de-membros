@@ -234,3 +234,129 @@ def test_student_filters_and_ordering():
 
     # Limpa usuário interno de teste
     client.delete(f"/api/v1/auth/users/{internal_id}", headers=headers)
+
+
+def test_progress_minimum_one_percent_and_layered_sorting():
+    """
+    Regressão: aluno com 1 aula concluída em meio a 5 cursos (média < 0,5%) não pode
+    arredondar para 0% nem ficar atrás de alunos com 0 aulas na ordenação progress_desc.
+    Também valida o desempate por pontos RPG quando ambos têm 0% de aulas concluídas.
+    """
+    from app.models.gamification import GamificationPoint
+
+    db = TestingSessionLocal()
+    headers = get_superadmin_headers()
+
+    courses = [Course(title=f"Curso Regressão {i}", description="Desc") for i in range(5)]
+    db.add_all(courses)
+    db.commit()
+    for c in courses:
+        db.refresh(c)
+
+    mod = Module(course_id=courses[0].id, title="Módulo Único", order_index=1)
+    db.add(mod)
+    db.commit()
+    db.refresh(mod)
+
+    # 50 aulas no curso 0 -> 1 aula = 2%; dividido por 5 cursos = 0.4% (antes arredondava para 0%)
+    lessons = [Lesson(module_id=mod.id, title=f"Aula {i}", duration="5 min", order_index=i + 1) for i in range(50)]
+    db.add_all(lessons)
+    db.commit()
+    db.refresh(lessons[0])
+
+    u_watched = User(
+        name="Aluno Que Assistiu",
+        email="assistiu1aula@teste.com",
+        role="aluno",
+        hashed_password=get_password_hash("Senha@123456"),
+        is_active=True,
+    )
+    u_pts_only = User(
+        name="Aluno Só Pontos",
+        email="sopontos@teste.com",
+        role="aluno",
+        hashed_password=get_password_hash("Senha@123456"),
+        is_active=True,
+    )
+    u_zero = User(
+        name="Aluno Zero",
+        email="zerotudo@teste.com",
+        role="aluno",
+        hashed_password=get_password_hash("Senha@123456"),
+        is_active=True,
+    )
+    db.add_all([u_watched, u_pts_only, u_zero])
+    db.commit()
+    for u in (u_watched, u_pts_only, u_zero):
+        db.refresh(u)
+
+    for u in (u_watched, u_pts_only, u_zero):
+        for c in courses:
+            db.add(UserCourse(user_id=u.id, course_id=c.id, access_duration="lifetime"))
+
+    db.add(LessonProgress(user_id=u_watched.id, lesson_id=lessons[0].id, is_completed=True))
+    db.add(GamificationPoint(user_id=u_watched.id, points=8, action="lesson_completed", description="1 aula"))
+    db.add(GamificationPoint(user_id=u_pts_only.id, points=12, action="login_bonus", description="login"))
+    db.commit()
+    db.close()
+
+    res = client.get("/api/v1/students?order_by=progress_desc&limit=200", headers=headers)
+    assert res.status_code == 200
+    items = res.json()["items"]
+    by_email = {item["email"]: item for item in items}
+
+    assert by_email["assistiu1aula@teste.com"]["overall_progress_percent"] == 1
+    assert by_email["sopontos@teste.com"]["overall_progress_percent"] == 0
+    assert by_email["zerotudo@teste.com"]["overall_progress_percent"] == 0
+
+    order_emails = [item["email"] for item in items]
+    idx_watched = order_emails.index("assistiu1aula@teste.com")
+    idx_pts_only = order_emails.index("sopontos@teste.com")
+    idx_zero = order_emails.index("zerotudo@teste.com")
+
+    assert idx_watched < idx_pts_only < idx_zero
+
+
+def test_progress_sort_key_tiebreakers():
+    """Valida desempates de get_progress_sort_key: razão exata, aulas concluídas, pontos e atividade."""
+    from app.schemas.student import StudentListItem, StudentCourseProgressItem
+    from app.services.student_progress_filter import get_progress_sort_key
+
+    now = datetime.now(timezone.utc)
+    older = now - timedelta(days=2)
+
+    def make_student(sid, pct, completed, total, pts, seen):
+        return StudentListItem(
+            id=sid,
+            name=f"Aluno {sid}",
+            email=f"a{sid}@t.com",
+            is_active=True,
+            created_at=older,
+            courses=[
+                StudentCourseProgressItem(
+                    course_id=1,
+                    course_title="C1",
+                    total_lessons=total,
+                    completed_lessons=completed,
+                    progress_percent=pct,
+                    last_activity_at=seen,
+                )
+            ],
+            total_courses=1,
+            overall_progress_percent=pct,
+            total_points=pts,
+            last_seen_at=seen,
+        )
+
+    s_more_lessons = make_student(1, pct=1, completed=4, total=300, pts=4, seen=older)
+    s_fewer_lessons = make_student(2, pct=1, completed=1, total=300, pts=20, seen=now)
+    s_zero_with_pts = make_student(3, pct=0, completed=0, total=300, pts=12, seen=older)
+    s_zero_recent = make_student(4, pct=0, completed=0, total=300, pts=0, seen=now)
+    s_zero_old = make_student(5, pct=0, completed=0, total=300, pts=0, seen=older)
+
+    ordered = sorted(
+        [s_zero_old, s_fewer_lessons, s_zero_recent, s_zero_with_pts, s_more_lessons],
+        key=lambda s: get_progress_sort_key(s),
+        reverse=True,
+    )
+    assert [s.id for s in ordered] == [1, 2, 3, 4, 5]

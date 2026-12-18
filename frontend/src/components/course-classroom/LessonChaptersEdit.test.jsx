@@ -212,6 +212,13 @@ describe('Lesson Chapters and Editing Functionality', () => {
 
     // Clica no botão de seek do capítulo 2 (01:03 = 63s)
     fireEvent.click(screen.getByTestId('btn-seek-chapter-2'));
+    expect(screen.getByTestId('confirm-timestamp-seek-modal')).toBeInTheDocument();
+    expect(seekSpy).not.toHaveBeenCalled();
+
+    // Confirma no popup e valida pause: true
+    fireEvent.click(screen.getByTestId('btn-confirm-timestamp-seek'));
     expect(seekSpy).toHaveBeenCalled();
+    expect(seekSpy.mock.calls[0][0].detail).toEqual({ seconds: 63, pause: true });
+    window.removeEventListener('video-seek-to', seekSpy);
   });
 });

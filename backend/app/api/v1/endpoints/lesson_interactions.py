@@ -351,6 +351,7 @@ def get_lesson_rating(
         LessonRating.user_id == current_user.id
     ).first()
     user_rating = user_rating_record.rating if user_rating_record else 0
+    user_comment = user_rating_record.comment if user_rating_record else None
 
     # Estatísticas agregadas
     stats = db.query(
@@ -367,6 +368,7 @@ def get_lesson_rating(
     return LessonRatingResponse(
         lesson_id=lesson_id,
         user_rating=user_rating,
+        user_comment=user_comment,
         average_rating=avg_rating,
         total_ratings=total_ratings
     )
@@ -400,21 +402,31 @@ def rate_lesson(
         LessonRating.user_id == current_user.id
     ).first()
 
+    cleaned_comment = (rating_in.comment or "").strip() if rating_in.comment is not None else None
+    if cleaned_comment == "":
+        cleaned_comment = None
+
     if rating_in.rating == 0:
         if record:
             db.delete(record)
             db.commit()
+        user_comment = None
     else:
         if record:
             record.rating = rating_in.rating
+            if rating_in.comment is not None:
+                record.comment = cleaned_comment
             record.updated_at = utc_now()
+            user_comment = record.comment
         else:
             record = LessonRating(
                 lesson_id=lesson_id,
                 user_id=current_user.id,
-                rating=rating_in.rating
+                rating=rating_in.rating,
+                comment=cleaned_comment,
             )
             db.add(record)
+            user_comment = cleaned_comment
         db.commit()
 
     # Recalcula estatísticas
@@ -432,6 +444,7 @@ def rate_lesson(
     return LessonRatingResponse(
         lesson_id=lesson_id,
         user_rating=rating_in.rating,
+        user_comment=user_comment,
         average_rating=avg_rating,
         total_ratings=total_ratings
     )
@@ -473,6 +486,7 @@ def list_lesson_ratings_detail(
             "user_email": u.email,
             "user_avatar": u.avatar_url,
             "rating": r.rating,
+            "comment": r.comment,
             "created_at": r.created_at.isoformat() if r.created_at else None,
         }
         for r, u in rows

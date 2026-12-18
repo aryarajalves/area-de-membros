@@ -313,10 +313,12 @@ class CourseProgressResponse(BaseModel):
 
 class LessonRatingUpdate(BaseModel):
     rating: int  # 0 a 5 (0 para remover avaliação)
+    comment: Optional[str] = Field(None, max_length=1000)
 
 class LessonRatingResponse(BaseModel):
     lesson_id: int
     user_rating: int = 0
+    user_comment: Optional[str] = None
     average_rating: float = 0.0
     total_ratings: int = 0
 

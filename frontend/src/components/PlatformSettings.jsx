@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Settings, Palette, KeyRound, User, Link2, Sparkles, Bot, Database } from 'lucide-react';
+import { Settings, Palette, KeyRound, User, Link2 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import PlatformAppearanceTab from './platform-settings/PlatformAppearanceTab';
 import PlatformApiTokensTab from './platform-settings/PlatformApiTokensTab';
@@ -8,6 +8,7 @@ import PlatformLinksTab from './platform-settings/PlatformLinksTab';
 import PlatformWhiteLabelTab from './platform-settings/PlatformWhiteLabelTab';
 import PlatformAiTutorTab from './platform-settings/PlatformAiTutorTab';
 import PlatformKnowledgeBaseTab from './platform-settings/PlatformKnowledgeBaseTab';
+import PlatformSettingsMoreTabsMenu from './platform-settings/PlatformSettingsMoreTabsMenu';
 
 export default function PlatformSettings({
   bgColor = '#090d16',
@@ -120,31 +121,6 @@ export default function PlatformSettings({
         <button
           type="button"
           className="platform-settings-tab-btn"
-          onClick={() => setActiveTab('appearance')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '9px 18px',
-            borderRadius: '10px',
-            fontSize: '13.5px',
-            fontWeight: activeTab === 'appearance' ? 700 : 500,
-            cursor: 'pointer',
-            backgroundColor: activeTab === 'appearance' ? '#0284c7' : 'transparent',
-            color: activeTab === 'appearance' ? '#ffffff' : subTextColor,
-            border: activeTab === 'appearance' ? 'none' : '1px solid transparent',
-            boxShadow: activeTab === 'appearance' ? '0 4px 14px rgba(2, 132, 199, 0.4)' : 'none',
-            transition: 'all 0.2s ease',
-          }}
-          data-testid="tab-appearance-btn"
-        >
-          <Palette size={16} />
-          <span>Cor de Fundo da Plataforma</span>
-        </button>
-
-        <button
-          type="button"
-          className="platform-settings-tab-btn"
           onClick={() => setActiveTab('profile')}
           style={{
             display: 'flex',
@@ -165,6 +141,31 @@ export default function PlatformSettings({
         >
           <User size={16} />
           <span>Meu Perfil</span>
+        </button>
+
+        <button
+          type="button"
+          className="platform-settings-tab-btn"
+          onClick={() => setActiveTab('appearance')}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '9px 18px',
+            borderRadius: '10px',
+            fontSize: '13.5px',
+            fontWeight: activeTab === 'appearance' ? 700 : 500,
+            cursor: 'pointer',
+            backgroundColor: activeTab === 'appearance' ? '#0284c7' : 'transparent',
+            color: activeTab === 'appearance' ? '#ffffff' : subTextColor,
+            border: activeTab === 'appearance' ? 'none' : '1px solid transparent',
+            boxShadow: activeTab === 'appearance' ? '0 4px 14px rgba(2, 132, 199, 0.4)' : 'none',
+            transition: 'all 0.2s ease',
+          }}
+          data-testid="tab-appearance-btn"
+        >
+          <Palette size={16} />
+          <span>Cor de Fundo da Plataforma</span>
         </button>
 
         {currentUser?.role !== 'aluno' && (
@@ -222,84 +223,12 @@ export default function PlatformSettings({
         )}
 
         {currentUser?.role !== 'aluno' && (
-          <button
-            type="button"
-            className="platform-settings-tab-btn"
-            onClick={() => setActiveTab('whitelabel')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '9px 18px',
-              borderRadius: '10px',
-              fontSize: '13.5px',
-              fontWeight: activeTab === 'whitelabel' ? 700 : 500,
-              cursor: 'pointer',
-              backgroundColor: activeTab === 'whitelabel' ? '#0284c7' : 'transparent',
-              color: activeTab === 'whitelabel' ? '#ffffff' : subTextColor,
-              border: activeTab === 'whitelabel' ? 'none' : '1px solid transparent',
-              boxShadow: activeTab === 'whitelabel' ? '0 4px 14px rgba(2, 132, 199, 0.4)' : 'none',
-              transition: 'all 0.2s ease',
-            }}
-            data-testid="tab-whitelabel-btn"
-          >
-            <Sparkles size={16} />
-            <span>WhiteLabel</span>
-          </button>
-        )}
-
-        {currentUser?.role !== 'aluno' && (
-          <button
-            type="button"
-            className="platform-settings-tab-btn"
-            onClick={() => setActiveTab('tutor_ia')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '9px 18px',
-              borderRadius: '10px',
-              fontSize: '13.5px',
-              fontWeight: activeTab === 'tutor_ia' ? 700 : 500,
-              cursor: 'pointer',
-              backgroundColor: activeTab === 'tutor_ia' ? '#7c3aed' : 'transparent',
-              color: activeTab === 'tutor_ia' ? '#ffffff' : subTextColor,
-              border: activeTab === 'tutor_ia' ? 'none' : '1px solid transparent',
-              boxShadow: activeTab === 'tutor_ia' ? '0 4px 14px rgba(124, 58, 237, 0.45)' : 'none',
-              transition: 'all 0.2s ease',
-            }}
-            data-testid="tab-tutor-ia-btn"
-          >
-            <Bot size={16} />
-            <span>Tutor IA & Prompts</span>
-          </button>
-        )}
-
-        {currentUser?.role !== 'aluno' && (
-          <button
-            type="button"
-            className="platform-settings-tab-btn"
-            onClick={() => setActiveTab('knowledge_base')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '9px 18px',
-              borderRadius: '10px',
-              fontSize: '13.5px',
-              fontWeight: activeTab === 'knowledge_base' ? 700 : 500,
-              cursor: 'pointer',
-              backgroundColor: activeTab === 'knowledge_base' ? '#0d9488' : 'transparent',
-              color: activeTab === 'knowledge_base' ? '#ffffff' : subTextColor,
-              border: activeTab === 'knowledge_base' ? 'none' : '1px solid transparent',
-              boxShadow: activeTab === 'knowledge_base' ? '0 4px 14px rgba(13, 148, 136, 0.45)' : 'none',
-              transition: 'all 0.2s ease',
-            }}
-            data-testid="tab-knowledge-base-btn"
-          >
-            <Database size={16} />
-            <span>Base de Conhecimento RAG</span>
-          </button>
+          <PlatformSettingsMoreTabsMenu
+            activeTab={activeTab}
+            onSelectTab={setActiveTab}
+            isLightBg={isLightBg}
+            subTextColor={subTextColor}
+          />
         )}
       </div>
 

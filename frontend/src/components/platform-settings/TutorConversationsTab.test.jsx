@@ -61,6 +61,7 @@ describe('TutorConversationsTab Component (Fluxo em 3 Etapas)', () => {
                 id: 10,
                 role: 'user',
                 content: 'Como interpretar o Sol na Casa 7?',
+                image_url: '/uploads/tutor_ia/print_teste.png',
                 cost_brl: 0,
                 created_at: '2026-12-03T13:59:00Z'
               },
@@ -108,8 +109,21 @@ describe('TutorConversationsTab Component (Fluxo em 3 Etapas)', () => {
 
     render(<TutorConversationsTab />);
 
-    // Etapa 1: Botão do aluno
+    // Etapa 1: Botão do aluno + paginação sempre visível mesmo com 1 página
     expect(await screen.findByText('Histórico de Conversas com Alunos')).toBeInTheDocument();
+    expect(screen.getByTestId('tutor-history-pagination')).toHaveTextContent('Página 1 de 1 (1 alunos)');
+    expect(screen.getByTestId('btn-prev-page')).toBeDisabled();
+    expect(screen.getByTestId('btn-next-page')).toBeDisabled();
+
+    // Alterar itens por página dispara novo fetch com o limit selecionado
+    fireEvent.change(screen.getByTestId('select-history-page-size'), { target: { value: '5' } });
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('limit=5'),
+        expect.any(Object)
+      );
+    });
+
     const studentBtn = await screen.findByTestId('student-history-btn-7');
     expect(studentBtn).toHaveTextContent('Arya Stark');
     expect(studentBtn).toHaveTextContent('1 aula');
@@ -122,6 +136,7 @@ describe('TutorConversationsTab Component (Fluxo em 3 Etapas)', () => {
     // Clica na aula -> Etapa 3: Mensagens em ordem cronológica (pergunta antes da resposta)
     fireEvent.click(lessonBtn);
     expect(await screen.findByText('Como interpretar o Sol na Casa 7?')).toBeInTheDocument();
+    expect(screen.getByTestId('admin-history-image-10')).toHaveAttribute('src', '/uploads/tutor_ia/print_teste.png');
     expect(screen.getByText('O Sol na Casa 7 ilumina parcerias e relacionamentos.')).toBeInTheDocument();
     expect(screen.getByText('Útil')).toBeInTheDocument();
 

@@ -201,4 +201,56 @@ describe('PlatformKnowledgeBaseTab Component', () => {
     expect(await screen.findByTestId('knowledge-chunks-modal')).toBeInTheDocument();
     expect(await screen.findByText('Trecho do signo de Áries.')).toBeInTheDocument();
   });
+
+  it('exibe badge de Q&A desatualizado e botão de atualização em lote quando há aulas antigas', async () => {
+    const outdatedOverview = {
+      ...mockOverview,
+      metrics: { ...mockOverview.metrics, outdated_qa_count: 1 },
+      tree: [
+        {
+          ...mockOverview.tree[0],
+          modules: [
+            {
+              ...mockOverview.tree[0].modules[0],
+              lessons: [
+                { ...mockOverview.tree[0].modules[0].lessons[0], qa_count: 5, qa_outdated: true },
+                mockOverview.tree[0].modules[0].lessons[1]
+              ]
+            }
+          ]
+        }
+      ]
+    };
+
+    global.fetch = vi.fn((url, opts) => {
+      if (url.includes('/api/v1/tutor-ia/knowledge-base/refresh-outdated-qa') && opts?.method === 'POST') {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ status: 'success', updated_count: 1, message: '1 aula(s) atualizadas!' })
+        });
+      }
+      if (url.includes('/api/v1/tutor-ia/knowledge-base')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(outdatedOverview) });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    });
+
+    render(
+      <ToastProvider>
+        <PlatformKnowledgeBaseTab />
+      </ToastProvider>
+    );
+
+    expect(await screen.findByTestId('badge-qa-outdated-101')).toHaveTextContent('Q&A desatualizado');
+    const refreshBtn = screen.getByTestId('btn-refresh-outdated-qa');
+    expect(refreshBtn).toHaveTextContent('Atualizar Q&As antigos (1)');
+
+    fireEvent.click(refreshBtn);
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        '/api/v1/tutor-ia/knowledge-base/refresh-outdated-qa',
+        expect.objectContaining({ method: 'POST' })
+      );
+    });
+  });
 });

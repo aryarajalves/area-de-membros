@@ -11,6 +11,9 @@ export default function TutorEmptyState({
   isLightBg,
   tutorName
 }) {
+  const questions = suggestedQuestions?.questions || [];
+  const hasSuggestions = questions.length > 0;
+
   return (
     <div
       data-testid="tutor-empty-state"
@@ -43,19 +46,23 @@ export default function TutorEmptyState({
           Como posso te ajudar com esta aula hoje?
         </h5>
         <p style={{ margin: 0, fontSize: '12.5px', maxWidth: '440px', lineHeight: 1.5 }}>
-          Tire dúvidas de conceitos, peça exemplos práticos ou clique em uma das perguntas da aula abaixo:
+          {hasSuggestions
+            ? 'Tire dúvidas de conceitos, peça exemplos práticos ou clique em uma das perguntas da aula abaixo:'
+            : 'Tire dúvidas de conceitos ou peça exemplos práticos sobre esta aula.'}
         </p>
       </div>
 
-      {/* Quick Prompts específicos da aula */}
-      <TutorQuickPrompts
-        questions={suggestedQuestions?.questions || []}
-        hasCustomQa={suggestedQuestions?.hasCustomQa}
-        onSelectQuestion={onSelectQuestion}
-        disabled={disabled}
-        isLightBg={isLightBg}
-        tutorName={tutorName}
-      />
+      {/* Quick Prompts específicos da aula (somente quando a aula já foi indexada) */}
+      {hasSuggestions && (
+        <TutorQuickPrompts
+          questions={questions}
+          hasCustomQa={suggestedQuestions?.hasCustomQa}
+          onSelectQuestion={onSelectQuestion}
+          disabled={disabled}
+          isLightBg={isLightBg}
+          tutorName={tutorName}
+        />
+      )}
     </div>
   );
 }

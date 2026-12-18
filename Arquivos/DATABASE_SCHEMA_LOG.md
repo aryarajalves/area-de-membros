@@ -2,6 +2,11 @@
 
 Registro de migrações e atualizações estruturais do banco de dados (PostgreSQL/SQLite) do **Projeto Base**.
 
+### [18/12/2026] - Comentário Opcional na Avaliação de Aulas (`comment` em `lesson_ratings`)
+- **Tabela afetada:** `lesson_ratings`
+- **Coluna adicionada:** `comment` (`TEXT NULL` — comentário opcional do aluno ao avaliar uma aula com estrelas).
+- **Script de migração:** `backend/scripts/migrate_add_lesson_rating_comment.py` e auto-migração automática no startup (`backend/app/services/startup_migrations.py`).
+
 ### [10/12/2026] - Leitura Administrativa em Comentários das Aulas
 - **Tabela afetada:** `lesson_comments`
 - **Colunas adicionadas:** `is_read_by_admin` (`BOOLEAN NOT NULL DEFAULT FALSE`), `read_at` (`TIMESTAMP`), `read_by_user_id` (`INTEGER REFERENCES users(id) ON DELETE SET NULL`).
@@ -1523,3 +1528,15 @@ ecording_url: VARCHAR(1024).
 - **Colunas:** `id`, `trigger_type`, `scope`, `target_course_id`, `target_course_title`, `triggered_by_user_id`, `status`, `total_courses`, `total_lessons`, `healthy_lessons`, `warning_count`, `error_count`, `duration_ms`, `avg_db_query_ms`, `max_db_query_ms`, `total_sql_queries`, `issues_json`, `perf_metrics_json`, `created_at`
 - **Índices:** `ix_course_health_audits_trigger_type`, `ix_course_health_audits_status`, `ix_course_health_audits_created_id`
 - **Script:** `backend/scripts/migrate_course_health_audits.py` (e auto-migração no startup via `backend/app/services/startup_migrations.py`)
+
+## 2026-12-18 — Tutor IA: Suporte a envio de imagens/prints
+- **Tabela:** `ai_tutor_messages`
+- **Coluna adicionada:** `image_url VARCHAR(1000) NULL`
+- **Script:** `backend/scripts/migrate_add_tutor_image_url.py`
+- **Auto-migração no startup:** incluída em `backend/app/services/startup_migrations.py` (PostgreSQL e SQLite)
+
+## 2026-12-18 — Base de Conhecimento (RAG): Versão do gerador de Q&A
+- **Tabela:** `ai_knowledge_chunks`
+- **Coluna adicionada:** `qa_generator_version INTEGER NULL DEFAULT 1`
+- **Script:** `backend/scripts/migrate_add_qa_generator_version.py`
+- **Auto-migração no startup:** incluída em `backend/app/services/startup_migrations.py` (PostgreSQL e SQLite)

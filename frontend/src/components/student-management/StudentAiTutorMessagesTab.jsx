@@ -180,6 +180,25 @@ export default function StudentAiTutorMessagesTab({
                   wordBreak: 'break-word'
                 }}
               >
+                {m.image_url && (
+                  <div style={{ marginBottom: m.content ? '6px' : 0 }}>
+                    <a href={m.image_url} target="_blank" rel="noopener noreferrer" title="Abrir imagem em nova guia">
+                      <img
+                        src={m.image_url}
+                        alt="Print enviado pelo aluno"
+                        data-testid={`student-history-image-${m.id}`}
+                        style={{
+                          maxWidth: '260px',
+                          maxHeight: '200px',
+                          borderRadius: '8px',
+                          objectFit: 'cover',
+                          border: `1px solid ${isLightBg ? '#cbd5e1' : 'rgba(255, 255, 255, 0.14)'}`,
+                          display: 'block'
+                        }}
+                      />
+                    </a>
+                  </div>
+                )}
                 {m.content}
               </div>
             </div>

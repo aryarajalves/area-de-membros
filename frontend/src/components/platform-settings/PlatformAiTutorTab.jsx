@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Sliders, BarChart3, Lightbulb, DollarSign, MessageSquare } from 'lucide-react';
+import { Sliders, BarChart3, Lightbulb } from 'lucide-react';
 import TutorSettingsForm from './TutorSettingsForm';
 import TutorInsightsAnalyticsCard from './TutorInsightsAnalyticsCard';
 import TutorSuggestionsList from './TutorSuggestionsList';
 import TutorFinancialTab from './TutorFinancialTab';
 import TutorConversationsTab from './TutorConversationsTab';
+import AiTutorMoreTabsMenu from './AiTutorMoreTabsMenu';
 
 export default function PlatformAiTutorTab({
   isLightBg = false,
@@ -26,7 +27,7 @@ export default function PlatformAiTutorTab({
         margin: '0 auto'
       }}
     >
-      {/* Sub-Navegação Superior: 5 Abas Dedicadas */}
+      {/* Sub-Navegação Superior: 3 Abas Principais + Mais opções */}
       <div
         data-testid="tutor-admin-subtabs"
         style={{
@@ -35,7 +36,6 @@ export default function PlatformAiTutorTab({
           gap: '8px',
           borderBottom: isLightBg ? '1px solid #e2e8f0' : '1px solid rgba(255, 255, 255, 0.08)',
           paddingBottom: '10px',
-          overflowX: 'auto',
           flexWrap: 'wrap'
         }}
       >
@@ -120,59 +120,12 @@ export default function PlatformAiTutorTab({
           <span>💡 Sugestões</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('financial')}
-          data-testid="tab-tutor-financial"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '9px 16px',
-            borderRadius: '9px',
-            backgroundColor: activeTab === 'financial'
-              ? (isLightBg ? '#dcfce7' : 'rgba(16, 185, 129, 0.18)')
-              : 'transparent',
-            border: activeTab === 'financial'
-              ? '1px solid rgba(16, 185, 129, 0.4)'
-              : '1px solid transparent',
-            color: activeTab === 'financial' ? (isLightBg ? '#15803d' : '#34d399') : subTextColor,
-            fontSize: '13.5px',
-            fontWeight: activeTab === 'financial' ? 700 : 500,
-            cursor: 'pointer',
-            transition: 'all 0.15s ease'
-          }}
-        >
-          <DollarSign size={15} />
-          <span>💰 Custos & Financeiro</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('conversations')}
-          data-testid="tab-tutor-conversations"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '9px 16px',
-            borderRadius: '9px',
-            backgroundColor: activeTab === 'conversations'
-              ? (isLightBg ? '#e0e7ff' : 'rgba(124, 58, 237, 0.18)')
-              : 'transparent',
-            border: activeTab === 'conversations'
-              ? '1px solid rgba(124, 58, 237, 0.4)'
-              : '1px solid transparent',
-            color: activeTab === 'conversations' ? (isLightBg ? '#4338ca' : '#c084fc') : subTextColor,
-            fontSize: '13.5px',
-            fontWeight: activeTab === 'conversations' ? 700 : 500,
-            cursor: 'pointer',
-            transition: 'all 0.15s ease'
-          }}
-        >
-          <MessageSquare size={15} />
-          <span>💬 Histórico</span>
-        </button>
+        <AiTutorMoreTabsMenu
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          isLightBg={isLightBg}
+          subTextColor={subTextColor}
+        />
       </div>
 
       {/* Conteúdo da Aba Selecionada */}
