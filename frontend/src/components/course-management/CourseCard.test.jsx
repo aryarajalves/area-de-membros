@@ -414,30 +414,36 @@ describe('CourseCard Component', () => {
   });
 
   it('exibe badge detalhando horas e minutos quando expirar hoje', () => {
-    const in3Hours = new Date(Date.now() + (3.5 * 3600000)).toISOString();
-    const mockCourse = {
-      id: 23,
-      title: 'Curso Horas Teste',
-      has_access: true,
-      expires_at: in3Hours,
-    };
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-18T12:00:00-03:00'));
+      const in3Hours = new Date(Date.now() + (3.5 * 3600000)).toISOString();
+      const mockCourse = {
+        id: 23,
+        title: 'Curso Horas Teste',
+        has_access: true,
+        expires_at: in3Hours,
+      };
 
-    render(
-      <CourseCard
-        course={mockCourse}
-        isManager={false}
-        isLightBg={false}
-        textColor="#fff"
-        subTextColor="#aaa"
-        cardBg="#111"
-        cardBorder="1px solid #333"
-        onSelectCourse={vi.fn()}
-      />
-    );
+      render(
+        <CourseCard
+          course={mockCourse}
+          isManager={false}
+          isLightBg={false}
+          textColor="#fff"
+          subTextColor="#aaa"
+          cardBg="#111"
+          cardBorder="1px solid #333"
+          onSelectCourse={vi.fn()}
+        />
+      );
 
-    const badge = screen.getByTestId('course-expiring-badge-23');
-    expect(badge).toBeInTheDocument();
-    expect(badge.textContent).toContain('Expira hoje!');
-    expect(badge.textContent).toMatch(/\d+h/);
+      const badge = screen.getByTestId('course-expiring-badge-23');
+      expect(badge).toBeInTheDocument();
+      expect(badge.textContent).toContain('Expira hoje!');
+      expect(badge.textContent).toMatch(/\d+h/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

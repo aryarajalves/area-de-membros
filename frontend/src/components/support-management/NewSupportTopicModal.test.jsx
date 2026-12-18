@@ -176,4 +176,47 @@ describe('NewSupportTopicModal Component', () => {
       ],
     });
   });
+
+  it('exibe número das aulas e permite buscar digitando o número (ex.: 2 ou aula 2)', async () => {
+    render(
+      <NewSupportTopicModal
+        isOpen={true}
+        onClose={vi.fn()}
+        courses={[
+          {
+            id: 10,
+            title: 'Bússola',
+            modules: [
+              {
+                id: 101,
+                title: 'Módulo 1',
+                lessons: [
+                  { id: 1001, title: 'Primeira Aula', order_index: 0 },
+                  { id: 1002, title: 'Segunda Aula', order_index: 1 },
+                ],
+              },
+            ],
+          },
+        ]}
+        defaultCourseId={10}
+        onTopicCreated={vi.fn()}
+      />
+    );
+
+    fireEvent.change(screen.getByTestId('support-module-select'), { target: { value: '101' } });
+    const lessonInput = screen.getByTestId('support-lesson-select');
+    fireEvent.focus(lessonInput);
+
+    expect(screen.getByTestId('support-lesson-select-option-1001')).toHaveTextContent('1. Primeira Aula');
+    expect(screen.getByTestId('support-lesson-select-option-1002')).toHaveTextContent('2. Segunda Aula');
+
+    // Busca pelo número "2"
+    fireEvent.change(lessonInput, { target: { value: '2' } });
+    expect(screen.queryByTestId('support-lesson-select-option-1001')).not.toBeInTheDocument();
+    expect(screen.getByTestId('support-lesson-select-option-1002')).toHaveTextContent('2. Segunda Aula');
+
+    // Busca por "aula 2"
+    fireEvent.change(lessonInput, { target: { value: 'aula 2' } });
+    expect(screen.getByTestId('support-lesson-select-option-1002')).toBeInTheDocument();
+  });
 });

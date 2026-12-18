@@ -60,4 +60,31 @@ describe('IntroductionFilterBar Component', () => {
     expect(cssContent).toContain('min-width: 0');
     expect(cssContent).toContain('text-overflow: ellipsis');
   });
+
+  it('permite digitar no dropdown dark premium para filtrar e selecionar profissões', () => {
+    const onNicheChange = vi.fn();
+    render(
+      <IntroductionFilterBar
+        searchTerm=""
+        onSearchChange={() => {}}
+        selectedNiche=""
+        onNicheChange={onNicheChange}
+        availableNiches={['Programação', 'Astrólogo', 'Marketing']}
+        totalCount={3}
+        onOpenCreateModal={() => {}}
+      />
+    );
+
+    const input = screen.getByTestId('intro-niche-select');
+    fireEvent.focus(input);
+    expect(screen.getByTestId('intro-niche-dropdown-menu')).toBeInTheDocument();
+
+    // Ignora acentos ao filtrar
+    fireEvent.change(input, { target: { value: 'programacao' } });
+    expect(screen.getByTestId('intro-niche-option-Programação')).toBeInTheDocument();
+    expect(screen.queryByTestId('intro-niche-option-Astrólogo')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('intro-niche-option-Programação'));
+    expect(onNicheChange).toHaveBeenCalledWith('Programação');
+  });
 });

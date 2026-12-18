@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Calendar, Check } from 'lucide-react';
 import EventThumbnailUploader from './EventThumbnailUploader';
 import EventAccessRuleSelector from './EventAccessRuleSelector';
+import { toBrasiliaInputValue, brasiliaInputToUtcIso } from './googleCalendarHelper';
 
 export default function EventFormModal({
   isOpen,
@@ -24,24 +25,12 @@ export default function EventFormModal({
   const [isActive, setIsActive] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
-  const toLocalInputValue = (isoString) => {
-    if (!isoString) return '';
-    try {
-      const d = new Date(isoString);
-      if (isNaN(d.getTime())) return '';
-      const tzOffset = d.getTimezoneOffset() * 60000;
-      return new Date(d.getTime() - tzOffset).toISOString().slice(0, 16);
-    } catch {
-      return '';
-    }
-  };
-
   useEffect(() => {
     if (eventData) {
       setTitle(eventData.title || '');
       setDescription(eventData.description || '');
-      setStartTime(toLocalInputValue(eventData.start_time));
-      setEndTime(toLocalInputValue(eventData.end_time));
+      setStartTime(toBrasiliaInputValue(eventData.start_time));
+      setEndTime(toBrasiliaInputValue(eventData.end_time));
       setMeetingUrl(eventData.meeting_url || '');
       setRecordingUrl(eventData.recording_url || '');
       setThumbnailUrl(eventData.thumbnail_url || '');
@@ -53,12 +42,11 @@ export default function EventFormModal({
       setCourseId(initialIds.length > 0 ? String(initialIds[0]) : '');
       setIsActive(eventData.is_active !== false);
     } else {
-      const tomorrow = new Date();
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      tomorrow.setHours(20, 0, 0, 0);
+      const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      const tomorrowBrtDate = toBrasiliaInputValue(tomorrow).slice(0, 10);
       setTitle('');
       setDescription('');
-      setStartTime(toLocalInputValue(tomorrow.toISOString()));
+      setStartTime(`${tomorrowBrtDate}T20:00`);
       setEndTime('');
       setMeetingUrl('');
       setRecordingUrl('');
@@ -91,8 +79,13 @@ export default function EventFormModal({
       return;
     }
 
-    const startIso = new Date(startTime).toISOString();
-    const endIso = endTime ? new Date(endTime).toISOString() : null;
+    const startIso = brasiliaInputToUtcIso(startTime);
+    const endIso = endTime ? brasiliaInputToUtcIso(endTime) : null;
+
+    if (!startIso) {
+      addToast?.('Informe uma data e horário de início válidos.', 'error');
+      return;
+    }
 
     if (endIso && new Date(endIso) <= new Date(startIso)) {
       addToast?.('O horário de término deve ser posterior ao de início.', 'error');

@@ -1,5 +1,5 @@
-import React from 'react';
-import { Trash2, Star, CheckCircle, ZoomIn } from 'lucide-react';
+import React, { useState } from 'react';
+import { Trash2, Star, CheckCircle, ZoomIn, Pencil, Check, X, Loader2 } from 'lucide-react';
 import { getInitials, formatTimeAgo } from './SupportTopicCard';
 
 export function isVideoMediaUrl(url) {
@@ -12,12 +12,29 @@ export default function SupportReplyItem({
   currentUser,
   topicAuthorId,
   onDeleteReply,
+  onEditReply,
   onToggleSolution,
   onImageClick,
 }) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [editContent, setEditContent] = useState(reply.content || '');
+  const [savingEdit, setSavingEdit] = useState(false);
+
   const canDeleteReply =
     currentUser?.id === reply.author.id ||
     ['superadmin', 'admin'].includes(currentUser?.role);
+
+  const handleSaveEdit = async () => {
+    const clean = editContent.trim();
+    if (!clean || !onEditReply) return;
+    setSavingEdit(true);
+    try {
+      const ok = await onEditReply(reply.id, clean);
+      if (ok !== false) setIsEditing(false);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   const canManageSolution =
     currentUser?.id === topicAuthorId ||
@@ -139,6 +156,18 @@ export default function SupportReplyItem({
             </button>
           )}
 
+          {canDeleteReply && onEditReply && !isEditing && (
+            <button
+              type="button"
+              onClick={() => { setEditContent(reply.content || ''); setIsEditing(true); }}
+              style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '5px', borderRadius: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              data-testid={`edit-reply-btn-${reply.id}`}
+              title="Editar comentário"
+            >
+              <Pencil size={14} />
+            </button>
+          )}
+
           {canDeleteReply && (
             <button
               type="button"
@@ -172,9 +201,41 @@ export default function SupportReplyItem({
         </div>
       </div>
 
-      <p style={{ fontSize: '13px', color: '#e2e8f0', lineHeight: '1.6', margin: '0 0 8px 0', whiteSpace: 'pre-wrap' }}>
-        {reply.content}
-      </p>
+      {isEditing ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '8px' }} data-testid={`edit-reply-form-${reply.id}`}>
+          <textarea
+            value={editContent}
+            onChange={(e) => setEditContent(e.target.value)}
+            rows={3}
+            autoComplete="off"
+            data-testid={`edit-reply-textarea-${reply.id}`}
+            style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid rgba(56, 189, 248, 0.45)', backgroundColor: 'rgba(15, 23, 42, 0.9)', color: '#f8fafc', fontSize: '13px', resize: 'vertical', outline: 'none' }}
+          />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '8px' }}>
+            <button
+              type="button"
+              disabled={savingEdit}
+              onClick={() => { setIsEditing(false); setEditContent(reply.content || ''); }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 10px', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.15)', background: 'transparent', color: '#cbd5e1', fontSize: '12px', cursor: 'pointer' }}
+            >
+              <X size={13} /> Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={savingEdit || !editContent.trim()}
+              onClick={handleSaveEdit}
+              data-testid={`save-reply-edit-btn-${reply.id}`}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 12px', borderRadius: '6px', border: 'none', background: '#0284c7', color: '#fff', fontSize: '12px', fontWeight: 600, cursor: savingEdit ? 'wait' : 'pointer' }}
+            >
+              {savingEdit ? <Loader2 size={13} className="spin-animation" /> : <Check size={13} />} Salvar
+            </button>
+          </div>
+        </div>
+      ) : (
+        <p style={{ fontSize: '13px', color: '#e2e8f0', lineHeight: '1.6', margin: '0 0 8px 0', whiteSpace: 'pre-wrap' }}>
+          {reply.content}
+        </p>
+      )}
 
       {reply.image_url && isVideoMediaUrl(reply.image_url) ? (
         <div

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Sparkles, Flame, Search, BookOpen, UserCheck, TrendingUp, RefreshCw,
   Loader2, Compass, Bookmark, BookmarkCheck, MessageSquare, Share2,
@@ -18,6 +18,7 @@ import FeedCommunityGuidelinesModal from './FeedCommunityGuidelinesModal';
 import FeedStrikesBanner from './FeedStrikesBanner';
 import FeedUserStrikesModal from './FeedUserStrikesModal';
 import { fetchMyStrikesStatus } from './communityStrikesApi';
+import HistoryPaginationBar from '../common/HistoryPaginationBar';
 import './community-feed.css';
 import './community-feed-post.css';
 import './community-feed-media.css';
@@ -28,8 +29,11 @@ import './community-feed-strikes.css';
 import './community-feed-empty.css';
 import './community-feed-scheduling.css';
 
+const FEED_PAGE_SIZE = 15;
+
 export default function CommunityFeedManagement({ user }) {
   const { addToast } = useToast();
+  const feedStreamRef = useRef(null);
   const [posts, setPosts] = useState([]);
   const [totalPosts, setTotalPosts] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
@@ -98,7 +102,7 @@ export default function CommunityFeedManagement({ user }) {
           hashtag: isHashtagSearch ? debouncedSearch.slice(1).trim() : null,
           search: isHashtagSearch ? '' : debouncedSearch,
           page: pageToLoad,
-          limit: 15,
+          limit: FEED_PAGE_SIZE,
         });
 
         if (append) {
@@ -155,7 +159,7 @@ export default function CommunityFeedManagement({ user }) {
   useEffect(() => {
     const interval = setInterval(() => {
       if (!debouncedSearch && currentPage === 1) {
-        fetchFeed({ filter: activeFilter, page: 1, limit: 15 })
+        fetchFeed({ filter: activeFilter, category: selectedCategory, page: 1, limit: FEED_PAGE_SIZE })
           .then((res) => {
             if (res.posts) {
               setPosts(res.posts);
@@ -166,7 +170,7 @@ export default function CommunityFeedManagement({ user }) {
       }
     }, 25000);
     return () => clearInterval(interval);
-  }, [activeFilter, debouncedSearch, currentPage]);
+  }, [activeFilter, selectedCategory, debouncedSearch, currentPage]);
 
   const handlePostCreated = (newPost) => {
     setPosts((prev) => [newPost, ...prev]);
@@ -314,7 +318,7 @@ export default function CommunityFeedManagement({ user }) {
       />
 
       {/* Conteúdo do Feed */}
-      <div className="feed-stream-container" data-testid="feed-stream-container">
+      <div ref={feedStreamRef} className="feed-stream-container" data-testid="feed-stream-container">
         {isLoading ? (
           <div className="feed-loading-state" data-testid="feed-loading-state">
             <Loader2 size={32} className="feed-spinner" />
@@ -347,27 +351,19 @@ export default function CommunityFeedManagement({ user }) {
               ))}
             </div>
 
-            {/* Paginação / Carregar Mais */}
-            {currentPage < totalPages && (
-              <div className="feed-load-more-wrapper">
-                <button
-                  type="button"
-                  className="feed-load-more-btn"
-                  onClick={() => loadFeed(currentPage + 1, true)}
-                  disabled={isLoadingMore}
-                  data-testid="feed-load-more-btn"
-                >
-                  {isLoadingMore ? (
-                    <>
-                      <Loader2 size={16} className="feed-spinner" />
-                      Carregando mais...
-                    </>
-                  ) : (
-                    'Carregar mais publicações'
-                  )}
-                </button>
-              </div>
-            )}
+            {/* Paginação real do Feed */}
+            <HistoryPaginationBar
+              currentPage={currentPage}
+              totalItems={totalPosts}
+              pageSize={FEED_PAGE_SIZE}
+              onPageChange={(nextPage) => {
+                loadFeed(nextPage, false);
+                feedStreamRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+              }}
+              itemName="publicações"
+              testIdPrefix="community-feed"
+              alwaysShow
+            />
           </>
         )}
       </div>

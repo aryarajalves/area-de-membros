@@ -88,7 +88,9 @@ describe('ChatBroadcastButtonConfig Component', () => {
 
     const select = screen.getByTestId('broadcast-button-course-select');
     expect(select).toBeInTheDocument();
-    fireEvent.change(select, { target: { value: '2' } });
+    fireEvent.focus(select);
+    fireEvent.change(select, { target: { value: 'astro' } });
+    fireEvent.click(screen.getByTestId('broadcast-button-course-select-option-2'));
     expect(setButtonUrl).toHaveBeenCalledWith('/course/2');
   });
 });

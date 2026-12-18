@@ -241,7 +241,7 @@ describe('StudentManagement Component', () => {
 
     expect(await screen.findByText('Alunos e Progresso')).toBeInTheDocument();
 
-    const exportDropdownBtn = screen.getByTestId('export-students-dropdown-btn');
+    const exportDropdownBtn = screen.getByTestId('student-more-options-btn');
     fireEvent.click(exportDropdownBtn);
 
     const exportCsvBtn = screen.getByTestId('export-csv-option');
@@ -325,7 +325,8 @@ describe('StudentManagement Component', () => {
 
     expect(await screen.findByText('Alunos e Progresso')).toBeInTheDocument();
 
-    // Clica para abrir modal de importação
+    // Abre menu Mais opções e clica para abrir modal de importação
+    fireEvent.click(screen.getByTestId('student-more-options-btn'));
     fireEvent.click(screen.getByTestId('open-import-modal-btn'));
     expect(screen.getByTestId('student-import-modal-content')).toBeInTheDocument();
 
@@ -408,6 +409,7 @@ describe('StudentManagement Component', () => {
 
     expect(await screen.findByTestId('student-engagement-card')).toBeInTheDocument();
 
+    fireEvent.click(screen.getByTestId('toggle-advanced-filters-btn'));
     fireEvent.change(screen.getByTestId('filter-engagement-select'), { target: { value: 'high' } });
     await waitFor(() => {
       const calls = global.fetch.mock.calls.map(([u]) => String(u));
@@ -428,6 +430,7 @@ describe('StudentManagement Component', () => {
       </ToastProvider>
     );
 
+    fireEvent.click(await screen.findByTestId('toggle-advanced-filters-btn'));
     const levelSelect = await screen.findByTestId('filter-rpg-level-select');
     expect(levelSelect).toBeInTheDocument();
 

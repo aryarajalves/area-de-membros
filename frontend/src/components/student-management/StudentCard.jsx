@@ -8,7 +8,7 @@ import StudentAssignTagsModal from './StudentAssignTagsModal';
 import StudentRpgLevelBadge from './StudentRpgLevelBadge';
 import StudentAiTutorModal from './StudentAiTutorModal';
 import { ENGAGEMENT_TIERS, getEngagementTierFromPercent, EngagementSignalBars } from './StudentEngagementCard';
-import { formatBrasiliaDateTime } from './studentDateUtils';
+import { formatBrasiliaDateTime, getNearestCourseRenewal } from './studentDateUtils';
 import ZodiacBadge from '../common/ZodiacBadge';
 import OnlineStatusBadge, { OnlineStatusDot } from '../common/OnlineStatusBadge';
 import useIsAstrologyPlatform from '../../hooks/useIsAstrologyPlatform';
@@ -349,16 +349,7 @@ export default function StudentCard({ student, isLightBg, onRefreshStudents }) {
               <div
                 data-testid={`student-engagement-badge-${student.id}`}
                 title={`Engajamento ${engTier.label} (${engTier.range}) baseado no progresso geral`}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '7px',
-                  padding: '5px 10px',
-                  borderRadius: '8px',
-                  backgroundColor: engTier.bg,
-                  border: `1px solid ${engTier.color}44`,
-                  flexShrink: 0,
-                }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', padding: '5px 10px', borderRadius: '8px', backgroundColor: engTier.bg, border: `1px solid ${engTier.color}44`, flexShrink: 0 }}
               >
                 <EngagementSignalBars
                   bars={engTier.bars}
@@ -372,6 +363,16 @@ export default function StudentCard({ student, isLightBg, onRefreshStudents }) {
                   Engajamento: {engTier.label}
                 </span>
               </div>
+            );
+          })()}
+
+          {(() => {
+            const renewal = getNearestCourseRenewal(student.courses);
+            if (!renewal) return null;
+            return (
+              <span data-testid={`student-renewal-badge-${student.id}`} title={renewal.courseTitle ? `Curso: ${renewal.courseTitle}` : 'Acesso sem data de expiração'} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 10px', borderRadius: '8px', backgroundColor: renewal.bg, border: `1px solid ${renewal.color}44`, color: renewal.color, fontSize: '0.78rem', fontWeight: 600, flexShrink: 0 }}>
+                <Clock size={12} /> {renewal.text}
+              </span>
             );
           })()}
 

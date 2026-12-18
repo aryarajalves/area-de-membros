@@ -268,6 +268,12 @@ describe('LessonPlayer Component', () => {
           json: async () => ({ status: 'completed', full_transcript: 'Texto transcrito da aula' })
         });
       }
+      if (url.includes('/tutor-ia/status')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ lesson_rag_chunks_count: 4, lesson_rag_qa_count: 5 })
+        });
+      }
       return Promise.resolve({ ok: true, json: async () => ({}) });
     });
 
@@ -299,6 +305,12 @@ describe('LessonPlayer Component', () => {
           ok: true,
           json: async () => ({ status: 'processing', full_transcript: '' })
         }));
+      }
+      if (url.includes('/tutor-ia/status')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ lesson_rag_chunks_count: 4, lesson_rag_qa_count: 5 })
+        });
       }
       return Promise.resolve({ ok: true, json: async () => ({}) });
     });
@@ -625,6 +637,51 @@ describe('LessonPlayer Component', () => {
     // Ao trocar para a Parte 2 (não transcrita), a aba Tutor IA 24h deve ser ocultada
     fireEvent.click(screen.getByTestId('lesson-part-btn-1'));
     expect(screen.queryByTestId('tab-lesson-tutor')).not.toBeInTheDocument();
+  });
+
+  it('oculta aba Tutor IA para aluno quando RAG ainda não possui perguntas (qa_pair)', async () => {
+    global.fetch = vi.fn().mockImplementation((url) => {
+      if (String(url).includes('/transcription')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ status: 'completed', full_transcript: 'Transcrição completa' })
+        });
+      }
+      if (String(url).includes('/tutor-ia/status')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ lesson_rag_chunks_count: 4, lesson_rag_qa_count: 0 })
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => ([]) });
+    });
+
+    const { rerender } = render(
+      <LessonPlayer
+        lesson={mockLesson}
+        moduleTitle="Módulo 1"
+        courseId={1}
+        moduleId={1}
+        currentUser={{ id: 10, role: 'aluno' }}
+        isTutorVisible={true}
+      />
+    );
+
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByTestId('tab-lesson-tutor')).not.toBeInTheDocument();
+
+    // Para admin, continua visível para poder sincronizar o RAG
+    rerender(
+      <LessonPlayer
+        lesson={mockLesson}
+        moduleTitle="Módulo 1"
+        courseId={1}
+        moduleId={1}
+        currentUser={{ id: 1, role: 'superadmin' }}
+        isTutorVisible={true}
+      />
+    );
+    expect(await screen.findByTestId('tab-lesson-tutor')).toBeInTheDocument();
   });
 });
 

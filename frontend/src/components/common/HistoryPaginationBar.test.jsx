@@ -87,4 +87,24 @@ describe('HistoryPaginationBar Component', () => {
     expect(screen.getByTestId('test-history-page-5-btn')).toBeInTheDocument();
     expect(screen.getByTestId('test-history-page-10-btn')).toBeInTheDocument();
   });
+
+  it('renders pagination bar when alwaysShow is true even with a single page', () => {
+    render(
+      <HistoryPaginationBar
+        currentPage={1}
+        totalItems={5}
+        pageSize={20}
+        onPageChange={vi.fn()}
+        itemName="alunos"
+        testIdPrefix="always-show"
+        alwaysShow
+      />
+    );
+
+    expect(screen.getByTestId('always-show-pagination-bar')).toBeInTheDocument();
+    expect(screen.getByText(/Exibindo/i)).toHaveTextContent('Exibindo 1–5 de 5 alunos');
+    expect(screen.getByTestId('always-show-prev-page-btn')).toBeDisabled();
+    expect(screen.getByTestId('always-show-next-page-btn')).toBeDisabled();
+    expect(screen.getByTestId('always-show-page-1-btn')).toBeInTheDocument();
+  });
 });

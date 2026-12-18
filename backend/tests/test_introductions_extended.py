@@ -165,3 +165,15 @@ def test_upload_introduction_media(test_users):
     assert "url" in data
     assert data["media_type"] == "image"
     assert data["filename"] == "minha_foto.jpg"
+
+
+def test_introductions_paginated_envelope(test_users):
+    headers = test_users["student_headers"]
+    res = client.get("/api/v1/introductions?paginated=true&page=1&limit=1", headers=headers)
+    assert res.status_code == 200
+    data = res.json()
+    assert {"items", "total", "page", "limit", "total_pages"}.issubset(data.keys())
+    assert data["page"] == 1
+    assert data["limit"] == 1
+    assert len(data["items"]) <= 1
+    assert data["total_pages"] >= 1

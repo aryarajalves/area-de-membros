@@ -204,7 +204,9 @@ def test_full_part_isolation_notes_comments_attachments_tutor_and_transcription(
             headers=_auth(aluno.id),
         ).json()
         assert status_p1["lesson_rag_chunks_count"] == 1
+        assert status_p1["lesson_rag_qa_count"] == 1
         assert status_p2["lesson_rag_chunks_count"] == 1
+        assert status_p2["lesson_rag_qa_count"] == 0
 
         # 7. Trava de minutagem pela duração real da parte (ex.: 35 segundos)
         from app.services.ai_rag_service import split_text_into_chunks
@@ -289,3 +291,60 @@ def test_split_segments_into_chunks_and_timestamp_audit_status():
     v_old = SimpleNamespace(summary_data_json=json.dumps({"chapters": []}))
     assert compute_lesson_timestamp_status([v_ok, v_old])["missing_exact_timestamps"] is True
     assert compute_lesson_timestamp_status([v_ok, v_ok])["missing_exact_timestamps"] is False
+
+
+def test_tutor_context_omits_timestamps_for_legacy_chunks():
+    import asyncio
+    import json
+    import uuid
+    from unittest.mock import AsyncMock, patch
+    from app.services.ai_tutor_service import prepare_tutor_chat_context
+
+    Base.metadata.create_all(bind=engine)
+    db = TestingSessionLocal()
+    try:
+        uid = uuid.uuid4().hex[:8]
+        aluno = User(name="Aluno TS", email=f"ts_{uid}@example.com", hashed_password=get_password_hash("Senha123!"), role="aluno", is_active=True, token_version=1)
+        db.add(aluno)
+        course = Course(title="Curso TS", is_published=True)
+        db.add(course)
+        db.flush()
+        db.add(UserCourse(user_id=aluno.id, course_id=course.id))
+        mod = Module(course_id=course.id, title="M1", order_index=0)
+        db.add(mod)
+        db.flush()
+        lesson = Lesson(module_id=mod.id, title="Aula Legada", duration="03:35", order_index=0)
+        db.add(lesson)
+        db.flush()
+        v_old = LessonVideo(lesson_id=lesson.id, order_index=0, language="pt", title="Aula Legada", video_url="https://example.com/v1.mp4", summary_data_json=None)
+        db.add(v_old)
+        db.commit()
+
+        fake_chunks = [{
+            "lesson_id": lesson.id,
+            "video_id": v_old.id,
+            "lesson_title": lesson.title,
+            "course_id": course.id,
+            "course_title": course.title,
+            "module_id": mod.id,
+            "module_title": mod.title,
+            "is_current_lesson": True,
+            "similarity": 0.9,
+            "start_time_str": "02:00",
+            "end_time_str": "02:30",
+            "content": "Conteúdo legado.",
+        }]
+        with patch("app.services.ai_rag_service.search_rag_chunks", new=AsyncMock(return_value=fake_chunks)):
+            _, _, _, payload_old, _ = asyncio.run(prepare_tutor_chat_context(db, aluno, course.id, lesson.id, "explica isso"))
+        prompt_blob_old = json.dumps(payload_old, ensure_ascii=False)
+        assert "02:00" not in prompt_blob_old
+        assert "Sem minutagem exata disponível" in prompt_blob_old
+
+        v_old.summary_data_json = json.dumps({"segments": [{"start": 120.0, "end": 150.0, "text": "Conteúdo exato."}]})
+        db.commit()
+        with patch("app.services.ai_rag_service.search_rag_chunks", new=AsyncMock(return_value=fake_chunks)):
+            _, _, _, payload_new, _ = asyncio.run(prepare_tutor_chat_context(db, aluno, course.id, lesson.id, "explica isso"))
+        prompt_blob_new = json.dumps(payload_new, ensure_ascii=False)
+        assert "Minutagem exata: 02:00 a 02:30" in prompt_blob_new
+    finally:
+        db.close()

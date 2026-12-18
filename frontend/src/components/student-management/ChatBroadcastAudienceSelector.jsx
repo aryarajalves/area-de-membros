@@ -1,5 +1,6 @@
 import React from 'react';
 import { Users, BookOpen, Tag, BookX, Clock } from 'lucide-react';
+import SearchableSelect from './SearchableSelect';
 
 export default function ChatBroadcastAudienceSelector({
   filterType,
@@ -107,56 +108,34 @@ export default function ChatBroadcastAudienceSelector({
       {/* Subseletor para Curso */}
       {filterType === 'course' && (
         <div style={{ marginTop: '8px' }}>
-          <select
+          <SearchableSelect
+            name="broadcast_course_search"
+            testId="select-broadcast-course"
+            placeholder="Selecione o curso..."
+            emptyText="Nenhum curso encontrado"
             value={selectedCourseId}
-            onChange={(e) => setSelectedCourseId(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '9px 12px',
-              borderRadius: '8px',
-              backgroundColor: '#1e293b',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
-              color: '#f8fafc',
-              fontSize: '0.86rem',
-              outline: 'none',
-            }}
-            data-testid="select-broadcast-course"
-          >
-            <option value="">Selecione o curso...</option>
-            {courses.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.title}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setSelectedCourseId(val)}
+            options={courses.map((c) => ({ value: c.id, label: c.title }))}
+          />
         </div>
       )}
 
       {/* Subseletor para Etiqueta */}
       {filterType === 'tag' && (
         <div style={{ marginTop: '8px' }}>
-          <select
+          <SearchableSelect
+            name="broadcast_tag_search"
+            testId="select-broadcast-tag"
+            placeholder="Selecione a etiqueta..."
+            emptyText="Nenhuma etiqueta encontrada"
             value={selectedTagId}
-            onChange={(e) => setSelectedTagId(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '9px 12px',
-              borderRadius: '8px',
-              backgroundColor: '#1e293b',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
-              color: '#f8fafc',
-              fontSize: '0.86rem',
-              outline: 'none',
-            }}
-            data-testid="select-broadcast-tag"
-          >
-            <option value="">Selecione a etiqueta...</option>
-            {tags.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name} ({t.student_count || 0} alunos)
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setSelectedTagId(val)}
+            options={tags.map((t) => ({
+              value: t.id,
+              label: `${t.name} (${t.student_count || 0} ${t.student_count === 1 ? 'aluno' : 'alunos'})`,
+              searchText: t.name,
+            }))}
+          />
         </div>
       )}
     </div>

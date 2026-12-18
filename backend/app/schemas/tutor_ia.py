@@ -60,6 +60,7 @@ class AiTutorStatusResponse(BaseModel):
     student_cost_this_month_brl: float = 0.0
     lesson_rag_indexed: bool = False
     lesson_rag_chunks_count: int = 0
+    lesson_rag_qa_count: int = 0
     lesson_rag_status: str = "missing"
     lesson_parts_count: int = 1
     lesson_rag_indexed_parts: int = 0

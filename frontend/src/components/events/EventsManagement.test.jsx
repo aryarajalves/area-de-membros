@@ -416,3 +416,22 @@ describe('EventAccessRuleSelector Multi-Course Component', () => {
     expect(screen.getByTestId('upload-event-thumb-btn')).toHaveStyle({ whiteSpace: 'nowrap' });
   });
 });
+
+describe('Fuso horário de Brasília nos Eventos (independente do país do usuário)', () => {
+  it('converte input de Brasília para UTC e exibe/edita sempre em America/Sao_Paulo mesmo sem Z', async () => {
+    const {
+      brasiliaInputToUtcIso,
+      toBrasiliaInputValue,
+      formatBrasiliaDate,
+    } = await import('./googleCalendarHelper');
+
+    // Usuário na Índia (ou qualquer país) digita 20:00 -> sempre salva 23:00Z (20:00 BRT)
+    expect(brasiliaInputToUtcIso('2026-12-20T20:00')).toBe('2026-12-20T23:00:00.000Z');
+    // Ao abrir para editar (com ou sem Z), sempre exibe 20:00 de Brasília
+    expect(toBrasiliaInputValue('2026-12-20T23:00:00.000Z')).toBe('2026-12-20T20:00');
+    expect(toBrasiliaInputValue('2026-12-20T23:00:00')).toBe('2026-12-20T20:00');
+    // Formatação do card sempre mostra 20:00 (Brasília) mesmo se vier naive sem Z
+    expect(formatBrasiliaDate('2026-12-20T23:00:00')).toContain('20/12/2026');
+    expect(formatBrasiliaDate('2026-12-20T23:00:00')).toContain('20:00');
+  });
+});

@@ -69,6 +69,8 @@ describe('ChatBroadcastHistoryModal Component', () => {
       expect(screen.getByText(/VIP Astro/i)).toBeInTheDocument();
       expect(screen.getByText(/3 leram \(60%\)/i)).toBeInTheDocument();
       expect(screen.getByText(/5 segundos/i)).toBeInTheDocument();
+      expect(screen.getByTestId('broadcast-history-pagination-bar')).toBeInTheDocument();
+      expect(screen.getByTestId('broadcast-history-pagination-bar')).toHaveTextContent(/Exibindo 1–1 de 1 disparos/i);
     });
   });
 
@@ -98,6 +100,8 @@ describe('ChatBroadcastHistoryModal Component', () => {
       expect(screen.getByText('Aluno Dois')).toBeInTheDocument();
       expect(screen.getByTestId('recipient-read-10')).toBeInTheDocument();
       expect(screen.getByTestId('recipient-unread-20')).toBeInTheDocument();
+      expect(screen.getByTestId('campaign-recipients-pagination-bar')).toBeInTheDocument();
+      expect(screen.getByTestId('campaign-recipients-pagination-bar')).toHaveTextContent(/Exibindo 1–2 de 2 alunos/i);
     });
   });
 

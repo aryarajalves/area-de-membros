@@ -29,7 +29,12 @@ describe('FeedCreatePostCard Component', () => {
     expect(screen.getByText('Carlos Aluno')).toBeInTheDocument();
     expect(screen.getByTestId('feed-create-textarea')).toBeInTheDocument();
     expect(screen.getByTestId('feed-submit-post-btn')).toBeInTheDocument();
+    expect(screen.queryByTestId('feed-course-select')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('feed-toggle-more-options-btn'));
+    expect(screen.getByTestId('feed-more-options-panel')).toBeInTheDocument();
     expect(screen.getByTestId('feed-course-select')).toBeInTheDocument();
+    expect(screen.getByTestId('feed-category-select')).toBeInTheDocument();
   });
 
   it('disables submit button when textarea is empty', () => {
@@ -93,5 +98,29 @@ describe('FeedCreatePostCard Component', () => {
       expect(screen.getByTestId('feed-add-thumbnail-btn')).toBeInTheDocument();
       expect(screen.getByTestId('feed-tool-thumbnail-btn')).toBeInTheDocument();
     });
+  });
+
+  it('opens lightbox modal when clicking a preview image', async () => {
+    feedApi.uploadFeedMedia
+      .mockResolvedValueOnce({ url: 'https://img.com/a.jpg', media_type: 'image' })
+      .mockResolvedValueOnce({ url: 'https://img.com/b.jpg', media_type: 'image' });
+
+    render(<FeedCreatePostCard user={mockUser} courses={mockCourses} />);
+
+    const input = screen.getByTestId('feed-media-file-input');
+    const files = [
+      new File(['a'], 'a.jpg', { type: 'image/jpeg' }),
+      new File(['b'], 'b.jpg', { type: 'image/jpeg' }),
+    ];
+    fireEvent.change(input, { target: { files } });
+
+    const secondImg = await screen.findByTestId('feed-media-preview-img-1');
+    fireEvent.click(secondImg);
+
+    expect(screen.getByTestId('feed-lightbox-modal')).toBeInTheDocument();
+    expect(screen.getByTestId('feed-lightbox-counter')).toHaveTextContent('2 / 2');
+
+    fireEvent.click(screen.getByTestId('feed-lightbox-close-btn'));
+    expect(screen.queryByTestId('feed-lightbox-modal')).not.toBeInTheDocument();
   });
 });

@@ -36,7 +36,12 @@ function SearchableSelectField({
   }, []);
 
   const filteredOptions = searchQuery.trim()
-    ? options.filter((opt) => normalizeText(opt.title).includes(normalizeText(searchQuery)))
+    ? options.filter((opt) => {
+      const q = normalizeText(searchQuery).trim();
+      const numMatch = q.match(/^(?:aula\s*)?0*(\d+)\.?$/);
+      if (numMatch && opt.lessonNumber != null && opt.lessonNumber === Number(numMatch[1])) return true;
+      return normalizeText(opt.title).includes(q);
+    })
     : options;
 
   const handleInputChange = (e) => {
@@ -256,9 +261,13 @@ export function SupportTopicContextFields({
 
   // Se nenhum módulo foi especificado, NÃO exibe aulas no dropdown de aulas
   const availableLessons = activeModule
-    ? [...(activeModule.lessons || [])].sort(
-        (a, b) => (a.order_index ?? a.order ?? 0) - (b.order_index ?? b.order ?? 0)
-      )
+    ? [...(activeModule.lessons || [])]
+      .sort((a, b) => (a.order_index ?? a.order ?? 0) - (b.order_index ?? b.order ?? 0))
+      .map((l, idx) => {
+        const rawTitle = (l.title || '').trim();
+        const hasPrefix = /^\d+\s*[.\-)]/.test(rawTitle);
+        return { ...l, lessonNumber: idx + 1, title: hasPrefix ? rawTitle : `${idx + 1}. ${rawTitle}` };
+      })
     : [];
 
   const handleModuleChange = (newModId) => {
@@ -338,7 +347,7 @@ export function SupportTopicContextFields({
           disabled={!activeModule}
           placeholder={
             activeModule
-              ? 'Digite para buscar ou selecione a aula...'
+              ? 'Digite o número ou nome da aula...'
               : 'Selecione um módulo primeiro'
           }
           emptyOptionLabel="Não especificar aula"

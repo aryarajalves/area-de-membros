@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { MousePointerClick, ExternalLink, BookOpen, PlayCircle, Sparkles, GitBranch } from 'lucide-react';
+import SearchableSelect from './SearchableSelect';
 
 export default function ChatBroadcastButtonConfig({
   enableButton,
@@ -214,28 +215,19 @@ export default function ChatBroadcastButtonConfig({
               <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#cbd5e1', marginBottom: '6px' }}>
                 Selecione o Funil para Disparar:
               </label>
-              <select
+              <SearchableSelect
+                name="broadcast_button_funnel_search"
+                testId="broadcast-button-funnel-select"
+                placeholder="Selecione o funil..."
+                emptyText="Nenhum funil encontrado"
                 value={buttonUrl}
-                onChange={(e) => setButtonUrl(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '9px 12px',
-                  borderRadius: '8px',
-                  backgroundColor: '#1e293b',
-                  border: '1px solid rgba(255, 255, 255, 0.1)',
-                  color: '#f8fafc',
-                  fontSize: '0.86rem',
-                  outline: 'none',
-                }}
-                data-testid="broadcast-button-funnel-select"
-              >
-                <option value="">Selecione o funil...</option>
-                {funnels.map((f) => (
-                  <option key={f.id} value={String(f.id)}>
-                    {f.name} ({f.nodes_count || 1} nós)
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setButtonUrl(val)}
+                options={funnels.map((f) => ({
+                  value: String(f.id),
+                  label: `${f.name} (${f.nodes_count || 1} nós)`,
+                  searchText: f.name,
+                }))}
+              />
             </div>
           )}
 
@@ -244,28 +236,15 @@ export default function ChatBroadcastButtonConfig({
               <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#cbd5e1', marginBottom: '6px' }}>
                 Selecione o Curso para Abrir:
               </label>
-              <select
+              <SearchableSelect
+                name="broadcast_button_course_search"
+                testId="broadcast-button-course-select"
+                placeholder="Selecione o curso..."
+                emptyText="Nenhum curso encontrado"
                 value={buttonUrl.startsWith('/course/') ? buttonUrl.replace('/course/', '') : buttonUrl}
-                onChange={(e) => setButtonUrl(`/course/${e.target.value}`)}
-                style={{
-                  width: '100%',
-                  padding: '9px 12px',
-                  borderRadius: '8px',
-                  backgroundColor: '#1e293b',
-                  border: '1px solid rgba(255, 255, 255, 0.1)',
-                  color: '#f8fafc',
-                  fontSize: '0.86rem',
-                  outline: 'none',
-                }}
-                data-testid="broadcast-button-course-select"
-              >
-                <option value="">Selecione o curso...</option>
-                {courses.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.title}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setButtonUrl(val ? `/course/${val}` : '')}
+                options={courses.map((c) => ({ value: String(c.id), label: c.title }))}
+              />
             </div>
           )}
 

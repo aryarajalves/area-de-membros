@@ -185,6 +185,53 @@ export function formatCourseRemainingTime(expiresAt, isExpiredOverride = false, 
 }
 
 /**
+ * Retorna um resumo visual do curso mais próximo da expiração/renovação do aluno.
+ */
+export function getNearestCourseRenewal(courses = [], nowOverride = null) {
+  const list = Array.isArray(courses) ? courses : [];
+  if (list.length === 0) return null;
+  const withExp = list
+    .map((c) => ({
+      course: c,
+      exp: parseUtcDate(c?.expires_at),
+      info: formatCourseRemainingTime(c?.expires_at, Boolean(c?.is_expired), nowOverride),
+    }))
+    .filter((item) => item.exp && item.info);
+
+  if (withExp.length === 0) {
+    return {
+      text: 'Vitalício',
+      courseTitle: null,
+      severity: 'lifetime',
+      color: '#34d399',
+      bg: 'rgba(16, 185, 129, 0.12)',
+    };
+  }
+
+  withExp.sort((a, b) => a.exp.getTime() - b.exp.getTime());
+  const nearest = withExp[0];
+  const { info, course } = nearest;
+  const label = info.isExpired
+    ? 'Acesso Expirado'
+    : info.daysLeft <= 1
+      ? info.text
+      : `Renova em ${info.daysLeft} dias`;
+  const color = info.isExpired ? '#f87171' : info.daysLeft <= 7 ? '#f59e0b' : '#38bdf8';
+  const bg = info.isExpired
+    ? 'rgba(239, 68, 68, 0.14)'
+    : info.daysLeft <= 7
+      ? 'rgba(245, 158, 11, 0.14)'
+      : 'rgba(56, 189, 248, 0.12)';
+  return {
+    text: label,
+    courseTitle: course?.course_title || course?.title || null,
+    severity: info.severity,
+    color,
+    bg,
+  };
+}
+
+/**
  * Formata o rótulo do módulo exibindo o número e o nome:
  * Ex: "Módulo 01 - Introdução a Astrologia" ou "Módulo 02 - Os Personagens Da Aventura"
  * Preserva o título caso já contenha prefixo numérico ("Módulo 1 - Fundamentos").

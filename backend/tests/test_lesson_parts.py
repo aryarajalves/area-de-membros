@@ -712,7 +712,7 @@ async def test_reuses_complete_cache_with_segments_and_respects_force_retranscri
     db.refresh(p2)
     assert p2.transcript_text == "Texto re-transcrito pelo Whisper."
     saved_after = json.loads(p2.summary_data_json)
-    assert saved_after["segments"] == [{"start": 0.0, "text": "Novo inicio", "part_index": 0}]
+    assert saved_after["segments"] == [{"start": 0.0, "end": 0.0, "text": "Novo inicio", "part_index": 0}]
 
 
 

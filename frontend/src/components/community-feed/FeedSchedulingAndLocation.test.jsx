@@ -10,6 +10,7 @@ describe('FeedMediaReorderGrid', () => {
     const urls = ['https://img.com/1.jpg', 'https://img.com/2.jpg', 'https://img.com/3.jpg'];
     const handleMove = vi.fn();
     const handleRemove = vi.fn();
+    const handlePreview = vi.fn();
 
     render(
       <FeedMediaReorderGrid
@@ -17,6 +18,7 @@ describe('FeedMediaReorderGrid', () => {
         mediaType="carousel"
         onMoveMedia={handleMove}
         onRemoveMedia={handleRemove}
+        onPreviewMedia={handlePreview}
       />
     );
 
@@ -24,6 +26,10 @@ describe('FeedMediaReorderGrid', () => {
     expect(screen.getByText('#1')).toBeInTheDocument();
     expect(screen.getByText('#2')).toBeInTheDocument();
     expect(screen.getByText('#3')).toBeInTheDocument();
+
+    // Clica na imagem para maximizar
+    fireEvent.click(screen.getByTestId('feed-media-preview-img-1'));
+    expect(handlePreview).toHaveBeenCalledWith(1);
 
     // Clica no botão de mover para a direita da foto 1
     const moveNext0 = screen.getByTestId('feed-move-media-next-0');
@@ -39,6 +45,9 @@ describe('FeedMediaReorderGrid', () => {
     const removeBtn1 = screen.getByTestId('feed-remove-media-btn-1');
     fireEvent.click(removeBtn1);
     expect(handleRemove).toHaveBeenCalledWith(1);
+
+    // Ações dos botões não devem disparar preview da imagem
+    expect(handlePreview).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -72,6 +72,7 @@ export default function LessonPlayer({
     notesCount,
     commentsCount,
     isTranscriptionCompleted,
+    isTutorRagReady,
     isSwitchingLesson
   } = useLessonSwitchLoader({ courseId, moduleId, lesson });
 
@@ -143,7 +144,7 @@ export default function LessonPlayer({
   const isCurrentPartUntranscribed = Boolean(
     currentLangVideos.length > 1 && safePartIdx > 0 && activeVideo?.id && activeVideo?.is_transcribed === false
   );
-  const isActivePartTutorEnabled = isTranscriptionCompleted && isTutorVisible && !isCurrentPartUntranscribed;
+  const isActivePartTutorEnabled = isTranscriptionCompleted && isTutorVisible && !isCurrentPartUntranscribed && (isManager || isTutorRagReady);
 
   useEffect(() => {
     if (!isActivePartTutorEnabled && activeTab === 'tutor') setActiveTab('overview');

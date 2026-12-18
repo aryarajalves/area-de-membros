@@ -118,4 +118,27 @@ describe('studentDateUtils', () => {
       expect(formatModuleDisplayLabel('', 1)).toBeNull();
     });
   });
+
+  describe('getNearestCourseRenewal', () => {
+    it('retorna vitalício, dias restantes ou expirado priorizando o curso mais próximo', async () => {
+      const { getNearestCourseRenewal } = await import('./studentDateUtils');
+      const now = '2026-12-18T15:00:00Z';
+
+      expect(getNearestCourseRenewal([], now)).toBeNull();
+      expect(getNearestCourseRenewal([{ course_title: 'Curso A', expires_at: null }], now).text).toBe('Vitalício');
+
+      const nearest = getNearestCourseRenewal([
+        { course_title: 'Curso Longo', expires_at: '2027-02-18T15:00:00Z' },
+        { course_title: 'Curso Curto', expires_at: '2026-12-30T15:00:00Z' },
+      ], now);
+      expect(nearest.text).toBe('Renova em 12 dias');
+      expect(nearest.courseTitle).toBe('Curso Curto');
+
+      const exp = getNearestCourseRenewal([
+        { course_title: 'Curso Vencido', expires_at: '2026-12-10T15:00:00Z' },
+      ], now);
+      expect(exp.text).toBe('Acesso Expirado');
+      expect(exp.severity).toBe('expired');
+    });
+  });
 });

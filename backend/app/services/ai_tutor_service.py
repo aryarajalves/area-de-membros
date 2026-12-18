@@ -18,7 +18,7 @@ from app.core.ai_security import (
 from app.core.logger import logger
 from app.models.user import User
 from app.models.course import Course, Module, Lesson, LessonVideo, LessonTranscription, UserCourse
-from app.models.tutor_ia import AiTutorSetting, AiTutorMessage, AiTutorSuggestion
+from app.models.tutor_ia import AiKnowledgeChunk, AiTutorSetting, AiTutorMessage, AiTutorSuggestion
 from app.services.ai_transcription_service import get_openai_api_key, CHAT_COMPLETIONS_ENDPOINT
 from app.services.tutor_cache_service import (
     get_cached_course_structure,
@@ -150,6 +150,23 @@ async def prepare_tutor_chat_context(
                     detail="A aula informada não pertence a este curso."
                 )
             raise HTTPException(status_code=404, detail="Aula não encontrada.")
+        if lesson and not is_manager:
+            chunk_q = db.query(func.count(AiKnowledgeChunk.id)).filter(AiKnowledgeChunk.lesson_id == lesson_id)
+            qa_q = db.query(func.count(AiKnowledgeChunk.id)).filter(
+                AiKnowledgeChunk.lesson_id == lesson_id,
+                AiKnowledgeChunk.chunk_type == "qa_pair",
+            )
+            if video_id is not None:
+                chunk_q = chunk_q.filter(AiKnowledgeChunk.video_id == video_id)
+                qa_q = qa_q.filter(AiKnowledgeChunk.video_id == video_id)
+            total_c = int(chunk_q.scalar() or 0)
+            total_qa = int(qa_q.scalar() or 0)
+            if total_c > 0 and total_qa == 0:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="O Tutor IA desta aula ainda está sendo preparado. Aguarde a indexação completa para enviar perguntas."
+                )
+
         if lesson:
             active_part = None
             if video_id is not None:
@@ -280,9 +297,38 @@ async def prepare_tutor_chat_context(
 
     rag_chunks_text = ""
     if rag_chunks:
-        rag_chunks_text = "\nFragmentos Semânticos mais Relevantes (RAG Vetorial com Minutagens):\n" + "\n".join(
-            [f"- [Aula '{rc['lesson_title']}' | Minutagem: {rc['start_time_str']} a {rc['end_time_str']}]:\n  \"{rc['content']}\"" for rc in rag_chunks]
-        )
+        from app.services.course_superadmin_audit import video_has_exact_timestamps
+
+        chunk_lesson_ids = list({rc["lesson_id"] for rc in rag_chunks if rc.get("lesson_id")})
+        exact_by_video_id: Dict[int, bool] = {}
+        exact_by_lesson_id: Dict[int, bool] = {}
+        if chunk_lesson_ids:
+            v_rows = db.query(LessonVideo).filter(LessonVideo.lesson_id.in_(chunk_lesson_ids)).all()
+            grouped_v: Dict[int, List[LessonVideo]] = {}
+            for vr in v_rows:
+                has_ts = video_has_exact_timestamps(vr)
+                exact_by_video_id[vr.id] = has_ts
+                grouped_v.setdefault(vr.lesson_id, []).append(vr)
+            for lid, vlist in grouped_v.items():
+                exact_by_lesson_id[lid] = all(video_has_exact_timestamps(v) for v in vlist)
+
+        formatted_chunks = []
+        for rc in rag_chunks:
+            rc_vid = rc.get("video_id")
+            rc_has_exact = (
+                exact_by_video_id.get(rc_vid, False)
+                if rc_vid is not None
+                else exact_by_lesson_id.get(rc.get("lesson_id"), False)
+            )
+            ts_label = (
+                f"Minutagem exata: {rc['start_time_str']} a {rc['end_time_str']}"
+                if rc_has_exact
+                else "Sem minutagem exata disponível (NÃO cite horário MM:SS para este trecho)"
+            )
+            formatted_chunks.append(
+                f"- [Aula '{rc['lesson_title']}' | {ts_label}]:\n  \"{rc['content']}\""
+            )
+        rag_chunks_text = "\nFragmentos Semânticos mais Relevantes (RAG Vetorial):\n" + "\n".join(formatted_chunks)
 
     related_hint = ""
     if related_lessons:
@@ -365,8 +411,8 @@ async def prepare_tutor_chat_context(
             lesson_duration_line = (
                 f"\nDuração Exata do Vídeo Atual: {dur_formatted} ({total_sec} segundos){parts_info}"
                 f"\nREGRA DE MINUTAGEM: NUNCA cite minutagem maior que {dur_formatted}. "
-                f"Só cite minutagem clicável (MM:SS) quando ela aparecer literalmente em um fragmento do RAG abaixo; "
-                f"se o conteúdo vier do resumo geral ou não trouxer o minuto exato no fragmento, NÃO invente nem estime minutos."
+                f"Só cite minutagem clicável (MM:SS) quando o fragmento do RAG abaixo contiver literalmente 'Minutagem exata:'; "
+                f"se aparecer 'Sem minutagem exata disponível', ou se o conteúdo vier do resumo geral, NÃO cite nem estime nenhum horário."
             )
 
     static_context_prompt = f"""Informações Fixas da Aula:

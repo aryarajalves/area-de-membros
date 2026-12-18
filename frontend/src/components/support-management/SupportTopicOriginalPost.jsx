@@ -1,5 +1,5 @@
-import React from 'react';
-import { Heart, MessageSquare, CheckCircle2, HelpCircle, Star, ZoomIn, Layers, PlayCircle, ExternalLink } from 'lucide-react';
+import React, { useState } from 'react';
+import { Heart, MessageSquare, CheckCircle2, HelpCircle, Star, ZoomIn, Layers, PlayCircle, ExternalLink, Pencil, Check, X, Loader2 } from 'lucide-react';
 import { getInitials, formatTimeAgo } from './SupportTopicCard';
 
 export default function SupportTopicOriginalPost({
@@ -8,15 +8,37 @@ export default function SupportTopicOriginalPost({
   onToggleLike,
   onToggleStatus,
   onMarkResolving,
+  onEditTopic,
   onImageClick,
   onCloseModal,
 }) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editContent, setEditContent] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+
   if (!topic) return null;
 
   const isAuthor = currentUser?.id === topic.author.id;
   const isManager = ['superadmin', 'admin'].includes(currentUser?.role);
   const canManageStatus = isAuthor || isManager;
   const isResolved = topic.status === 'resolved';
+
+  const handleOpenEdit = () => {
+    setEditTitle(topic.title || '');
+    setEditContent(topic.content || '');
+    setIsEditing(true);
+  };
+  const handleSaveEdit = async () => {
+    if (!onEditTopic || editTitle.trim().length < 3 || editContent.trim().length < 5) return;
+    setSavingEdit(true);
+    try {
+      const ok = await onEditTopic(topic.id, { title: editTitle.trim(), content: editContent.trim() });
+      if (ok !== false) setIsEditing(false);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   const handleGoToModuleOrLesson = () => {
     const courseId = topic.course?.id || topic.course_id;
@@ -117,6 +139,17 @@ export default function SupportTopicOriginalPost({
         {/* Botão de Alternar Status (Resolvida / Resolvendo / Em Aberto) */}
         {canManageStatus && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            {onEditTopic && !isEditing && (
+              <button
+                type="button"
+                onClick={handleOpenEdit}
+                data-testid="edit-topic-btn"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 11px', borderRadius: '8px', fontSize: '12px', fontWeight: 600, backgroundColor: 'rgba(56, 189, 248, 0.14)', color: '#38bdf8', border: '1px solid rgba(56, 189, 248, 0.35)', cursor: 'pointer' }}
+                title="Editar pergunta"
+              >
+                <Pencil size={12} /> <span>Editar</span>
+              </button>
+            )}
             {!isResolved && topic.status !== 'resolving' && onMarkResolving && (
               <button
                 type="button"
@@ -166,9 +199,45 @@ export default function SupportTopicOriginalPost({
         )}
       </div>
 
-      <h1 style={{ fontSize: '18px', fontWeight: 700, color: '#f8fafc', margin: '0 0 10px 0' }}>
-        {topic.title}
-      </h1>
+      {isEditing ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '16px' }} data-testid="edit-topic-form">
+          <input
+            type="text"
+            value={editTitle}
+            onChange={(e) => setEditTitle(e.target.value)}
+            autoComplete="off"
+            placeholder="Título da dúvida"
+            data-testid="edit-topic-title-input"
+            style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid rgba(56, 189, 248, 0.45)', backgroundColor: 'rgba(15, 23, 42, 0.9)', color: '#f8fafc', fontSize: '15px', fontWeight: 600, outline: 'none' }}
+          />
+          <textarea
+            value={editContent}
+            onChange={(e) => setEditContent(e.target.value)}
+            rows={4}
+            autoComplete="off"
+            placeholder="Descreva sua dúvida"
+            data-testid="edit-topic-content-input"
+            style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid rgba(56, 189, 248, 0.45)', backgroundColor: 'rgba(15, 23, 42, 0.9)', color: '#f8fafc', fontSize: '14px', resize: 'vertical', outline: 'none' }}
+          />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '8px' }}>
+            <button type="button" disabled={savingEdit} onClick={() => setIsEditing(false)} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 12px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.15)', background: 'transparent', color: '#cbd5e1', fontSize: '12px', cursor: 'pointer' }}>
+              <X size={13} /> Cancelar
+            </button>
+            <button type="button" disabled={savingEdit || editTitle.trim().length < 3 || editContent.trim().length < 5} onClick={handleSaveEdit} data-testid="save-topic-edit-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 14px', borderRadius: '8px', border: 'none', background: '#0284c7', color: '#fff', fontSize: '12px', fontWeight: 600, cursor: savingEdit ? 'wait' : 'pointer' }}>
+              {savingEdit ? <Loader2 size={13} className="spin-animation" /> : <Check size={13} />} Salvar alterações
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <h1 style={{ fontSize: '18px', fontWeight: 700, color: '#f8fafc', margin: '0 0 10px 0' }}>
+            {topic.title}
+          </h1>
+          <p style={{ fontSize: '14px', color: '#cbd5e1', lineHeight: '1.6', margin: '0 0 16px 0', whiteSpace: 'pre-wrap' }}>
+            {topic.content}
+          </p>
+        </>
+      )}
 
       {(topic.module_title || topic.lesson_title) && (
         <div
@@ -238,9 +307,7 @@ export default function SupportTopicOriginalPost({
         </div>
       )}
 
-      <p style={{ fontSize: '14px', color: '#cbd5e1', lineHeight: '1.6', margin: '0 0 16px 0', whiteSpace: 'pre-wrap' }}>
-        {topic.content}
-      </p>
+
 
       {/* Galeria de Imagens anexas com clique para Lightbox */}
       {(() => {

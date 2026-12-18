@@ -20,6 +20,7 @@ from app.schemas.support import (
     SupportCourseItem,
     SupportTopicCreate,
     SupportReplyCreate,
+    SupportReplyUpdate,
     SupportTopicListResponse,
     SupportTopicListItem,
     SupportTopicDetail,
@@ -27,6 +28,7 @@ from app.schemas.support import (
     SupportAuthor,
     LastReplyInfo,
     SupportStatusUpdate,
+    SupportTopicUpdate,
     SupportStatsResponse,
     SupportTopicPinResponse,
 )
@@ -516,6 +518,79 @@ def get_support_topic_detail(
         last_reply_at=last_reply_at,
         replies=replies,
     )
+
+
+@router.patch(
+    "/topics/{topic_id}",
+    summary="Editar Título e Conteúdo da Dúvida",
+    description="Permite que o autor da dúvida ou instrutor/admin edite o título e o texto da pergunta."
+)
+def update_support_topic(
+    topic_id: int,
+    data: SupportTopicUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Atualiza título e/ou conteúdo de uma dúvida."""
+    topic = db.query(SupportTopic).filter(SupportTopic.id == topic_id).first()
+    if not topic:
+        raise HTTPException(status_code=404, detail="Dúvida não encontrada.")
+
+    is_author = (topic.user_id == current_user.id)
+    is_manager = current_user.role in ("superadmin", "admin")
+    if not (is_author or is_manager):
+        raise HTTPException(status_code=403, detail="Você não tem permissão para editar esta dúvida.")
+
+    if data.title is not None:
+        clean_title = data.title.strip()
+        if len(clean_title) < 3:
+            raise HTTPException(status_code=400, detail="O título deve ter pelo menos 3 caracteres.")
+        topic.title = clean_title
+    if data.content is not None:
+        clean_content = data.content.strip()
+        if len(clean_content) < 5:
+            raise HTTPException(status_code=400, detail="A descrição deve ter pelo menos 5 caracteres.")
+        topic.content = clean_content
+
+    db.commit()
+    db.refresh(topic)
+    logger.info(f"[SUPPORT] Usuário {current_user.id} editou a dúvida {topic.id}")
+    return {"id": topic.id, "title": topic.title, "content": topic.content}
+
+
+@router.patch(
+    "/topics/{topic_id}/replies/{reply_id}",
+    summary="Editar Comentário/Resposta da Dúvida",
+    description="Permite que o autor da resposta ou instrutor/admin edite o conteúdo do comentário."
+)
+def update_support_reply(
+    topic_id: int,
+    reply_id: int,
+    data: SupportReplyUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Atualiza o texto de uma resposta/comentário de dúvida."""
+    reply = db.query(SupportReply).filter(
+        SupportReply.id == reply_id,
+        SupportReply.topic_id == topic_id,
+    ).first()
+    if not reply:
+        raise HTTPException(status_code=404, detail="Resposta não encontrada.")
+
+    is_author = (reply.user_id == current_user.id)
+    is_manager = current_user.role in ("superadmin", "admin")
+    if not (is_author or is_manager):
+        raise HTTPException(status_code=403, detail="Você não tem permissão para editar esta resposta.")
+
+    clean_content = data.content.strip()
+    if not clean_content:
+        raise HTTPException(status_code=400, detail="O comentário não pode ficar vazio.")
+    reply.content = clean_content
+    db.commit()
+    db.refresh(reply)
+    logger.info(f"[SUPPORT] Usuário {current_user.id} editou a resposta {reply.id} da dúvida {topic_id}")
+    return {"id": reply.id, "topic_id": reply.topic_id, "content": reply.content}
 
 
 @router.patch(

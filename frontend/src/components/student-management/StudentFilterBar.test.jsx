@@ -35,6 +35,7 @@ describe('StudentFilterBar Component', () => {
       />
     );
 
+    fireEvent.click(screen.getByTestId('toggle-advanced-filters-btn'));
     expect(screen.getByPlaceholderText(/Buscar aluno por nome ou e-mail/i)).toBeInTheDocument();
     expect(screen.getByTestId('order-by-select')).toBeInTheDocument();
     expect(screen.getByTestId('filter-course-select')).toBeInTheDocument();
@@ -72,6 +73,7 @@ describe('StudentFilterBar Component', () => {
       />
     );
 
+    fireEvent.click(screen.getByTestId('toggle-advanced-filters-btn'));
     const orderSelect = screen.getByTestId('order-by-select');
     fireEvent.change(orderSelect, { target: { value: 'progress_desc' } });
     expect(setOrderBy).toHaveBeenCalledWith('progress_desc');
@@ -120,6 +122,7 @@ describe('StudentFilterBar Component', () => {
       />
     );
 
+    fireEvent.click(screen.getByTestId('toggle-advanced-filters-btn'));
     fireEvent.change(screen.getByTestId('filter-engagement-select'), { target: { value: 'medium' } });
     expect(setEngagementLevel).toHaveBeenCalledWith('medium');
 

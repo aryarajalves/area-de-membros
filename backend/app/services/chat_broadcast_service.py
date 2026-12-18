@@ -115,7 +115,7 @@ def estimate_broadcast(db: Session, req: BroadcastEstimateRequest) -> BroadcastE
             "role": u.role,
             "avatar_url": u.avatar_url,
         }
-        for u in recipients[:10]
+        for u in recipients[:100]
     ]
 
     return BroadcastEstimateResponse(

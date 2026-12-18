@@ -258,6 +258,48 @@ export default function SupportTopicDetailModal({
     }
   };
 
+  const handleEditTopic = async (tId, payload) => {
+    const token = localStorage.getItem('auth_token');
+    try {
+      const res = await fetch(`/api/v1/support/topics/${tId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'Erro ao editar dúvida.');
+      setTopic((prev) => ({ ...prev, title: data.title, content: data.content }));
+      if (onTopicUpdated) onTopicUpdated({ id: tId, title: data.title, content: data.content });
+      addToast('Dúvida atualizada com sucesso!', 'success');
+      return true;
+    } catch (err) {
+      addToast(err.message || 'Falha ao editar dúvida.', 'error');
+      return false;
+    }
+  };
+
+  const handleEditReply = async (replyId, content) => {
+    const token = localStorage.getItem('auth_token');
+    try {
+      const res = await fetch(`/api/v1/support/topics/${topic.id}/replies/${replyId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ content }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'Erro ao editar comentário.');
+      setTopic((prev) => ({
+        ...prev,
+        replies: prev.replies.map((r) => (r.id === replyId ? { ...r, content: data.content } : r)),
+      }));
+      addToast('Comentário atualizado!', 'success');
+      return true;
+    } catch (err) {
+      addToast(err.message || 'Falha ao editar comentário.', 'error');
+      return false;
+    }
+  };
+
   const confirmDeleteReply = async () => {
     if (!replyToDelete) return;
     setDeletingReply(true);
@@ -285,36 +327,12 @@ export default function SupportTopicDetailModal({
     <>
       <div
         className="modal-backdrop"
-        style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: 'rgba(0, 0, 0, 0.8)',
-          backdropFilter: 'blur(6px)',
-          zIndex: 9999,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: 'clamp(8px, 2.5vw, 16px)',
-        }}
+        style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0, 0, 0, 0.8)', backdropFilter: 'blur(6px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'clamp(8px, 2.5vw, 16px)' }}
         data-testid="support-topic-detail-modal"
       >
         <div
           className="modal-content"
-          style={{
-            width: '100%',
-            maxWidth: '760px',
-            maxHeight: '90vh',
-            backgroundColor: '#0f172a',
-            border: '1px solid rgba(255, 255, 255, 0.12)',
-            borderRadius: '16px',
-            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.7)',
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column',
-          }}
+          style={{ width: '100%', maxWidth: '760px', maxHeight: '90vh', backgroundColor: '#0f172a', border: '1px solid rgba(255, 255, 255, 0.12)', borderRadius: '16px', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.7)', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
         >
           {/* Cabeçalho */}
           <div
@@ -394,6 +412,7 @@ export default function SupportTopicDetailModal({
                   onToggleLike={handleToggleLike}
                   onToggleStatus={() => handleToggleStatus()}
                   onMarkResolving={() => handleToggleStatus('resolving')}
+                  onEditTopic={handleEditTopic}
                   updatingStatus={updatingStatus}
                   onImageClick={(url, title) => setLightboxImage({ url, title })}
                   onCloseModal={onClose}
@@ -418,6 +437,7 @@ export default function SupportTopicDetailModal({
                           currentUser={currentUser}
                           topicAuthorId={topic?.author?.id}
                           onToggleSolution={() => handleToggleSolution(reply.id)}
+                          onEditReply={handleEditReply}
                           onDeleteReply={(r) => setReplyToDelete(r)}
                           onImageClick={(url, title) => setLightboxImage({ url, title })}
                         />

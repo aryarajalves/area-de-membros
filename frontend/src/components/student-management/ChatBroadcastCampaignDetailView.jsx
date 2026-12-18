@@ -248,6 +248,7 @@ export default function ChatBroadcastCampaignDetailView({ campaignDetails, forma
         onPageChange={setCurrentPage}
         itemName="alunos"
         testIdPrefix="campaign-recipients"
+        alwaysShow
       />
     </div>
   );

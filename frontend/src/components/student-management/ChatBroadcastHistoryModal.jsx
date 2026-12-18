@@ -267,6 +267,7 @@ export default function ChatBroadcastHistoryModal({ isOpen, onClose }) {
                   onPageChange={setCurrentPage}
                   itemName="disparos"
                   testIdPrefix="broadcast-history"
+                  alwaysShow
                 />
               </div>
             )

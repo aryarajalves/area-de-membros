@@ -7,6 +7,9 @@ import SupportTopicDetailModal from './SupportTopicDetailModal';
 import DeleteSupportConfirmModal from './DeleteSupportConfirmModal';
 import SupportStatsCards from './SupportStatsCards';
 import SupportFilterPills from './SupportFilterPills';
+import SupportPaginationBar from './SupportPaginationBar';
+
+const SUPPORT_PAGE_SIZE = 10;
 
 export default function SupportManagement({ currentUser, bgColor }) {
   const [courses, setCourses] = useState([]);
@@ -16,6 +19,8 @@ export default function SupportManagement({ currentUser, bgColor }) {
   const [selectedCourseId, setSelectedCourseId] = useState('');
   const [sortBy, setSortBy] = useState('recent'); // 'recent' | 'popular' | 'unanswered'
   const [activePillFilter, setActivePillFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const [totalTopics, setTotalTopics] = useState(0);
 
   // Métricas
   const [stats, setStats] = useState(null);
@@ -85,6 +90,9 @@ export default function SupportManagement({ currentUser, bgColor }) {
       params.append('sort', sortBy);
     }
 
+    params.append('page', String(page));
+    params.append('limit', String(SUPPORT_PAGE_SIZE));
+
     try {
       const res = await fetch(`/api/v1/support/topics?${params.toString()}`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -92,6 +100,7 @@ export default function SupportManagement({ currentUser, bgColor }) {
       const data = await res.json();
       if (res.ok) {
         setTopics(data.items || []);
+        setTotalTopics(typeof data.total === 'number' ? data.total : (data.items || []).length);
       } else {
         addToast(data.detail || 'Erro ao carregar dúvidas.', 'error');
       }
@@ -100,7 +109,11 @@ export default function SupportManagement({ currentUser, bgColor }) {
     } finally {
       setLoading(false);
     }
-  }, [searchQuery, selectedCourseId, sortBy, activePillFilter, addToast]);
+  }, [searchQuery, selectedCourseId, sortBy, activePillFilter, page, addToast]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [searchQuery, selectedCourseId, sortBy, activePillFilter]);
 
   useEffect(() => {
     fetchCourses();
@@ -449,6 +462,7 @@ export default function SupportManagement({ currentUser, bgColor }) {
                 onDeleteTopic={() => setTopicToDelete(topic)}
               />
             ))}
+            <SupportPaginationBar page={page} pageSize={SUPPORT_PAGE_SIZE} total={totalTopics} loading={loading} onPageChange={(nextPage) => setPage(nextPage)} />
           </div>
         );
       })()}

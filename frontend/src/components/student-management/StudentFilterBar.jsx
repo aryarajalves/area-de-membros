@@ -1,5 +1,5 @@
-import React from 'react';
-import { Search, RefreshCw, X, BookOpen, ArrowUpDown, Calendar, Filter, BarChart2, Percent } from 'lucide-react';
+import React, { useState } from 'react';
+import { Search, RefreshCw, X, BookOpen, ArrowUpDown, Calendar, Filter, BarChart2, Percent, ChevronDown } from 'lucide-react';
 import StudentRpgLevelFilterSelect from './StudentRpgLevelFilterSelect';
 
 export default function StudentFilterBar({
@@ -34,6 +34,17 @@ export default function StudentFilterBar({
   loading,
   onRefresh,
 }) {
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const advancedActiveCount = [
+    selectedMonth,
+    selectedDate,
+    onlyOnline ? '1' : '',
+    engagementLevel,
+    rpgLevel,
+    minProgress !== '' ? '1' : '',
+    maxProgress !== '' ? '1' : '',
+  ].filter(Boolean).length;
+
   const inputBg = isLightBg ? '#ffffff' : 'rgba(255, 255, 255, 0.05)';
   const inputBorder = isLightBg ? '1px solid #cbd5e1' : '1px solid rgba(255, 255, 255, 0.15)';
   const filterSectionBg = isLightBg ? '#f8fafc' : 'rgba(255, 255, 255, 0.025)';
@@ -49,14 +60,13 @@ export default function StudentFilterBar({
       }}
       data-testid="student-filter-bar"
     >
-      {/* Linha 1: Campo de Busca Principal e Botão de Atualizar */}
+      {/* Linha 1 Compacta: Busca, Ordenação, Curso, Filtros Avançados e Atualizar */}
       <div
         style={{
           display: 'flex',
-          justifyContent: 'space-between',
           alignItems: 'center',
           flexWrap: 'wrap',
-          gap: '12px',
+          gap: '10px',
         }}
       >
         <form
@@ -65,58 +75,25 @@ export default function StudentFilterBar({
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
-            flex: '1',
-            maxWidth: '520px',
+            flex: '1 1 260px',
+            maxWidth: '420px',
           }}
         >
-          <div
-            style={{
-              position: 'relative',
-              display: 'flex',
-              alignItems: 'center',
-              width: '100%',
-            }}
-          >
-            <Search
-              size={18}
-              style={{
-                position: 'absolute',
-                left: '12px',
-                color: subTextColor,
-                pointerEvents: 'none',
-              }}
-            />
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'center', width: '100%' }}>
+            <Search size={18} style={{ position: 'absolute', left: '12px', color: subTextColor, pointerEvents: 'none' }} />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar aluno por nome ou e-mail..."
-              style={{
-                width: '100%',
-                padding: '10px 38px 10px 38px',
-                borderRadius: '8px',
-                border: inputBorder,
-                backgroundColor: inputBg,
-                color: textColor,
-                fontSize: '0.9rem',
-                outline: 'none',
-              }}
+              style={{ width: '100%', padding: '10px 38px 10px 38px', borderRadius: '8px', border: inputBorder, backgroundColor: inputBg, color: textColor, fontSize: '0.9rem', outline: 'none' }}
               data-testid="student-search-input"
             />
             {search && (
               <button
                 type="button"
                 onClick={onClearSearch}
-                style={{
-                  position: 'absolute',
-                  right: '10px',
-                  background: 'transparent',
-                  border: 'none',
-                  color: subTextColor,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                }}
+                style={{ position: 'absolute', right: '10px', background: 'transparent', border: 'none', color: subTextColor, cursor: 'pointer', display: 'flex', alignItems: 'center' }}
                 data-testid="clear-student-search-btn"
                 title="Limpar busca"
               >
@@ -126,49 +103,63 @@ export default function StudentFilterBar({
           </div>
           <button
             type="submit"
-            style={{
-              padding: '10px 18px',
-              borderRadius: '8px',
-              border: 'none',
-              backgroundColor: '#3b82f6',
-              color: '#ffffff',
-              fontWeight: 600,
-              fontSize: '0.88rem',
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-              transition: 'background-color 0.2s ease',
-            }}
+            style={{ padding: '10px 18px', borderRadius: '8px', border: 'none', backgroundColor: '#3b82f6', color: '#ffffff', fontWeight: 600, fontSize: '0.88rem', cursor: 'pointer', whiteSpace: 'nowrap', transition: 'background-color 0.2s ease' }}
             data-testid="submit-student-search-btn"
           >
             Buscar
           </button>
         </form>
 
+        {/* Botão compacto para expandir Filtros Avançados */}
         <button
           type="button"
-          onClick={onRefresh}
-          disabled={loading}
+          onClick={() => setShowAdvanced((prev) => !prev)}
+          data-testid="toggle-advanced-filters-btn"
           style={{
             display: 'inline-flex',
             alignItems: 'center',
             gap: '6px',
-            padding: '9px 16px',
+            padding: '9px 14px',
+            borderRadius: '8px',
+            border: showAdvanced || advancedActiveCount > 0 ? '1px solid rgba(56, 189, 248, 0.5)' : inputBorder,
+            backgroundColor: showAdvanced || advancedActiveCount > 0 ? 'rgba(56, 189, 248, 0.14)' : inputBg,
+            color: showAdvanced || advancedActiveCount > 0 ? '#38bdf8' : textColor,
+            fontSize: '0.86rem',
+            fontWeight: 600,
+            cursor: 'pointer',
+          }}
+        >
+          <Filter size={14} />
+          <span>Filtros{advancedActiveCount > 0 ? ` (${advancedActiveCount})` : ''}</span>
+          <ChevronDown size={14} style={{ transform: showAdvanced ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }} />
+        </button>
+
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={loading}
+          title="Atualizar lista de alunos"
+          aria-label="Atualizar lista de alunos"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '9px 12px',
             borderRadius: '8px',
             border: isLightBg ? '1px solid #cbd5e1' : '1px solid rgba(255, 255, 255, 0.12)',
             backgroundColor: 'transparent',
             color: textColor,
             cursor: loading ? 'not-allowed' : 'pointer',
-            fontSize: '0.88rem',
             opacity: loading ? 0.6 : 1,
           }}
           data-testid="refresh-students-btn"
         >
           <RefreshCw size={15} className={loading ? 'spin' : ''} />
-          <span>Atualizar</span>
         </button>
       </div>
 
-      {/* Linha 2: Barra de Filtros e Ordenação Avançada */}
+      {/* Linha 2 Expansível: Filtros e Ordenação Avançada */}
+      {showAdvanced && (
       <div
         style={{
           display: 'flex',
@@ -472,6 +463,7 @@ export default function StudentFilterBar({
           </button>
         )}
       </div>
+      )}
     </div>
   );
 }

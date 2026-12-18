@@ -78,7 +78,26 @@ export default function StudentEngagementCard({
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
         <div>
-          <div style={{ fontSize: '0.8rem', color: subTextColor }}>Engajamento</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', color: subTextColor }}>
+            <span>Engajamento</span>
+            <span
+              title="Faixas de progresso — Baixo: 0-35% | Médio: 36-70% | Alto: 71-100%"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: '15px',
+                height: '15px',
+                borderRadius: '50%',
+                border: '1px solid rgba(148, 163, 184, 0.45)',
+                fontSize: '0.68rem',
+                fontWeight: 700,
+                cursor: 'help',
+              }}
+            >
+              ?
+            </span>
+          </div>
           <div
             data-testid="student-engagement-label"
             style={{ fontSize: '1.35rem', fontWeight: 700, color: textColor, lineHeight: 1.2, marginTop: '2px' }}
@@ -92,39 +111,10 @@ export default function StudentEngagementCard({
           </div>
         </div>
 
-        {/* Barrinhas estilo indicador de sinal (imagem de referência) */}
+        {/* Barrinhas estilo indicador de sinal */}
         <div data-testid="engagement-signal-bars" style={{ paddingBottom: '2px' }}>
           <EngagementSignalBars bars={tier.bars} color={tier.color} inactiveColor={inactiveBarColor} />
         </div>
-      </div>
-
-      {/* Filtros rápidos de engajamento */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-        {Object.entries(ENGAGEMENT_TIERS).map(([key, info]) => {
-          const selected = engagementLevel === key;
-          return (
-            <button
-              key={key}
-              type="button"
-              data-testid={`engagement-chip-${key}`}
-              onClick={() => onSelectEngagement && onSelectEngagement(selected ? '' : key)}
-              title={`Filtrar alunos com engajamento ${info.label} (${info.range})`}
-              style={{
-                padding: '3px 8px',
-                borderRadius: '6px',
-                border: selected ? `1px solid ${info.color}` : (isLightBg ? '1px solid #cbd5e1' : '1px solid rgba(255,255,255,0.1)'),
-                backgroundColor: selected ? info.bg : 'transparent',
-                color: selected ? info.color : subTextColor,
-                fontSize: '0.72rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-                transition: 'all 0.15s ease',
-              }}
-            >
-              {info.label} ({info.range})
-            </button>
-          );
-        })}
       </div>
     </div>
   );

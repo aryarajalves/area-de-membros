@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Image, Video, Send, Loader2, Sparkles, BookOpen, ShieldCheck, Calendar } from 'lucide-react';
+import { Image, Video, Send, Loader2, Sparkles, BookOpen, ShieldCheck, Calendar, SlidersHorizontal, ChevronDown } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { createFeedPost, uploadFeedMedia } from './communityFeedApi';
 import FeedMentionAutocomplete from './FeedMentionAutocomplete';
@@ -8,6 +8,7 @@ import FeedCreatePollModal from './FeedCreatePollModal';
 import FeedBannedCard from './FeedBannedCard';
 import FeedMediaReorderGrid from './FeedMediaReorderGrid';
 import FeedScheduleLocationControls from './FeedScheduleLocationControls';
+import FeedLightboxModal from './FeedLightboxModal';
 
 export default function FeedCreatePostCard({ user, courses = [], onPostCreated, onOpenProfile, onOpenGuidelines, isBanned = false, onOpenStrikesModal }) {
   const { addToast } = useToast();
@@ -24,6 +25,15 @@ export default function FeedCreatePostCard({ user, courses = [], onPostCreated, 
   const [isUploading, setIsUploading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [mentionQuery, setMentionQuery] = useState(null);
+  const [showMoreOptions, setShowMoreOptions] = useState(false);
+  const [lightboxIndex, setLightboxIndex] = useState(null);
+
+  const activeMoreCount =
+    (category && category !== 'geral' ? 1 : 0) +
+    (selectedCourseId ? 1 : 0) +
+    (location ? 1 : 0) +
+    (scheduledAt ? 1 : 0) +
+    (pollData ? 1 : 0);
 
   const imageInputRef = useRef(null);
   const videoInputRef = useRef(null);
@@ -304,77 +314,23 @@ export default function FeedCreatePostCard({ user, courses = [], onPostCreated, 
           onRemoveMedia={handleRemoveMedia}
           onMoveMedia={handleMoveMedia}
           onRemoveThumbnail={() => setMediaThumbnailUrl(null)}
+          onPreviewMedia={(idx) => setLightboxIndex(idx)}
         />
 
-        <div className="feed-create-footer">
-          <div className="feed-create-tools">
-            {/* Input para Fotos / Carrossel */}
-            <input
-              type="file"
-              ref={imageInputRef}
-              onChange={handleImageSelect}
-              accept="image/*"
-              multiple
-              style={{ display: 'none' }}
-              data-testid="feed-media-file-input"
-            />
-            <button
-              type="button"
-              className="feed-create-tool-btn"
-              onClick={() => imageInputRef.current?.click()}
-              disabled={isUploading || isSubmitting || mediaType === 'video'}
-              title="Adicionar fotos (Carrossel)"
-              data-testid="feed-add-photo-btn"
-            >
-              <Image size={16} />
-              <span>Fotos / Carrossel</span>
-            </button>
-
-            {/* Input para Vídeos Curtos */}
-            <input
-              type="file"
-              ref={videoInputRef}
-              onChange={handleVideoSelect}
-              accept="video/*"
-              style={{ display: 'none' }}
-              data-testid="feed-video-file-input"
-            />
-            <button
-              type="button"
-              className="feed-create-tool-btn"
-              onClick={() => videoInputRef.current?.click()}
-              disabled={isUploading || isSubmitting || (mediaUrls.length > 0 && mediaType !== 'video')}
-              title="Adicionar vídeo curto (MP4/WebM até 50MB)"
-              data-testid="feed-add-video-btn"
-            >
-              <Video size={16} />
-              <span>Vídeo Curto</span>
-            </button>
-
-            {/* Input para Capa / Thumbnail do Vídeo */}
-            <input
-              type="file"
-              ref={thumbnailInputRef}
-              onChange={handleThumbnailSelect}
-              accept="image/*"
-              style={{ display: 'none' }}
-              data-testid="feed-thumbnail-file-input"
-            />
-            {mediaType === 'video' && (
-              <button
-                type="button"
-                className={`feed-create-tool-btn ${mediaThumbnailUrl ? 'active' : ''}`}
-                onClick={() => thumbnailInputRef.current?.click()}
-                disabled={isUploading || isSubmitting}
-                title="Definir capa personalizada para o vídeo"
-                data-testid="feed-tool-thumbnail-btn"
-              >
-                <Image size={16} />
-                <span>{mediaThumbnailUrl ? 'Trocar Capa' : 'Capa do Vídeo'}</span>
-              </button>
-            )}
-
-            {/* Barra de Extras (Categoria e Enquete) */}
+        {showMoreOptions && (
+          <div
+            data-testid="feed-more-options-panel"
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '10px 12px',
+              borderRadius: '10px',
+              backgroundColor: 'rgba(255, 255, 255, 0.03)',
+              border: '1px solid rgba(255, 255, 255, 0.08)',
+            }}
+          >
             <FeedPostExtrasBar
               category={category}
               onCategoryChange={setCategory}
@@ -382,16 +338,12 @@ export default function FeedCreatePostCard({ user, courses = [], onPostCreated, 
               onOpenPollModal={() => setIsPollModalOpen(true)}
               onRemovePoll={() => setPollData(null)}
             />
-
-            {/* Controles de Localização e Agendamento */}
             <FeedScheduleLocationControls
               location={location}
               onLocationChange={setLocation}
               scheduledAt={scheduledAt}
               onScheduledAtChange={setScheduledAt}
             />
-
-            {/* Seletor de Cursos */}
             {courses && courses.length > 0 && (
               <div className="feed-course-select-wrapper">
                 <BookOpen size={14} className="feed-course-icon" />
@@ -404,13 +356,68 @@ export default function FeedCreatePostCard({ user, courses = [], onPostCreated, 
                 >
                   <option value="">Geral da Comunidade</option>
                   {courses.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.title}
-                    </option>
+                    <option key={c.id} value={c.id}>{c.title}</option>
                   ))}
                 </select>
               </div>
             )}
+          </div>
+        )}
+
+        <div className="feed-create-footer">
+          <div className="feed-create-tools">
+            <input type="file" ref={imageInputRef} onChange={handleImageSelect} accept="image/*" multiple style={{ display: 'none' }} data-testid="feed-media-file-input" />
+            <button
+              type="button"
+              className="feed-create-tool-btn"
+              onClick={() => imageInputRef.current?.click()}
+              disabled={isUploading || isSubmitting || mediaType === 'video'}
+              title="Adicionar fotos (Carrossel)"
+              data-testid="feed-add-photo-btn"
+            >
+              <Image size={16} />
+              <span>Foto</span>
+            </button>
+
+            <input type="file" ref={videoInputRef} onChange={handleVideoSelect} accept="video/*" style={{ display: 'none' }} data-testid="feed-video-file-input" />
+            <button
+              type="button"
+              className="feed-create-tool-btn"
+              onClick={() => videoInputRef.current?.click()}
+              disabled={isUploading || isSubmitting || (mediaUrls.length > 0 && mediaType !== 'video')}
+              title="Adicionar vídeo curto (MP4/WebM até 50MB)"
+              data-testid="feed-add-video-btn"
+            >
+              <Video size={16} />
+              <span>Vídeo</span>
+            </button>
+
+            <input type="file" ref={thumbnailInputRef} onChange={handleThumbnailSelect} accept="image/*" style={{ display: 'none' }} data-testid="feed-thumbnail-file-input" />
+            {mediaType === 'video' && (
+              <button
+                type="button"
+                className={`feed-create-tool-btn ${mediaThumbnailUrl ? 'active' : ''}`}
+                onClick={() => thumbnailInputRef.current?.click()}
+                disabled={isUploading || isSubmitting}
+                title="Definir capa personalizada para o vídeo"
+                data-testid="feed-tool-thumbnail-btn"
+              >
+                <Image size={16} />
+                <span>{mediaThumbnailUrl ? 'Trocar Capa' : 'Capa'}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              className={`feed-create-tool-btn ${showMoreOptions || activeMoreCount > 0 ? 'active' : ''}`}
+              onClick={() => setShowMoreOptions((prev) => !prev)}
+              title="Categoria, enquete, local, agendamento e curso"
+              data-testid="feed-toggle-more-options-btn"
+            >
+              <SlidersHorizontal size={15} />
+              <span>{activeMoreCount > 0 ? `Opções (${activeMoreCount})` : 'Opções'}</span>
+              <ChevronDown size={13} style={{ transform: showMoreOptions ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }} />
+            </button>
           </div>
 
           <div className="feed-create-actions">
@@ -456,6 +463,13 @@ export default function FeedCreatePostCard({ user, courses = [], onPostCreated, 
       </form>
 
       <FeedCreatePollModal isOpen={isPollModalOpen} onClose={() => setIsPollModalOpen(false)} onSavePoll={(data) => setPollData(data)} initialQuestion={pollData?.question || ''} initialOptions={pollData?.options || ['', '']} />
+      <FeedLightboxModal
+        isOpen={lightboxIndex !== null}
+        mediaUrls={mediaUrls}
+        initialIndex={lightboxIndex || 0}
+        mediaType={mediaType}
+        onClose={() => setLightboxIndex(null)}
+      />
     </div>
   );
 }

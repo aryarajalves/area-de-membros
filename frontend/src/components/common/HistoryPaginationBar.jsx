@@ -12,8 +12,9 @@ export default function HistoryPaginationBar({
   itemName = 'itens',
   isLightBg = false,
   testIdPrefix = 'history',
+  alwaysShow = false,
 }) {
-  if (!totalItems || totalItems <= pageSize) {
+  if (!totalItems || (!alwaysShow && totalItems <= pageSize)) {
     return null;
   }
 

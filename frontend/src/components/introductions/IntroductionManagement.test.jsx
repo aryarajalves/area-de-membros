@@ -369,8 +369,8 @@ describe('IntroductionManagement Component', () => {
     };
 
     global.fetch = vi.fn((url, options) => {
-      if (url === '/api/v1/introductions' && (!options || !options.method)) {
-        return Promise.resolve({ ok: true, json: async () => [editablePost] });
+      if (String(url).startsWith('/api/v1/introductions') && !String(url).includes('/303') && (!options || !options.method)) {
+        return Promise.resolve({ ok: true, json: async () => ({ items: [editablePost], total: 1, page: 1, limit: 12, total_pages: 1 }) });
       }
       if (url === '/api/v1/introductions/303' && (!options || !options.method)) {
         return Promise.resolve({ ok: true, json: async () => editablePost });

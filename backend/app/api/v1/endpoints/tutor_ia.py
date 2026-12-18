@@ -64,11 +64,19 @@ def get_tutor_status(
             chunk_query = chunk_query.filter(AiKnowledgeChunk.video_id == video_id)
         chunks_cnt, latest_chunk_at = chunk_query.first() or (0, None)
         chunks_cnt = int(chunks_cnt or 0)
+        qa_query = db.query(func.count(AiKnowledgeChunk.id)).filter(
+            AiKnowledgeChunk.lesson_id == lesson_id,
+            AiKnowledgeChunk.chunk_type == "qa_pair",
+        )
+        if video_id is not None:
+            qa_query = qa_query.filter(AiKnowledgeChunk.video_id == video_id)
+        qa_cnt = int(qa_query.scalar() or 0)
         videos = db.query(LessonVideo).filter(LessonVideo.lesson_id == lesson_id).all()
         tr = db.query(LessonTranscription).filter(LessonTranscription.lesson_id == lesson_id).first()
         rag_info = compute_lesson_rag_status(videos, tr, chunks_cnt, latest_chunk_at)
 
         quota["lesson_rag_chunks_count"] = chunks_cnt
+        quota["lesson_rag_qa_count"] = qa_cnt
         quota["lesson_rag_indexed"] = chunks_cnt > 0 if video_id is not None else rag_info["rag_indexed"]
         quota["lesson_rag_status"] = ("indexed" if chunks_cnt > 0 else "pending") if video_id is not None else rag_info["rag_status"]
         quota["lesson_parts_count"] = rag_info["parts_count"]

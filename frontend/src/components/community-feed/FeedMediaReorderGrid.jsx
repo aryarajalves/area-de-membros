@@ -10,6 +10,7 @@ export default function FeedMediaReorderGrid({
   onRemoveMedia,
   onMoveMedia,
   onRemoveThumbnail,
+  onPreviewMedia,
 }) {
   if (!mediaUrls || mediaUrls.length === 0) return null;
 
@@ -67,7 +68,14 @@ export default function FeedMediaReorderGrid({
       ) : (
         mediaUrls.map((url, idx) => (
           <div key={idx} className="feed-media-preview-item" data-testid={`feed-media-item-${idx}`}>
-            <img src={url} alt={`Mídia ${idx + 1}`} />
+            <img
+              src={url}
+              alt={`Mídia ${idx + 1}`}
+              onClick={() => onPreviewMedia?.(idx)}
+              title="Clique para maximizar"
+              style={{ cursor: onPreviewMedia ? 'zoom-in' : 'default' }}
+              data-testid={`feed-media-preview-img-${idx}`}
+            />
             
             {/* Enumeração da posição da mídia */}
             <span className="feed-media-position-badge" title={`Posição ${idx + 1} de ${mediaUrls.length}`}>
@@ -80,7 +88,10 @@ export default function FeedMediaReorderGrid({
                 <button
                   type="button"
                   className="feed-media-reorder-btn move-left"
-                  onClick={() => onMoveMedia(idx, idx - 1)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onMoveMedia(idx, idx - 1);
+                  }}
                   title="Mover para esquerda / antes"
                   data-testid={`feed-move-media-prev-${idx}`}
                 >
@@ -91,7 +102,10 @@ export default function FeedMediaReorderGrid({
                 <button
                   type="button"
                   className="feed-media-reorder-btn move-right"
-                  onClick={() => onMoveMedia(idx, idx + 1)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onMoveMedia(idx, idx + 1);
+                  }}
                   title="Mover para direita / depois"
                   data-testid={`feed-move-media-next-${idx}`}
                 >
@@ -101,7 +115,10 @@ export default function FeedMediaReorderGrid({
               <button
                 type="button"
                 className="feed-media-preview-remove"
-                onClick={() => onRemoveMedia(idx)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRemoveMedia(idx);
+                }}
                 title="Remover foto"
                 data-testid={`feed-remove-media-btn-${idx}`}
               >

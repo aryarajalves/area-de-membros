@@ -118,10 +118,12 @@ def _format_post_out(
     )
 
 
-@router.get("", response_model=List[IntroductionPostOut])
+@router.get("")
 def list_introductions(
     skip: int = Query(0, ge=0, description="Número de registros a pular para paginação"),
+    page: Optional[int] = Query(None, ge=1, description="Página 1-based (quando informado, substitui skip)"),
     limit: int = Query(50, ge=1, le=100, description="Limite de registros retornados por página"),
+    paginated: bool = Query(False, description="Quando true, retorna objeto paginado {items, total, page, limit, total_pages}"),
     search: Optional[str] = Query(None, description="Busca textual por título, conteúdo, nome do aluno ou nicho"),
     niche: Optional[str] = Query(None, description="Filtro por área de atuação/nicho"),
     location: Optional[str] = Query(None, description="Filtro por cidade/estado"),
@@ -157,6 +159,10 @@ def list_introductions(
         if location:
             query = query.filter(IntroductionPost.location.ilike(f"%{location.strip().lower()}%"))
 
+        effective_skip = (page - 1) * limit if page is not None else skip
+        effective_page = page if page is not None else (effective_skip // limit) + 1
+        total = query.count() if paginated else 0
+
         posts = (
             query.options(
                 joinedload(IntroductionPost.user),
@@ -168,11 +174,21 @@ def list_introductions(
                 desc(IntroductionPost.created_at),
                 desc(IntroductionPost.id)
             )
-            .offset(skip)
+            .offset(effective_skip)
             .limit(limit)
             .all()
         )
-        return [_format_post_out(post, current_user.id, include_comments=False) for post in posts]
+        items = [_format_post_out(post, current_user.id, include_comments=False) for post in posts]
+        if paginated:
+            total_pages = max(1, (total + limit - 1) // limit)
+            return {
+                "items": items,
+                "total": total,
+                "page": effective_page,
+                "limit": limit,
+                "total_pages": total_pages,
+            }
+        return items
     except Exception as exc:
         logger.error(f"[Introductions] Erro ao listar posts de apresentação: {exc}")
         raise HTTPException(

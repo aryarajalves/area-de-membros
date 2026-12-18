@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import IntroductionBanner from './IntroductionBanner';
 import IntroductionPostList from './IntroductionPostList';
@@ -6,9 +7,14 @@ import IntroductionPostModal from './IntroductionPostModal';
 import IntroductionCreateModal from './IntroductionCreateModal';
 import '../../styles/introductions.css';
 
+const INTRO_PAGE_SIZE = 12;
+
 export default function IntroductionManagement({ user, bgColor }) {
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [totalPosts, setTotalPosts] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [selectedPost, setSelectedPost] = useState(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [editingPost, setEditingPost] = useState(null);
@@ -20,12 +26,20 @@ export default function IntroductionManagement({ user, bgColor }) {
     try {
       setLoading(true);
       const token = getAuthToken();
-      const res = await fetch('/api/v1/introductions', {
+      const res = await fetch(`/api/v1/introductions?paginated=true&page=${page}&limit=${INTRO_PAGE_SIZE}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         const data = await res.json();
-        setPosts(data);
+        if (Array.isArray(data)) {
+          setPosts(data);
+          setTotalPosts(data.length);
+          setTotalPages(1);
+        } else {
+          setPosts(data.items || []);
+          setTotalPosts(typeof data.total === 'number' ? data.total : (data.items || []).length);
+          setTotalPages(Math.max(1, Number(data.total_pages) || 1));
+        }
       } else {
         const err = await res.json().catch(() => ({}));
         addToast(err.detail || 'Erro ao carregar apresentações.', 'error');
@@ -35,7 +49,7 @@ export default function IntroductionManagement({ user, bgColor }) {
     } finally {
       setLoading(false);
     }
-  }, [addToast]);
+  }, [page, addToast]);
 
   useEffect(() => {
     fetchPosts();
@@ -387,6 +401,43 @@ export default function IntroductionManagement({ user, bgColor }) {
           onToggleLike={handleToggleLike}
           onOpenDm={handleOpenDm}
         />
+
+        {totalPosts > 0 && (
+          <div
+            data-testid="intro-pagination-bar"
+            style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px',
+              marginTop: '18px', padding: '12px 16px', borderRadius: '12px',
+              backgroundColor: 'rgba(15, 23, 42, 0.65)', border: '1px solid rgba(255, 255, 255, 0.08)',
+            }}
+          >
+            <span style={{ fontSize: '13px', color: '#94a3b8' }}>
+              Mostrando página <strong style={{ color: '#f8fafc' }}>{page}</strong> de{' '}
+              <strong style={{ color: '#f8fafc' }}>{totalPages}</strong> ({totalPosts}{' '}
+              {totalPosts === 1 ? 'apresentação' : 'apresentações'})
+            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <button
+                type="button"
+                data-testid="intro-pagination-prev"
+                disabled={loading || page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '7px 14px', borderRadius: '8px', fontSize: '13px', fontWeight: 600, backgroundColor: page <= 1 ? 'rgba(30,41,59,0.35)' : 'rgba(56,189,248,0.14)', color: page <= 1 ? '#64748b' : '#38bdf8', border: `1px solid ${page <= 1 ? 'rgba(255,255,255,0.08)' : 'rgba(56,189,248,0.35)'}`, cursor: page <= 1 ? 'not-allowed' : 'pointer' }}
+              >
+                <ChevronLeft size={15} /> Anterior
+              </button>
+              <button
+                type="button"
+                data-testid="intro-pagination-next"
+                disabled={loading || page >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '7px 14px', borderRadius: '8px', fontSize: '13px', fontWeight: 600, backgroundColor: page >= totalPages ? 'rgba(30,41,59,0.35)' : 'rgba(56,189,248,0.14)', color: page >= totalPages ? '#64748b' : '#38bdf8', border: `1px solid ${page >= totalPages ? 'rgba(255,255,255,0.08)' : 'rgba(56,189,248,0.35)'}`, cursor: page >= totalPages ? 'not-allowed' : 'pointer' }}
+              >
+                Próxima <ChevronRight size={15} />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Modal de Detalhes da Apresentação com Comentários e Curtidas */}

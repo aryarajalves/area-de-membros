@@ -12,6 +12,7 @@ export function useLessonSwitchLoader({ courseId, moduleId, lesson }) {
   const [notesCount, setNotesCount] = useState(0);
   const [commentsCount, setCommentsCount] = useState(0);
   const [isTranscriptionCompleted, setIsTranscriptionCompleted] = useState(false);
+  const [isTutorRagReady, setIsTutorRagReady] = useState(false);
   const [isSwitchingLesson, setIsSwitchingLesson] = useState(false);
   const previousLessonIdRef = useRef(lesson?.id ?? null);
 
@@ -25,6 +26,7 @@ export function useLessonSwitchLoader({ courseId, moduleId, lesson }) {
     previousLessonIdRef.current = lesson?.id ?? null;
 
     setIsTranscriptionCompleted(false);
+    setIsTutorRagReady(false);
     setNotesCount(0);
     setCommentsCount(0);
 
@@ -93,6 +95,19 @@ export function useLessonSwitchLoader({ courseId, moduleId, lesson }) {
           })
           .catch(() => {})
       );
+
+      requests.push(
+        fetch(`/api/v1/tutor-ia/status?course_id=${courseId}&lesson_id=${lesson.id}`, { headers })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data) => {
+            if (!cancelled && data) {
+              setIsTutorRagReady(Boolean((data.lesson_rag_chunks_count || 0) > 0 && (data.lesson_rag_qa_count || 0) > 0));
+            }
+          })
+          .catch(() => {
+            if (!cancelled) setIsTutorRagReady(false);
+          })
+      );
     }
 
     Promise.allSettled([...requests, minDelayPromise]).finally(() => {
@@ -126,15 +141,27 @@ export function useLessonSwitchLoader({ courseId, moduleId, lesson }) {
       }
     };
 
+    const handleRagUpdated = (e) => {
+      if (!e?.detail?.lessonId || e.detail.lessonId === lesson?.id) {
+        const t = localStorage.getItem('auth_token') || localStorage.getItem('token');
+        fetch(`/api/v1/tutor-ia/status?course_id=${courseId}&lesson_id=${lesson?.id}`, { headers: t ? { Authorization: `Bearer ${t}` } : {} })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((d) => { if (d) setIsTutorRagReady(Boolean((d.lesson_rag_chunks_count || 0) > 0 && (d.lesson_rag_qa_count || 0) > 0)); })
+          .catch(() => {});
+      }
+    };
+
     window.addEventListener('lesson-transcription-status-updated', handleTranscriptionStatus);
     window.addEventListener('lesson-notes-count-updated', handleNotesUpdated);
     window.addEventListener('lesson-comments-count-updated', handleCommentsUpdated);
+    window.addEventListener('lesson-rag-updated', handleRagUpdated);
     return () => {
       window.removeEventListener('lesson-transcription-status-updated', handleTranscriptionStatus);
       window.removeEventListener('lesson-notes-count-updated', handleNotesUpdated);
       window.removeEventListener('lesson-comments-count-updated', handleCommentsUpdated);
+      window.removeEventListener('lesson-rag-updated', handleRagUpdated);
     };
-  }, [lesson?.id]);
+  }, [courseId, lesson?.id]);
 
-  return { notesCount, commentsCount, isTranscriptionCompleted, isSwitchingLesson };
+  return { notesCount, commentsCount, isTranscriptionCompleted, isTutorRagReady, isSwitchingLesson };
 }

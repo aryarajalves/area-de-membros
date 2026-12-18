@@ -13,15 +13,13 @@ describe('StudentEngagementCard', () => {
     expect(getEngagementTierFromPercent(100)).toBe('high');
   });
 
-  it('renders engagement label, course context and toggles quick engagement chips', () => {
-    const onSelectEngagement = vi.fn();
-
+  it('renders engagement label, course context and signal bars without cluttering chips', () => {
     const { rerender } = render(
       <StudentEngagementCard
         avgProgress={52}
         selectedCourseTitle=""
         engagementLevel=""
-        onSelectEngagement={onSelectEngagement}
+        onSelectEngagement={vi.fn()}
         cardBg="rgba(255,255,255,0.04)"
         cardBorder="1px solid rgba(255,255,255,0.1)"
         textColor="#f8fafc"
@@ -32,16 +30,15 @@ describe('StudentEngagementCard', () => {
 
     expect(screen.getByTestId('student-engagement-label')).toHaveTextContent('Médio');
     expect(screen.getByText('média dos usuários (52%)')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('engagement-chip-high'));
-    expect(onSelectEngagement).toHaveBeenCalledWith('high');
+    expect(screen.getByTestId('engagement-signal-bars')).toBeInTheDocument();
+    expect(screen.queryByTestId('engagement-chip-high')).not.toBeInTheDocument();
 
     rerender(
       <StudentEngagementCard
         avgProgress={80}
         selectedCourseTitle="AstraOwake"
         engagementLevel="high"
-        onSelectEngagement={onSelectEngagement}
+        onSelectEngagement={vi.fn()}
         cardBg="rgba(255,255,255,0.04)"
         cardBorder="1px solid rgba(255,255,255,0.1)"
         textColor="#f8fafc"
@@ -52,8 +49,5 @@ describe('StudentEngagementCard', () => {
 
     expect(screen.getByTestId('student-engagement-label')).toHaveTextContent('Alto');
     expect(screen.getByText('média em AstraOwake (80%)')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('engagement-chip-high'));
-    expect(onSelectEngagement).toHaveBeenCalledWith('');
   });
 });

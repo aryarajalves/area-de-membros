@@ -138,6 +138,15 @@ class SupportStatusUpdate(BaseModel):
     status: str = Field(..., pattern="^(open|resolving|resolved|closed)$")
 
 
+class SupportTopicUpdate(BaseModel):
+    title: Optional[str] = Field(None, min_length=3, max_length=200)
+    content: Optional[str] = Field(None, min_length=5, max_length=20000)
+
+
+class SupportReplyUpdate(BaseModel):
+    content: str = Field(..., min_length=1, max_length=20000)
+
+
 class SupportStatsResponse(BaseModel):
     total_topics: int
     unanswered_count: int
