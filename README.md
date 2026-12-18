@@ -1,5 +1,5 @@
 # Área de Membros - Plataforma de Cursos e Treinamentos
-> **Versão Oficial: `v1.5.6`** | **Docker Hub: `backend-1.5.6` / `frontend-1.5.6`**
+> **Versão Oficial: `v1.5.7`** | **Docker Hub: `backend-1.5.7` / `frontend-1.5.7`**
 
 Plataforma de alta performance para **Área de Membros e Gestão de Cursos Online**, construída com arquitetura moderna, responsiva e escalável utilizando **FastAPI (Backend em Python)**, **React + Vite (Frontend)**, banco de dados relacional **PostgreSQL**, armazenamento em nuvem no **Backblaze B2 (compatível com S3)** e orquestração completa via **Docker**.
 
@@ -7,7 +7,7 @@ Plataforma de alta performance para **Área de Membros e Gestão de Cursos Onlin
 
 ## ✨ Principais Funcionalidades
 
-### 🚀 Novidades da Versão v1.5.6 (Ranking de Aulas, Tutor IA Multimodal/Cache/Guardrails, Paginação e Melhorias de UX)
+### 🚀 Novidades da Versão v1.5.7 (Ranking de Aulas, Tutor IA Multimodal/Cache/Guardrails, Paginação e Melhorias de UX)
 - **🏆 Ranking de Aulas & Comentário Opcional nas Estrelas (`lesson_ranking.py`, `lesson_ranking_service.py`, `LessonRankingTab.jsx` & `LessonRatingCommentModal.jsx`):** Nova aba *Ranking de Aulas* em *Cursos* com Score Ponderado (bayesiano), filtro *Somente Alertas* (nota `< 3,5` ou relatos abertos), filtro *Com Comentários*, cruzamento de conclusões, comentários, dúvidas/feedbacks do Tutor IA e relatos, além de comentário opcional ao avaliar aulas com estrelas e botão *Enviar Sugestão*.
 - **🤖 Evoluções no Tutor IA (`ai_tutor_service.py`, `ai_tutor_helpers.py`, `tutor_cache_service.py`, `tutor_media_service.py`, `tutorTextFormatter.jsx` & `TutorHistoryPaginationBar.jsx`):** Envio e análise de imagens/prints no chat, trava anti-invenção de cursos com envio de `sales_page_url` e alerta de demanda para cursos sem página de vendas (`curso_sem_pagina_vendas`), guardrails de segurança em 3 camadas, cache Redis de respostas + Prompt Caching, paginação real no histórico de conversas, formatação em negrito estilo WhatsApp/Markdown (`**texto**` / `*texto*`), links clicáveis, toggle para desmarcar `Útil` / `Não útil`, e confirmação com pausa automática ao clicar em minutagens/capítulos.
 - **🎛️ Organização de Menus & Listagens (`UserRowActionsMenu.jsx`, `PlatformSettingsMoreTabsMenu.jsx`, `AiTutorMoreTabsMenu.jsx`, `user_listing_service.py` & `student_progress_filter.py`):** Menu compacto de ações por usuário, Super Admin fixo no topo da listagem, progresso mínimo de `1%` ao iniciar aulas e agrupamento de abas secundárias em *Mais opções* nas Configurações e Tutor IA.
