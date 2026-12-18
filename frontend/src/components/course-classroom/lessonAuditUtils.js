@@ -63,6 +63,48 @@ export function buildClientLessonAudit(lesson, serverEntry = null) {
   const missingRag = serverEntry?.missing_rag ?? false;
   const ragChunksCount = serverEntry?.rag_chunks_count ?? 0;
 
+  let localMissingMindmap = false;
+  if (isVideo) {
+    const atts = Array.isArray(lesson?.attachments) ? lesson.attachments : [];
+    const mindmaps = atts.filter((a) => {
+      const ftype = (a?.file_type || '').toLowerCase();
+      const furl = (a?.file_url || '').toLowerCase().split('?')[0];
+      const title = (a?.title || '').toLowerCase();
+      return ftype === 'html' || furl.endsWith('.html') || title.includes('mapa mental');
+    });
+    const vids = Array.isArray(lesson?.videos) ? lesson.videos : [];
+    if (vids.length <= 1) {
+      localMissingMindmap = mindmaps.length === 0;
+    } else {
+      const firstId = vids[0]?.id;
+      const coveredIds = new Set(mindmaps.map((a) => a.video_id).filter((id) => id != null));
+      const hasLegacyNull = mindmaps.some((a) => a.video_id == null);
+      const covered = vids.filter((v) => coveredIds.has(v.id) || (hasLegacyNull && v.id === firstId)).length;
+      localMissingMindmap = covered < vids.length;
+    }
+  }
+  const missingMindmap = serverEntry?.missing_mindmap ?? localMissingMindmap;
+
+  let localMissingExactTimestamps = false;
+  if (isVideo) {
+    const vids = Array.isArray(lesson?.videos) ? lesson.videos : [];
+    if (vids.length === 0) {
+      localMissingExactTimestamps = true;
+    } else {
+      const coveredTs = vids.filter((v) => {
+        if (!v?.summary_data_json) return false;
+        try {
+          const parsed = typeof v.summary_data_json === 'string' ? JSON.parse(v.summary_data_json) : v.summary_data_json;
+          return Array.isArray(parsed?.segments) && parsed.segments.length > 0;
+        } catch {
+          return false;
+        }
+      }).length;
+      localMissingExactTimestamps = coveredTs < vids.length;
+    }
+  }
+  const missingExactTimestamps = serverEntry?.missing_exact_timestamps ?? localMissingExactTimestamps;
+
   const anyIssue = Boolean(
     unoptimizedVideo ||
       missingDescription ||
@@ -79,6 +121,8 @@ export function buildClientLessonAudit(lesson, serverEntry = null) {
     missing_thumbnail: Boolean(missingThumbnail),
     bad_title: Boolean(badTitle),
     missing_rag: Boolean(missingRag),
+    missing_mindmap: Boolean(missingMindmap),
+    missing_exact_timestamps: Boolean(missingExactTimestamps),
     rag_chunks_count: ragChunksCount,
     any_issue: anyIssue,
     size_mb: serverEntry?.size_mb || 0,

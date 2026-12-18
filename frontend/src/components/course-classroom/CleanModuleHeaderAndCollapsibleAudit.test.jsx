@@ -148,4 +148,87 @@ describe('Item 2 - Limpeza do Cabeçalho dos Módulos e Filtros Super Admin Retr
     window.dispatchEvent(new CustomEvent('lesson-rag-updated', { detail: { lessonId: 101 } }));
     await waitFor(() => expect(screen.getByTestId('rag-count-val')).toHaveTextContent('0'));
   });
+
+  it('exibe o chip Sem Mapa Mental e exige mapa em todas as partes da aula', () => {
+    const onSelectFilter = vi.fn();
+    render(
+      <ToastProvider>
+        <SuperAdminLessonAuditFilterBar
+          isSuperAdmin={true}
+          courseId={1}
+          activeFilter="all"
+          onSelectFilter={onSelectFilter}
+          counts={{ all: 5, any_issue: 0, missing_mindmap: 4 }}
+        />
+      </ToastProvider>
+    );
+
+    const mmBtn = screen.getByTestId('superadmin-filter-btn-missing_mindmap');
+    expect(mmBtn).toBeInTheDocument();
+    expect(mmBtn).toHaveTextContent('Sem Mapa Mental');
+    expect(mmBtn).toHaveTextContent('4');
+
+    fireEvent.click(mmBtn);
+    expect(onSelectFilter).toHaveBeenCalledWith('missing_mindmap');
+
+    const partialLesson = {
+      id: 77,
+      content_type: 'video',
+      videos: [{ id: 1 }, { id: 2 }, { id: 3 }],
+      attachments: [{ id: 9, video_id: 1, file_type: 'html', title: 'Mapa Mental P1', file_url: 'p1.html' }]
+    };
+    expect(buildClientLessonAudit(partialLesson).missing_mindmap).toBe(true);
+
+    const completeLesson = {
+      ...partialLesson,
+      attachments: [
+        { id: 9, video_id: 1, file_type: 'html', title: 'Mapa Mental P1', file_url: 'p1.html' },
+        { id: 10, video_id: 2, file_type: 'html', title: 'Mapa Mental P2', file_url: 'p2.html' },
+        { id: 11, video_id: 3, file_type: 'html', title: 'Mapa Mental P3', file_url: 'p3.html' }
+      ]
+    };
+    expect(buildClientLessonAudit(completeLesson).missing_mindmap).toBe(false);
+  });
+
+  it('exibe o chip Minutagem Antiga e identifica partes sem segments reais do Whisper', () => {
+    const onSelectFilter = vi.fn();
+    render(
+      <ToastProvider>
+        <SuperAdminLessonAuditFilterBar
+          isSuperAdmin={true}
+          courseId={1}
+          activeFilter="all"
+          onSelectFilter={onSelectFilter}
+          counts={{ all: 5, any_issue: 0, missing_exact_timestamps: 2 }}
+        />
+      </ToastProvider>
+    );
+
+    const tsBtn = screen.getByTestId('superadmin-filter-btn-missing_exact_timestamps');
+    expect(tsBtn).toBeInTheDocument();
+    expect(tsBtn).toHaveTextContent('Minutagem Antiga');
+    expect(tsBtn).toHaveTextContent('2');
+
+    fireEvent.click(tsBtn);
+    expect(onSelectFilter).toHaveBeenCalledWith('missing_exact_timestamps');
+
+    const mixedLesson = {
+      id: 88,
+      content_type: 'video',
+      videos: [
+        { id: 1, summary_data_json: JSON.stringify({ segments: [{ start: 0, text: 'Oi' }] }) },
+        { id: 2, summary_data_json: null }
+      ]
+    };
+    expect(buildClientLessonAudit(mixedLesson).missing_exact_timestamps).toBe(true);
+
+    const exactLesson = {
+      ...mixedLesson,
+      videos: [
+        { id: 1, summary_data_json: JSON.stringify({ segments: [{ start: 0, text: 'Oi' }] }) },
+        { id: 2, summary_data_json: JSON.stringify({ segments: [{ start: 0, text: 'Tchau' }] }) }
+      ]
+    };
+    expect(buildClientLessonAudit(exactLesson).missing_exact_timestamps).toBe(false);
+  });
 });

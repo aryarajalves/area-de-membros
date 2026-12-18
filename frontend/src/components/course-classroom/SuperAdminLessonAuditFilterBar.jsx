@@ -11,7 +11,9 @@ import {
   ArrowRight,
   ChevronDown,
   ChevronUp,
-  Database
+  Database,
+  Brain,
+  Clock
 } from 'lucide-react';
 import BatchVideoOptimizationModal from './BatchVideoOptimizationModal';
 import BatchAiFixModal from './BatchAiFixModal';
@@ -66,7 +68,7 @@ export function useSuperAdminLessonAudit(courseId, modules = [], currentUser = n
     const map = {};
     const totals = {
       all: 0, any_issue: 0, unoptimized_video: 0, bad_title: 0,
-      missing_description: 0, missing_chapters: 0, missing_thumbnail: 0, missing_rag: 0
+      missing_description: 0, missing_chapters: 0, missing_thumbnail: 0, missing_rag: 0, missing_mindmap: 0, missing_exact_timestamps: 0
     };
     const matchingList = [];
     const unoptList = [];
@@ -96,6 +98,8 @@ export function useSuperAdminLessonAudit(courseId, modules = [], currentUser = n
         if (audit.missing_chapters) totals.missing_chapters += 1;
         if (audit.missing_thumbnail) totals.missing_thumbnail += 1;
         if (audit.missing_rag) totals.missing_rag += 1;
+        if (audit.missing_mindmap) totals.missing_mindmap += 1;
+        if (audit.missing_exact_timestamps) totals.missing_exact_timestamps += 1;
 
         if (audit.bad_title || audit.missing_description || audit.missing_chapters) {
           aiList.push({ mod, lesson, audit });
@@ -176,6 +180,22 @@ const FILTER_BUTTONS = [
     color: '#34d399',
     bgActive: 'rgba(52, 211, 153, 0.22)',
     borderActive: 'rgba(52, 211, 153, 0.6)'
+  },
+  {
+    key: 'missing_mindmap',
+    label: 'Sem Mapa Mental',
+    icon: Brain,
+    color: '#a855f7',
+    bgActive: 'rgba(168, 85, 247, 0.22)',
+    borderActive: 'rgba(168, 85, 247, 0.6)'
+  },
+  {
+    key: 'missing_exact_timestamps',
+    label: 'Minutagem Antiga',
+    icon: Clock,
+    color: '#f59e0b',
+    bgActive: 'rgba(245, 158, 11, 0.22)',
+    borderActive: 'rgba(245, 158, 11, 0.6)'
   },
   {
     key: 'any_issue',

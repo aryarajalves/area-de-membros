@@ -364,7 +364,9 @@ async def prepare_tutor_chat_context(
             parts_info = f" | Partes/Vídeos: {parts_count}" if (parts_count > 1 and active_part is None) else ""
             lesson_duration_line = (
                 f"\nDuração Exata do Vídeo Atual: {dur_formatted} ({total_sec} segundos){parts_info}"
-                f"\nREGRA DE MINUTAGEM: NUNCA cite minutagem maior que {dur_formatted}."
+                f"\nREGRA DE MINUTAGEM: NUNCA cite minutagem maior que {dur_formatted}. "
+                f"Só cite minutagem clicável (MM:SS) quando ela aparecer literalmente em um fragmento do RAG abaixo; "
+                f"se o conteúdo vier do resumo geral ou não trouxer o minuto exato no fragmento, NÃO invente nem estime minutos."
             )
 
     static_context_prompt = f"""Informações Fixas da Aula:

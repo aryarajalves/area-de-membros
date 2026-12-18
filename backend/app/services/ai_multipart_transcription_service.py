@@ -72,8 +72,13 @@ def _compact_whisper_segments(
             start = round(float(seg.get("start") or 0.0), 2)
         except (TypeError, ValueError):
             start = 0.0
+        try:
+            end = round(float(seg.get("end") or start), 2)
+        except (TypeError, ValueError):
+            end = start
         compacted.append({
             "start": start,
+            "end": max(start, end),
             "text": text,
             "part_index": part_index,
         })

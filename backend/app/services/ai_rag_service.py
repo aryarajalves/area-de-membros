@@ -99,6 +99,75 @@ def _parse_duration_str_seconds(duration_str: Optional[str]) -> Optional[int]:
     return sec if sec > 0 else None
 
 
+def split_segments_into_chunks(
+    segments: List[Dict[str, Any]],
+    chunk_size_words: int = 150,
+    duration_seconds: Optional[int] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Agrupa segmentos reais do Whisper (com 'start' e opcionalmente 'end') em blocos RAG,
+    preservando o segundo exato de início e fim de cada trecho falado.
+    """
+    valid = [
+        s for s in (segments or [])
+        if isinstance(s, dict) and str(s.get("text") or "").strip()
+    ]
+    if not valid:
+        return []
+
+    chunks: List[Dict[str, Any]] = []
+    cur_texts: List[str] = []
+    cur_words = 0
+    cur_start: Optional[float] = None
+    cur_end: float = 0.0
+
+    for i, seg in enumerate(valid):
+        txt = str(seg.get("text") or "").strip()
+        try:
+            s_start = max(0.0, float(seg.get("start") or 0.0))
+        except (TypeError, ValueError):
+            s_start = cur_end
+        if seg.get("end") is not None:
+            try:
+                s_end = max(s_start, float(seg.get("end") or s_start))
+            except (TypeError, ValueError):
+                s_end = s_start
+        elif i + 1 < len(valid):
+            try:
+                s_end = max(s_start, float(valid[i + 1].get("start") or s_start))
+            except (TypeError, ValueError):
+                s_end = s_start + 3.0
+        else:
+            s_end = float(duration_seconds) if (duration_seconds and duration_seconds > 0) else (s_start + 4.0)
+
+        w_count = len(txt.split())
+        if cur_start is None:
+            cur_start = s_start
+        cur_texts.append(txt)
+        cur_words += w_count
+        cur_end = max(cur_end, s_end)
+
+        if cur_words >= chunk_size_words or i == len(valid) - 1:
+            start_sec = int(cur_start)
+            end_sec = max(start_sec, int(round(cur_end)))
+            if duration_seconds and duration_seconds > 0:
+                start_sec = min(start_sec, duration_seconds)
+                end_sec = min(end_sec, duration_seconds)
+            chunks.append({
+                "content": " ".join(cur_texts),
+                "start_time_seconds": start_sec,
+                "end_time_seconds": max(start_sec, end_sec),
+                "token_count": cur_words,
+                "exact_timestamps": True,
+            })
+            cur_texts = []
+            cur_words = 0
+            cur_start = None
+            cur_end = 0.0
+
+    return chunks
+
+
 def split_text_into_chunks(
     text: str,
     chapters: List[Dict[str, Any]],
@@ -405,15 +474,25 @@ async def index_lesson_rag(db: Session, lesson_id: int) -> Dict[str, Any]:
             if not v_text:
                 continue
             v_chapters = []
+            v_segments = []
             if v.summary_data_json:
                 try:
                     v_sum = json.loads(v.summary_data_json) if isinstance(v.summary_data_json, str) else v.summary_data_json
                     v_chapters = v_sum.get("chapters") or []
+                    v_segments = v_sum.get("segments") or []
                 except Exception:
                     v_chapters = []
+                    v_segments = []
             v_label = v.title.strip() if v.title and v.title.strip() else f"Parte {idx_v + 1}"
             v_dur_sec = _parse_duration_str_seconds(getattr(v, "duration", None))
-            parts_to_index.append({"video_id": v.id, "label": v_label, "transcript": v_text, "chapters": v_chapters, "duration_seconds": v_dur_sec})
+            parts_to_index.append({
+                "video_id": v.id,
+                "label": v_label,
+                "transcript": v_text,
+                "chapters": v_chapters,
+                "segments": v_segments,
+                "duration_seconds": v_dur_sec,
+            })
     if not parts_to_index:
         if not trans or not trans.full_transcript:
             return {"status": "error", "message": "Aula não possui transcrição disponível para indexação"}
@@ -444,7 +523,12 @@ async def index_lesson_rag(db: Session, lesson_id: int) -> Dict[str, Any]:
     now = datetime.now(timezone.utc)
     for part in parts_to_index:
         part_dur = part.get("duration_seconds")
-        raw_chunks = split_text_into_chunks(part["transcript"], part["chapters"], duration_seconds=part_dur)
+        part_segments = part.get("segments") or []
+        raw_chunks = (
+            split_segments_into_chunks(part_segments, duration_seconds=part_dur)
+            if part_segments
+            else split_text_into_chunks(part["transcript"], part["chapters"], duration_seconds=part_dur)
+        )
         if not raw_chunks:
             continue
         texts_to_embed = [

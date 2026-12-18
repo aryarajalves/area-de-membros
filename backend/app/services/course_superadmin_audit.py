@@ -130,6 +130,72 @@ def get_ordered_main_language_parts(videos) -> list:
     )
 
 
+def video_has_exact_timestamps(video) -> bool:
+    """Verifica se um LessonVideo já possui segments reais do Whisper salvos em summary_data_json."""
+    raw = getattr(video, "summary_data_json", None)
+    if not raw:
+        return False
+    try:
+        data = json.loads(raw) if isinstance(raw, str) else raw
+        segs = data.get("segments") if isinstance(data, dict) else None
+        return isinstance(segs, list) and len(segs) > 0
+    except Exception:
+        return False
+
+
+def compute_lesson_timestamp_status(videos) -> dict:
+    """Indica se a aula ainda usa minutagem antiga (sem segments reais do Whisper em todas as partes)."""
+    vlist = list(videos or [])
+    if not vlist:
+        return {"missing_exact_timestamps": True, "exact_ts_parts_count": 0, "exact_ts_covered_parts": 0}
+    covered = sum(1 for v in vlist if video_has_exact_timestamps(v))
+    return {
+        "missing_exact_timestamps": covered < len(vlist),
+        "exact_ts_parts_count": len(vlist),
+        "exact_ts_covered_parts": covered,
+    }
+
+
+def is_mindmap_attachment(att) -> bool:
+    """Identifica se um anexo da aula é um Mapa Mental interativo (HTML)."""
+    if not att:
+        return False
+    ftype = (getattr(att, "file_type", None) or "").lower()
+    furl = (getattr(att, "file_url", None) or "").lower().split("?")[0]
+    title = (getattr(att, "title", None) or "").lower()
+    return ftype == "html" or furl.endswith(".html") or "mapa mental" in title
+
+
+def compute_lesson_mindmap_status(videos, attachments) -> dict:
+    """Calcula se uma aula (ou TODAS as suas partes) já possui Mapa Mental gerado."""
+    mindmaps = [a for a in (attachments or []) if is_mindmap_attachment(a)]
+    vlist = sorted(list(videos or []), key=lambda v: (getattr(v, "order_index", 0) or 0, getattr(v, "id", 0) or 0))
+    parts_count = len(vlist)
+
+    if parts_count <= 1:
+        covered = 1 if mindmaps else 0
+        return {
+            "has_mindmap": bool(mindmaps),
+            "missing_mindmap": not bool(mindmaps),
+            "mindmap_parts_count": parts_count or 1,
+            "mindmap_covered_parts": covered,
+        }
+
+    covered_ids = {getattr(a, "video_id", None) for a in mindmaps if getattr(a, "video_id", None) is not None}
+    has_legacy_null = any(getattr(a, "video_id", None) is None for a in mindmaps)
+    first_vid_id = getattr(vlist[0], "id", None)
+    covered_parts = sum(
+        1 for v in vlist
+        if v.id in covered_ids or (has_legacy_null and v.id == first_vid_id)
+    )
+    return {
+        "has_mindmap": covered_parts >= parts_count,
+        "missing_mindmap": covered_parts < parts_count,
+        "mindmap_parts_count": parts_count,
+        "mindmap_covered_parts": covered_parts,
+    }
+
+
 def compute_lesson_rag_status(videos, transcription, chunks_cnt: int, latest_chunk_at=None) -> dict:
     """Calcula o status detalhado de indexação RAG considerando aulas com múltiplas partes."""
     main_parts = get_ordered_main_language_parts(videos)
@@ -202,7 +268,8 @@ def run_course_superadmin_audit(course_id: int, db, check_video_fn) -> dict:
         .filter(Module.course_id == course_id)
         .options(
             joinedload(Module.lessons).joinedload(Lesson.transcription),
-            joinedload(Module.lessons).joinedload(Lesson.videos)
+            joinedload(Module.lessons).joinedload(Lesson.videos),
+            joinedload(Module.lessons).joinedload(Lesson.attachments),
         )
         .order_by(Module.order_index.asc(), Module.id.asc())
         .all()
@@ -259,6 +326,8 @@ def run_course_superadmin_audit(course_id: int, db, check_video_fn) -> dict:
         "missing_thumbnail": 0,
         "bad_title": 0,
         "missing_rag": 0,
+        "missing_mindmap": 0,
+        "missing_exact_timestamps": 0,
     }
 
     for mod_id, lesson in all_lessons:
@@ -290,6 +359,12 @@ def run_course_superadmin_audit(course_id: int, db, check_video_fn) -> dict:
         rag_info = compute_lesson_rag_status(lesson.videos, tr, rag_chunks_count, latest_chunk_at)
         missing_rag = rag_info["missing_rag"]
 
+        mm_info = compute_lesson_mindmap_status(lesson.videos, getattr(lesson, "attachments", None))
+        missing_mindmap = is_video_lesson and mm_info["missing_mindmap"]
+
+        ts_info = compute_lesson_timestamp_status(lesson.videos)
+        missing_exact_timestamps = is_video_lesson and ts_info["missing_exact_timestamps"]
+
         any_issue = any([
             unopt_video,
             missing_description,
@@ -312,6 +387,10 @@ def run_course_superadmin_audit(course_id: int, db, check_video_fn) -> dict:
             counts["bad_title"] += 1
         if missing_rag:
             counts["missing_rag"] += 1
+        if missing_mindmap:
+            counts["missing_mindmap"] += 1
+        if missing_exact_timestamps:
+            counts["missing_exact_timestamps"] += 1
 
         lessons_audit[str(lesson.id)] = {
             "lesson_id": lesson.id,
@@ -322,6 +401,12 @@ def run_course_superadmin_audit(course_id: int, db, check_video_fn) -> dict:
             "missing_thumbnail": missing_thumbnail,
             "bad_title": bad_title,
             "missing_rag": missing_rag,
+            "missing_mindmap": missing_mindmap,
+            "missing_exact_timestamps": missing_exact_timestamps,
+            "exact_ts_parts_count": ts_info["exact_ts_parts_count"],
+            "exact_ts_covered_parts": ts_info["exact_ts_covered_parts"],
+            "mindmap_parts_count": mm_info["mindmap_parts_count"],
+            "mindmap_covered_parts": mm_info["mindmap_covered_parts"],
             "rag_status": rag_info["rag_status"],
             "rag_chunks_count": rag_chunks_count,
             "parts_count": rag_info["parts_count"],

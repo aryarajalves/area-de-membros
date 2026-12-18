@@ -219,3 +219,73 @@ def test_full_part_isolation_notes_comments_attachments_tutor_and_transcription(
             assert sc["end_time_seconds"] <= 35
     finally:
         db.close()
+
+
+def test_compute_lesson_mindmap_status_requires_all_parts():
+    from types import SimpleNamespace
+    from app.services.course_superadmin_audit import compute_lesson_mindmap_status
+
+    # Aula single-part sem e com mapa mental
+    single_video = [SimpleNamespace(id=1, order_index=0)]
+    assert compute_lesson_mindmap_status(single_video, [])["missing_mindmap"] is True
+    assert compute_lesson_mindmap_status(
+        single_video,
+        [SimpleNamespace(video_id=1, file_type="html", file_url="a.html", title="Mapa Mental")],
+    )["missing_mindmap"] is False
+
+    # Aula 3 partes: apenas Parte 1 gerada -> continua faltando (Parte 2 e 3)
+    three_parts = [
+        SimpleNamespace(id=10, order_index=0),
+        SimpleNamespace(id=11, order_index=1),
+        SimpleNamespace(id=12, order_index=2),
+    ]
+    only_p1 = compute_lesson_mindmap_status(
+        three_parts,
+        [SimpleNamespace(video_id=10, file_type="html", file_url="p1.html", title="Mapa Mental P1")],
+    )
+    assert only_p1["missing_mindmap"] is True
+    assert only_p1["mindmap_covered_parts"] == 1
+    assert only_p1["mindmap_parts_count"] == 3
+
+    # Aula 3 partes: legado (video_id=None) cobre apenas a Parte 1
+    legacy_p1 = compute_lesson_mindmap_status(
+        three_parts,
+        [SimpleNamespace(video_id=None, file_type="html", file_url="old.html", title="Mapa Mental")],
+    )
+    assert legacy_p1["missing_mindmap"] is True
+    assert legacy_p1["mindmap_covered_parts"] == 1
+
+    # Aula 3 partes: todas geradas -> não aparece mais como pendente
+    all_done = compute_lesson_mindmap_status(
+        three_parts,
+        [
+            SimpleNamespace(video_id=10, file_type="html", file_url="p1.html", title="Mapa Mental P1"),
+            SimpleNamespace(video_id=11, file_type="html", file_url="p2.html", title="Mapa Mental P2"),
+            SimpleNamespace(video_id=12, file_type="html", file_url="p3.html", title="Mapa Mental P3"),
+        ],
+    )
+    assert all_done["missing_mindmap"] is False
+    assert all_done["mindmap_covered_parts"] == 3
+
+
+def test_split_segments_into_chunks_and_timestamp_audit_status():
+    import json
+    from types import SimpleNamespace
+    from app.services.ai_rag_service import split_segments_into_chunks
+    from app.services.course_superadmin_audit import compute_lesson_timestamp_status
+
+    segments = [
+        {"start": 12.0, "end": 18.5, "text": "Primeiro conceito explicado com clareza."},
+        {"start": 18.5, "end": 26.0, "text": "Segundo exemplo prático da aula."},
+    ]
+    chunks = split_segments_into_chunks(segments, chunk_size_words=50, duration_seconds=35)
+    assert len(chunks) == 1
+    assert chunks[0]["start_time_seconds"] == 12
+    assert chunks[0]["end_time_seconds"] == 26
+    assert chunks[0]["exact_timestamps"] is True
+
+    # Auditoria: só sai de "Minutagem Antiga" quando TODAS as partes tiverem segments
+    v_ok = SimpleNamespace(summary_data_json=json.dumps({"segments": segments}))
+    v_old = SimpleNamespace(summary_data_json=json.dumps({"chapters": []}))
+    assert compute_lesson_timestamp_status([v_ok, v_old])["missing_exact_timestamps"] is True
+    assert compute_lesson_timestamp_status([v_ok, v_ok])["missing_exact_timestamps"] is False
