@@ -13,7 +13,7 @@ import ZodiacBadge from '../common/ZodiacBadge';
 import OnlineStatusBadge, { OnlineStatusDot } from '../common/OnlineStatusBadge';
 import useIsAstrologyPlatform from '../../hooks/useIsAstrologyPlatform';
 
-export default function StudentCard({ student, isLightBg, onRefreshStudents }) {
+export default function StudentCard({ student, isLightBg, onRefreshStudents, isSelected = false, onToggleSelect }) {
   const isAstrology = useIsAstrologyPlatform();
   const [expanded, setExpanded] = useState(false);
   const [selectedCourseForHistory, setSelectedCourseForHistory] = useState(null);
@@ -41,17 +41,7 @@ export default function StudentCard({ student, isLightBg, onRefreshStudents }) {
   return (
     <div
       className="student-card"
-      style={{
-        backgroundColor: cardBg,
-        border: cardBorder,
-        borderRadius: '12px',
-        padding: '20px 22px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '16px',
-        boxShadow: isLightBg ? '0 1px 3px rgba(0,0,0,0.05)' : '0 4px 20px rgba(0,0,0,0.2)',
-        transition: 'all 0.2s ease',
-      }}
+      style={{ backgroundColor: cardBg, border: isSelected ? '1px solid rgba(168, 85, 247, 0.6)' : cardBorder, borderRadius: '12px', padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: '16px', boxShadow: isLightBg ? '0 1px 3px rgba(0,0,0,0.05)' : '0 4px 20px rgba(0,0,0,0.2)', transition: 'all 0.2s ease' }}
       data-testid={`student-card-${student.id}`}
     >
       {/* Cabeçalho do Aluno: Avatar, Nome, E-mail, Status e Progresso Geral */}
@@ -69,6 +59,7 @@ export default function StudentCard({ student, isLightBg, onRefreshStudents }) {
           data-testid={`student-card-identity-${student.id}`}
           style={{ display: 'flex', alignItems: 'flex-start', gap: '14px', flex: '1 1 auto', minWidth: 0 }}
         >
+          {onToggleSelect && <input type="checkbox" checked={isSelected} onChange={() => onToggleSelect(student.id)} aria-label={`Selecionar ${student.name}`} data-testid={`select-student-checkbox-${student.id}`} style={{ width: '17px', height: '17px', marginTop: '15px', cursor: 'pointer', accentColor: '#8b5cf6', flexShrink: 0 }} />}
           <div style={{ position: 'relative', width: '48px', height: '48px', flexShrink: 0 }}>
             {student.avatar_url ? (
               <img

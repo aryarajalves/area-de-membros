@@ -105,6 +105,14 @@ class StudentAiTutorUpdate(BaseModel):
     ai_tutor_expires_at: Optional[str] = None
     ai_tutor_custom_monthly_limit: Optional[int] = None
 
+
+class BulkStudentAiTutorUpdate(BaseModel):
+    student_ids: Optional[List[int]] = Field(None, max_length=5000)
+    apply_to_all_students: bool = False
+    ai_tutor_active: Optional[bool] = None
+    limit_mode: str = Field(default="keep", pattern="^(keep|global|custom|vip)$")
+    custom_monthly_limit: Optional[int] = Field(None, ge=0, le=100000)
+
 class HotmartSubscriptionWebhookPayload(BaseModel):
     event: Optional[str] = None
     data: Optional[dict] = None

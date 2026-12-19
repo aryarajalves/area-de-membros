@@ -382,10 +382,6 @@ export default function Login({ onLoginSuccess }) {
             decoding="async"
             data-testid="login-banner-image"
           />
-          <div className="image-caption">
-            <h3>Gerenciamento Centralizado</h3>
-            <p>Acesse suas ferramentas e gerencie sua equipe com segurança e alto desempenho.</p>
-          </div>
         </div>
       </div>
 

@@ -14,6 +14,7 @@ from app.schemas.tutor_ia import (
     AiTutorSettingResponse,
     AiTutorSettingUpdate,
     StudentAiTutorUpdate,
+    BulkStudentAiTutorUpdate,
     HotmartSubscriptionWebhookPayload,
     AiTutorSuggestionUpdate,
     AiTutorSuggestionResponse,
@@ -246,6 +247,63 @@ def get_student_tutor_details(
         "total_cost_all_time_brl": round(total_cost_brl, 2),
         "total_questions_all_time": total_questions,
         "can_ask": quota["can_ask"],
+    }
+
+
+@router.put("/students/bulk", summary="Atualizar Tutor IA de Alunos em Lote")
+def bulk_update_students_tutor_access(
+    payload: BulkStudentAiTutorUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin_or_superadmin),
+):
+    """Atualiza em lote o status e/ou a cota mensal do Tutor IA apenas para contas de alunos."""
+    if payload.ai_tutor_active is None and payload.limit_mode == "keep":
+        raise HTTPException(
+            status_code=400,
+            detail="Selecione ao menos uma alteração (status ou limite mensal) para aplicar.",
+        )
+
+    if payload.limit_mode == "custom" and payload.custom_monthly_limit is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Informe a quantidade de requisições por mês para o limite personalizado.",
+        )
+
+    if not payload.apply_to_all_students and not payload.student_ids:
+        raise HTTPException(
+            status_code=400,
+            detail="Selecione ao menos um aluno ou marque a opção de aplicar a todos os alunos.",
+        )
+
+    query = db.query(User).filter(User.role == "aluno")
+    if not payload.apply_to_all_students:
+        unique_ids = list(dict.fromkeys(payload.student_ids or []))
+        query = query.filter(User.id.in_(unique_ids))
+
+    update_values = {}
+    if payload.ai_tutor_active is not None:
+        update_values[User.ai_tutor_active] = payload.ai_tutor_active
+
+    if payload.limit_mode == "global":
+        update_values[User.ai_tutor_custom_monthly_limit] = None
+    elif payload.limit_mode == "vip":
+        update_values[User.ai_tutor_custom_monthly_limit] = -1
+    elif payload.limit_mode == "custom":
+        update_values[User.ai_tutor_custom_monthly_limit] = int(payload.custom_monthly_limit)
+
+    updated_count = query.update(update_values, synchronize_session=False)
+    db.commit()
+
+    logger.info(
+        f"[TUTOR IA][BULK] {updated_count} aluno(s) atualizado(s) por {current_user.email}: "
+        f"all={payload.apply_to_all_students}, active={payload.ai_tutor_active}, "
+        f"limit_mode={payload.limit_mode}, custom_limit={payload.custom_monthly_limit}"
+    )
+
+    return {
+        "status": "success",
+        "updated_count": int(updated_count),
+        "apply_to_all_students": payload.apply_to_all_students,
     }
 
 

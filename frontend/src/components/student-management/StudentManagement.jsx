@@ -9,6 +9,8 @@ import StudentTagsModal from './StudentTagsModal';
 import ChatBroadcastModal from './ChatBroadcastModal';
 import ChatBroadcastHistoryModal from './ChatBroadcastHistoryModal';
 import StudentEngagementCard from './StudentEngagementCard';
+import StudentBulkSelectionBar from './StudentBulkSelectionBar';
+import StudentBulkAiTutorModal from './StudentBulkAiTutorModal';
 import { useToast } from '../../context/ToastContext';
 
 export default function StudentManagement({ bgColor = '#090d16' }) {
@@ -38,7 +40,22 @@ export default function StudentManagement({ bgColor = '#090d16' }) {
   const [isTagsModalOpen, setIsTagsModalOpen] = useState(false);
   const [isBroadcastModalOpen, setIsBroadcastModalOpen] = useState(false);
   const [isBroadcastHistoryOpen, setIsBroadcastHistoryOpen] = useState(false);
+  const [selectedStudentIds, setSelectedStudentIds] = useState([]);
+  const [applyToAllDatabase, setApplyToAllDatabase] = useState(false);
+  const [isBulkAiTutorOpen, setIsBulkAiTutorOpen] = useState(false);
   const { addToast } = useToast();
+
+  const toggleSelectStudent = (id) => {
+    setApplyToAllDatabase(false);
+    setSelectedStudentIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  };
+  const pageIds = students.map((s) => s.id);
+  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedStudentIds.includes(id));
+  const toggleSelectPage = () => {
+    setApplyToAllDatabase(false);
+    setSelectedStudentIds((prev) => (allPageSelected ? prev.filter((id) => !pageIds.includes(id)) : Array.from(new Set([...prev, ...pageIds]))));
+  };
+  const clearBulkSelection = () => { setSelectedStudentIds([]); setApplyToAllDatabase(false); };
 
   const isLightBg = ['#f8fafc', '#ffffff', '#f1f5f9'].includes((bgColor || '').toLowerCase());
   const textColor = isLightBg ? '#0f172a' : '#f8fafc';
@@ -422,13 +439,9 @@ export default function StudentManagement({ bgColor = '#090d16' }) {
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }} data-testid="students-list">
+          <StudentBulkSelectionBar pageCount={students.length} selectedCount={selectedStudentIds.length} totalStudents={totalStudents} allPageSelected={allPageSelected} applyToAllDatabase={applyToAllDatabase} onToggleSelectPage={toggleSelectPage} onToggleApplyAllDatabase={() => setApplyToAllDatabase(true)} onClearSelection={clearBulkSelection} onOpenBulkEdit={() => setIsBulkAiTutorOpen(true)} isLightBg={isLightBg} />
           {students.map((student) => (
-            <StudentCard
-              key={student.id}
-              student={student}
-              isLightBg={isLightBg}
-              onRefreshStudents={fetchStudents}
-            />
+            <StudentCard key={student.id} student={student} isLightBg={isLightBg} onRefreshStudents={fetchStudents} isSelected={applyToAllDatabase || selectedStudentIds.includes(student.id)} onToggleSelect={toggleSelectStudent} />
           ))}
         </div>
       )}
@@ -474,11 +487,8 @@ export default function StudentManagement({ bgColor = '#090d16' }) {
         onOpenHistory={() => setIsBroadcastHistoryOpen(true)}
       />
 
-      {/* Modal de Histórico de Disparos */}
-      <ChatBroadcastHistoryModal
-        isOpen={isBroadcastHistoryOpen}
-        onClose={() => setIsBroadcastHistoryOpen(false)}
-      />
+      <ChatBroadcastHistoryModal isOpen={isBroadcastHistoryOpen} onClose={() => setIsBroadcastHistoryOpen(false)} />
+      <StudentBulkAiTutorModal isOpen={isBulkAiTutorOpen} onClose={() => setIsBulkAiTutorOpen(false)} selectedIds={selectedStudentIds} applyToAllStudents={applyToAllDatabase} totalStudents={totalStudents} isLightBg={isLightBg} onUpdated={() => { clearBulkSelection(); fetchStudents(); }} />
     </div>
   );
 }

@@ -14,6 +14,8 @@ describe('Login Component', () => {
     expect(screen.getByTestId('login-email-input')).toBeInTheDocument();
     expect(screen.getByTestId('login-password-input')).toBeInTheDocument();
     expect(screen.getByTestId('login-submit-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('login-banner-image')).toBeInTheDocument();
+    expect(screen.queryByText('Gerenciamento Centralizado')).not.toBeInTheDocument();
   });
 
   it('toggles password visibility when clicking eye button', () => {
