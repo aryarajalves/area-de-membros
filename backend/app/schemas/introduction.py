@@ -137,3 +137,4 @@ class IntroductionLikeResponse(BaseModel):
     liked: bool
     likes_count: int
     reaction_type: Optional[str] = None
+    reactions_summary: List[str] = Field(default_factory=list)

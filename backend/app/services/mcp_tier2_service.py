@@ -668,6 +668,7 @@ def tool_get_student_course_access(args: GetStudentCourseAccessInput, db: Sessio
             entry = {
                 "course_id": course.id,
                 "title": course.title,
+                "description": course.description,
                 "item_type": course.item_type or "course",
                 "access_duration": uc.access_duration or "lifetime",
                 "expires_at": uc.expires_at.isoformat() if uc.expires_at else None,
@@ -681,6 +682,7 @@ def tool_get_student_course_access(args: GetStudentCourseAccessInput, db: Sessio
             locked_courses.append({
                 "course_id": course.id,
                 "title": course.title,
+                "description": course.description,
                 "item_type": course.item_type or "course",
                 "sales_page_url": sales_url,
             })
@@ -705,6 +707,7 @@ def tool_get_student_course_access(args: GetStudentCourseAccessInput, db: Sessio
                 "found": True,
                 "course_id": target.id,
                 "course_title": target.title,
+                "description": target.description,
                 "item_type": target.item_type or "course",
                 "has_access": has_access,
                 "status": checked_status,
@@ -774,7 +777,7 @@ MCP_TIER2_TOOLS_METADATA: List[Dict[str, Any]] = [
     },
     {
         "name": "get_student_course_access",
-        "description": "Verifica quais cursos um aluno possui acesso ativo, quais expiraram e quais não possui (já incluindo o link de venda/checkout de cada curso para oferta automática). Aceita course_name sem acento.",
+        "description": "Verifica quais cursos um aluno possui acesso ativo, quais expiraram e quais não possui (já incluindo o resumo/descrição e o link de venda/checkout de cada curso para oferta automática). Aceita course_name sem acento.",
         "inputSchema": GetStudentCourseAccessInput.model_json_schema(),
         "annotations": {"readOnlyHint": True, "destructiveHint": False},
     },

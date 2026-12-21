@@ -416,4 +416,59 @@ describe('IntroductionManagement Component', () => {
     });
     expect(screen.getAllByText('Apresentação Editada').length).toBeGreaterThanOrEqual(1);
   });
+
+  it('substitui o emoji anterior ao trocar de reação no mesmo post (ex.: like -> love)', async () => {
+    const postWithLike = {
+      ...mockPosts[0],
+      id: 404,
+      title: 'Post Troca Reação',
+      likes_count: 1,
+      is_liked_by_me: true,
+      my_reaction: 'like',
+      reactions_summary: ['like'],
+      comments: [],
+    };
+
+    global.fetch = vi.fn((url, options) => {
+      if (url.includes('/api/v1/introductions?') || url === '/api/v1/introductions') {
+        return Promise.resolve({ ok: true, json: async () => [postWithLike] });
+      }
+      if (url === '/api/v1/introductions/404/like' && options?.method === 'POST') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            liked: true,
+            likes_count: 1,
+            reaction_type: 'love',
+            reactions_summary: ['love'],
+          }),
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => [] });
+    });
+
+    render(
+      <ToastProvider>
+        <IntroductionManagement user={mockUser} bgColor="#090d16" />
+      </ToastProvider>
+    );
+
+    const postRow = await screen.findByTestId('intro-post-row-404');
+    const summaryBefore = within(postRow).getByTestId('reaction-pill-summary');
+    expect(summaryBefore).toHaveTextContent('👍');
+    expect(summaryBefore).toHaveTextContent('1');
+
+    // Abre o dock de reações via hover e clica em 'love' (Amei)
+    const likeBtn = within(postRow).getByTestId('like-post-btn-404');
+    fireEvent.mouseEnter(likeBtn.parentElement);
+    const loveOption = await within(postRow).findByTestId('dock-reaction-love');
+    fireEvent.click(loveOption);
+
+    await waitFor(() => {
+      const summaryAfter = within(postRow).getByTestId('reaction-pill-summary');
+      expect(summaryAfter).toHaveTextContent('❤️');
+      expect(summaryAfter).not.toHaveTextContent('👍');
+      expect(summaryAfter).toHaveTextContent('1');
+    });
+  });
 });

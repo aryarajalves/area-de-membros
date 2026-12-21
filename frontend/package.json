@@ -1,7 +1,7 @@
 {
   "name": "frontend",
   "private": true,
-  "version": "1.6.0",
+  "version": "1.6.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -34,6 +34,7 @@
     "vitest": "^5.0.1"
   },
   "overrides": {
-    "tar": ">=8.1.0"
+    "tar": ">=8.1.0",
+    "plist": ">=5.0.1"
   }
 }

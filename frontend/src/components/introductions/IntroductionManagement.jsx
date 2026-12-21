@@ -245,14 +245,23 @@ export default function IntroductionManagement({ user, bgColor }) {
         const data = await res.json();
         const updateState = (item) => {
           if (item.id === postId) {
-            let nextSummary = Array.isArray(item.reactions_summary) ? [...item.reactions_summary] : [];
-            if (data.liked && data.reaction_type) {
-              if (!nextSummary.includes(data.reaction_type)) {
-                nextSummary.push(data.reaction_type);
-              }
-            } else if (!data.liked && nextSummary.length > 0) {
-              // Se removeu o like
-              if (item.likes_count <= 1) {
+            let nextSummary;
+            if (Array.isArray(data.reactions_summary)) {
+              nextSummary = data.reactions_summary;
+            } else {
+              nextSummary = Array.isArray(item.reactions_summary) ? [...item.reactions_summary] : [];
+              if (data.liked && data.reaction_type) {
+                if (data.likes_count <= 1) {
+                  nextSummary = [data.reaction_type];
+                } else {
+                  if (item.my_reaction && item.my_reaction !== data.reaction_type) {
+                    nextSummary = nextSummary.filter((r) => r !== item.my_reaction);
+                  }
+                  if (!nextSummary.includes(data.reaction_type)) {
+                    nextSummary.push(data.reaction_type);
+                  }
+                }
+              } else if (!data.liked && data.likes_count === 0) {
                 nextSummary = [];
               }
             }

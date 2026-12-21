@@ -653,19 +653,23 @@ def test_get_student_course_access_and_sales_links(mcp_tier2_env):
     assert data["accessible_count"] == 1
     assert data["expired_count"] == 1
     assert data["accessible_courses"][0]["course_id"] == mcp_tier2_env["course_astro_id"]
+    assert data["accessible_courses"][0]["description"] == "Curso completo de astrologia prática."
     assert data["expired_courses"][0]["course_id"] == mcp_tier2_env["course_expired_id"]
+    assert data["expired_courses"][0]["description"] == "Curso que já venceu para o aluno."
 
     locked_by_id = {c["course_id"]: c for c in data["locked_courses"]}
     assert mcp_tier2_env["course_astrowake_id"] in locked_by_id
-    assert "description" not in locked_by_id[mcp_tier2_env["course_astrowake_id"]]
+    assert locked_by_id[mcp_tier2_env["course_astrowake_id"]]["description"] == "Formação avançada AstroWake."
     assert locked_by_id[mcp_tier2_env["course_astrowake_id"]]["sales_page_url"] == "https://vendas.exemplo.com/astrowake"
     # Fallback de upsell quando sales_page_url está vazio
     assert locked_by_id[mcp_tier2_env["course_upsell_only_id"]]["sales_page_url"] == "https://checkout.exemplo.com/upsell-bonus"
+    assert locked_by_id[mcp_tier2_env["course_upsell_only_id"]]["description"] == "Curso ofertado via upsell."
 
     checked = data["checked_course"]
     assert checked["found"] is True
     assert checked["has_access"] is False
     assert checked["status"] == "not_enrolled"
+    assert checked["description"] == "Formação avançada AstroWake."
     assert checked["sales_page_url"] == "https://vendas.exemplo.com/astrowake"
 
     # Checando curso ativo por student_id + course_id

@@ -49,6 +49,22 @@ def _format_comment_out(comment: IntroductionComment) -> IntroductionCommentOut:
 VALID_REACTIONS = ["like", "love", "celebrate", "insightful", "fire", "rocket"]
 
 
+def _build_reactions_summary(db: Session, post_id: int) -> List[str]:
+    """Retorna a lista ordenada e sem duplicatas dos tipos de reação ativos no post."""
+    rows = (
+        db.query(IntroductionLike.reaction_type)
+        .filter(IntroductionLike.post_id == post_id)
+        .order_by(IntroductionLike.id.asc())
+        .all()
+    )
+    summary: List[str] = []
+    for (raw_type,) in rows:
+        rtype = raw_type or "like"
+        if rtype not in summary:
+            summary.append(rtype)
+    return summary
+
+
 def _format_post_out(
     post: IntroductionPost,
     current_user_id: int,
@@ -548,18 +564,33 @@ def toggle_like_introduction(
                 db.delete(existing_like)
                 post.likes_count = max(0, (post.likes_count or 0) - 1)
                 db.commit()
-                return IntroductionLikeResponse(liked=False, likes_count=post.likes_count, reaction_type=None)
+                return IntroductionLikeResponse(
+                    liked=False,
+                    likes_count=post.likes_count,
+                    reaction_type=None,
+                    reactions_summary=_build_reactions_summary(db, post_id),
+                )
             else:
                 # Se for um tipo diferente, altera a reação mantendo a mesma contagem
                 existing_like.reaction_type = chosen_reaction
                 db.commit()
-                return IntroductionLikeResponse(liked=True, likes_count=post.likes_count, reaction_type=chosen_reaction)
+                return IntroductionLikeResponse(
+                    liked=True,
+                    likes_count=post.likes_count,
+                    reaction_type=chosen_reaction,
+                    reactions_summary=_build_reactions_summary(db, post_id),
+                )
         else:
             new_like = IntroductionLike(post_id=post_id, user_id=current_user.id, reaction_type=chosen_reaction)
             db.add(new_like)
             post.likes_count = (post.likes_count or 0) + 1
             db.commit()
-            return IntroductionLikeResponse(liked=True, likes_count=post.likes_count, reaction_type=chosen_reaction)
+            return IntroductionLikeResponse(
+                liked=True,
+                likes_count=post.likes_count,
+                reaction_type=chosen_reaction,
+                reactions_summary=_build_reactions_summary(db, post_id),
+            )
     except Exception as exc:
         db.rollback()
         logger.error(f"[Introductions] Erro ao alternar reação no post {post_id}: {exc}")
