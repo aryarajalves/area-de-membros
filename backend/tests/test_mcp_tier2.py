@@ -382,7 +382,7 @@ def test_get_course_curriculum_by_id_and_name(mcp_tier2_env):
     assert data["description"] == "Curso completo de astrologia prática."
     assert data["instructor_name"] == "Expert Astro"
     assert "workload_hours" not in data
-    assert data["certificate"] == {"enabled": True, "hours_on_certificate": 20}
+    assert data["certificate"] == {"enabled": True, "hours_on_certificate": 1, "workload_label": "10 min"}
     assert data["sales_page_url"] == "https://vendas.exemplo.com/astrologia"
     assert data["total_modules"] == 2
     assert data["total_lessons"] == 4

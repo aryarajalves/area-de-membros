@@ -26,6 +26,7 @@ from app.models.course_upsell import CourseUpsellOffer
 from app.models.tutor_ia import AiKnowledgeChunk
 from app.services.ai_multipart_transcription_service import _parse_duration_str_to_seconds
 from app.services.ai_rag_service import search_rag_chunks
+from app.services.certificate_workload import build_certificate_mcp_payload
 from app.services.course_bundle_service import is_user_course_active
 from app.services.course_superadmin_audit import (
     compute_lesson_rag_status,
@@ -425,11 +426,7 @@ def tool_get_course_curriculum(args: GetCourseCurriculumInput, db: Session) -> D
         "item_type": course.item_type or "course",
         "is_published": bool(course.is_published),
         "sales_page_url": _resolve_course_sales_url(db, course),
-        "certificate": (
-            {"enabled": True, "hours_on_certificate": course.workload_hours}
-            if bool(course.certificate_enabled)
-            else {"enabled": False}
-        ),
+        "certificate": build_certificate_mcp_payload(course, db),
         "total_modules": len(modules),
         "total_lessons": total_lessons_count,
         "total_duration_seconds": total_duration_seconds,

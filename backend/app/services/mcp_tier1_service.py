@@ -20,6 +20,7 @@ from app.core.security import get_password_hash
 from app.models.course import Course, Lesson, Module, UserCourse
 from app.models.user import Invite, PasswordResetToken, User
 from app.schemas.user import validate_password_strength_func
+from app.services.certificate_workload import build_certificate_mcp_payload
 from app.services.course_access import notify_user_course_access_updated
 from app.services.course_access_utils import (
     ACCESS_DURATION_DAYS,
@@ -358,11 +359,7 @@ def tool_get_course_details(args: GetCourseDetailsInput, db: Session) -> Dict[st
         "item_type": course.item_type or "course",
         "tool_url": course.tool_url,
         "sales_page_url": course.sales_page_url,
-        "certificate": (
-            {"enabled": True, "hours_on_certificate": course.workload_hours}
-            if bool(course.certificate_enabled)
-            else {"enabled": False}
-        ),
+        "certificate": build_certificate_mcp_payload(course, db),
         "instructor_name": course.instructor_name,
         "is_published": bool(course.is_published),
         "bundled_courses": get_bundled_courses_data(db, course.id),
