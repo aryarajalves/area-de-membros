@@ -70,6 +70,8 @@ def split_audio_into_chunks(
     chunks = []
     chunk_index = 0
     current_start = 0.0
+    min_trailing_sec = 15.0
+    min_valid_chunk_sec = 0.5
 
     logger.info(
         f"[AudioChunker] Áudio longo detectado ({duration:.1f}s / {file_size_mb:.2f} MB). "
@@ -77,7 +79,20 @@ def split_audio_into_chunks(
     )
 
     while current_start < duration:
-        current_dur = min(float(chunk_duration_sec), duration - current_start)
+        remaining = duration - current_start
+        if chunks and remaining < min_valid_chunk_sec:
+            logger.info(
+                f"[AudioChunker] Ignorando sobra final minúscula ({remaining:.2f}s) "
+                f"no offset {current_start:.1f}s para evitar erro audio_too_short no Whisper."
+            )
+            break
+
+        # Se a sobra após este bloco for pequena (< 15s), absorve no bloco atual
+        if remaining <= float(chunk_duration_sec) + min_trailing_sec:
+            current_dur = remaining
+        else:
+            current_dur = float(chunk_duration_sec)
+
         chunk_filename = f"chunk_{chunk_index:03d}.mp3"
         chunk_path = os.path.join(target_dir, chunk_filename)
 
@@ -105,6 +120,14 @@ def split_audio_into_chunks(
             ]
             subprocess.run(fallback_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
+        if not os.path.exists(chunk_path) or os.path.getsize(chunk_path) == 0:
+            logger.warning(
+                f"[AudioChunker] Chunk {chunk_index} (offset {current_start:.1f}s, duração {current_dur:.2f}s) "
+                f"ficou vazio (0 bytes) e será ignorado."
+            )
+            current_start += current_dur
+            continue
+
         chunks.append({
             "chunk_index": chunk_index,
             "path": chunk_path,
@@ -114,7 +137,7 @@ def split_audio_into_chunks(
         })
 
         chunk_index += 1
-        current_start += chunk_duration_sec
+        current_start += current_dur
 
     logger.info(f"[AudioChunker] Fatiamento concluído com sucesso: {len(chunks)} chunks gerados.")
     return chunks

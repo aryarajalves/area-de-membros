@@ -316,7 +316,14 @@ class AITranscriptionService:
                     estimated_remaining_seconds=rem_sec
                 )
             logger.info(f"[AI Transcription] Processando bloco {idx}/{total} (Offset: {offset:.0f}s, Duração: {dur:.1f}s)...")
-            res = await self._transcribe_single_file_whisper(chunk["path"], language=language, api_key=api_key)
+            try:
+                res = await self._transcribe_single_file_whisper(chunk["path"], language=language, api_key=api_key)
+            except HTTPException as chunk_exc:
+                err_txt = str(chunk_exc.detail or "").lower()
+                if chunk_results and ("audio file is too short" in err_txt or "audio_too_short" in err_txt):
+                    logger.warning(f"[AI Transcription] Bloco final {idx}/{total} ignorado por ser curto demais ({dur:.2f}s).")
+                    continue
+                raise
             chunk_results.append({
                 "chunk_index": chunk["chunk_index"],
                 "offset_sec": offset,

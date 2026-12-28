@@ -173,3 +173,120 @@ async def test_transcribe_audio_whisper_long_audio_chunks():
         assert res["segments"][0]["start"] == 0.0
         assert res["segments"][1]["start"] == 1202.0  # 1200 + 2
         assert mock_single.await_count == 2
+
+
+def test_split_audio_ignores_tiny_tail_chunk_regression():
+    """Regressão (aula 199): vídeo de 2400.08s não pode gerar bloco 3/3 de 0.08s que falha no Whisper."""
+    with patch("os.path.exists", return_value=True), \
+         patch("os.path.getsize", return_value=20 * 1024 * 1024), \
+         patch("app.services.audio_chunker.get_audio_duration_seconds", return_value=2400.08), \
+         patch("subprocess.run") as mock_run, \
+         patch("os.makedirs"):
+        mock_run.return_value = MagicMock(returncode=0)
+        chunks = split_audio_into_chunks("/fake/audio.mp3", chunk_duration_sec=1200, output_dir="/fake/chunks")
+
+        assert len(chunks) == 2
+        assert chunks[0]["offset_sec"] == 0.0
+        assert chunks[0]["duration_sec"] == 1200.0
+        assert chunks[1]["offset_sec"] == 1200.0
+        assert chunks[1]["duration_sec"] == pytest.approx(1200.08, abs=0.01)
+
+
+def test_split_audio_absorbs_small_tail_into_previous_chunk():
+    """Sobra pequena (< 15s, ex: 2408s) deve ser absorvida no bloco anterior sem criar 3º chunk curto."""
+    with patch("os.path.exists", return_value=True), \
+         patch("os.path.getsize", return_value=20 * 1024 * 1024), \
+         patch("app.services.audio_chunker.get_audio_duration_seconds", return_value=2408.0), \
+         patch("subprocess.run") as mock_run, \
+         patch("os.makedirs"):
+        mock_run.return_value = MagicMock(returncode=0)
+        chunks = split_audio_into_chunks("/fake/audio.mp3", chunk_duration_sec=1200, output_dir="/fake/chunks")
+
+        assert len(chunks) == 2
+        assert chunks[0]["duration_sec"] == 1200.0
+        assert chunks[1]["offset_sec"] == 1200.0
+        assert chunks[1]["duration_sec"] == pytest.approx(1208.0, abs=0.01)
+
+
+def test_split_audio_keeps_normal_tail_as_separate_chunk():
+    """Sobra normal (>= 15s, ex: 2430s) deve continuar criando um 3º chunk normalmente."""
+    with patch("os.path.exists", return_value=True), \
+         patch("os.path.getsize", return_value=20 * 1024 * 1024), \
+         patch("app.services.audio_chunker.get_audio_duration_seconds", return_value=2430.0), \
+         patch("subprocess.run") as mock_run, \
+         patch("os.makedirs"):
+        mock_run.return_value = MagicMock(returncode=0)
+        chunks = split_audio_into_chunks("/fake/audio.mp3", chunk_duration_sec=1200, output_dir="/fake/chunks")
+
+        assert len(chunks) == 3
+        assert chunks[2]["offset_sec"] == 2400.0
+        assert chunks[2]["duration_sec"] == pytest.approx(30.0, abs=0.01)
+
+
+def test_split_audio_skips_empty_generated_chunk_file():
+    """Se o FFmpeg gerar um chunk final vazio (0 bytes), ele deve ser descartado com segurança."""
+    def fake_getsize(path):
+        if path.endswith("chunk_002.mp3"):
+            return 0
+        return 20 * 1024 * 1024
+
+    with patch("os.path.exists", return_value=True), \
+         patch("os.path.getsize", side_effect=fake_getsize), \
+         patch("app.services.audio_chunker.get_audio_duration_seconds", return_value=2430.0), \
+         patch("subprocess.run") as mock_run, \
+         patch("os.makedirs"):
+        mock_run.return_value = MagicMock(returncode=0)
+        chunks = split_audio_into_chunks("/fake/audio.mp3", chunk_duration_sec=1200, output_dir="/fake/chunks")
+
+        assert len(chunks) == 2
+        assert [c["chunk_index"] for c in chunks] == [0, 1]
+
+
+@pytest.mark.asyncio
+async def test_transcribe_audio_whisper_skips_audio_too_short_on_trailing_chunk():
+    """Falha parcial: erro audio_too_short no bloco final não derruba os blocos anteriores já transcritos."""
+    with patch("app.services.ai_transcription_service.split_audio_into_chunks") as mock_split, \
+         patch.object(ai_transcription_service, "_transcribe_single_file_whisper", new_callable=AsyncMock) as mock_single, \
+         patch("app.services.ai_transcription_service.get_openai_api_key", return_value="fake-key"):
+
+        mock_split.return_value = [
+            {"chunk_index": 0, "path": "/fake/chunk0.mp3", "offset_sec": 0.0, "duration_sec": 1200.0, "is_single": False},
+            {"chunk_index": 1, "path": "/fake/chunk1.mp3", "offset_sec": 1200.0, "duration_sec": 1200.0, "is_single": False},
+            {"chunk_index": 2, "path": "/fake/chunk2.mp3", "offset_sec": 2400.0, "duration_sec": 0.1, "is_single": False},
+        ]
+        mock_single.side_effect = [
+            {"text": "Bloco 1", "segments": [{"start": 0.0, "end": 10.0, "text": "B1"}]},
+            {"text": "Bloco 2", "segments": [{"start": 5.0, "end": 15.0, "text": "B2"}]},
+            HTTPException(
+                status_code=400,
+                detail="Erro na API da OpenAI (Whisper): Audio file is too short. Minimum audio length is 0.1 seconds."
+            ),
+        ]
+
+        res = await ai_transcription_service.transcribe_audio_whisper("/fake/long.mp3", api_key="fake-key")
+
+        assert res["text"] == "Bloco 1 Bloco 2"
+        assert len(res["segments"]) == 2
+        assert res["segments"][1]["start"] == 1205.0
+
+
+@pytest.mark.asyncio
+async def test_transcribe_audio_whisper_reraises_real_whisper_error():
+    """Erros reais do Whisper (ex: saldo esgotado) continuam propagando HTTPException."""
+    with patch("app.services.ai_transcription_service.split_audio_into_chunks") as mock_split, \
+         patch.object(ai_transcription_service, "_transcribe_single_file_whisper", new_callable=AsyncMock) as mock_single, \
+         patch("app.services.ai_transcription_service.get_openai_api_key", return_value="fake-key"):
+
+        mock_split.return_value = [
+            {"chunk_index": 0, "path": "/fake/chunk0.mp3", "offset_sec": 0.0, "duration_sec": 1200.0, "is_single": False},
+            {"chunk_index": 1, "path": "/fake/chunk1.mp3", "offset_sec": 1200.0, "duration_sec": 600.0, "is_single": False},
+        ]
+        mock_single.side_effect = [
+            {"text": "Bloco 1", "segments": []},
+            HTTPException(status_code=400, detail="Erro na API da OpenAI (Whisper): Saldo de créditos esgotado."),
+        ]
+
+        with pytest.raises(HTTPException) as exc_info:
+            await ai_transcription_service.transcribe_audio_whisper("/fake/long.mp3", api_key="fake-key")
+        assert exc_info.value.status_code == 400
+        assert "Saldo de créditos" in exc_info.value.detail
