@@ -4,6 +4,7 @@ import { Plus, Search } from 'lucide-react';
 const FILTER_OPTIONS = [
   { id: 'all', label: 'Todos' },
   { id: 'unlocked', label: 'Liberados' },
+  { id: 'free', label: 'Gratuitos' },
   { id: 'locked', label: 'Bloqueados' },
   { id: 'tools', label: 'Ferramentas' },
 ];

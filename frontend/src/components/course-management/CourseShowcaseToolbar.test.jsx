@@ -49,5 +49,8 @@ describe('CourseShowcaseToolbar Component', () => {
 
     fireEvent.click(screen.getByTestId('course-filter-pill-unlocked'));
     expect(onStatusFilterChange).toHaveBeenCalledWith('unlocked');
+
+    fireEvent.click(screen.getByTestId('course-filter-pill-free'));
+    expect(onStatusFilterChange).toHaveBeenCalledWith('free');
   });
 });

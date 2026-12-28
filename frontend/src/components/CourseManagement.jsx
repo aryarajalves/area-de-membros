@@ -114,6 +114,7 @@ export default function CourseManagement({ currentUser, onCourseViewChange, bgCo
       const hasAccess = isManager || c.has_access !== false;
       const isTool = c.item_type === 'tool';
       if (statusFilter === 'unlocked') return hasAccess && !isTool;
+      if (statusFilter === 'free') return Boolean(c.is_free);
       if (statusFilter === 'locked') return !hasAccess;
       if (statusFilter === 'tools') return isTool;
       return true;
