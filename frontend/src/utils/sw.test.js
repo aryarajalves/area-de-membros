@@ -30,13 +30,14 @@ describe('Service Worker (public/sw.js)', () => {
     globalThis.fetch = originalFetch;
   });
 
-  function dispatchFetch({ url, method = 'GET', headers = {}, destination = '' }) {
+  function dispatchFetch({ url, method = 'GET', mode = 'cors', headers = {}, destination = '' }) {
     const respondWith = vi.fn();
     const headerMap = new Map(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]));
     fetchHandler({
       request: {
         url,
         method,
+        mode,
         destination,
         headers: { has: (key) => headerMap.has(key.toLowerCase()) },
       },
@@ -65,6 +66,24 @@ describe('Service Worker (public/sw.js)', () => {
   it('nunca intercepta chamadas de API ou WebSocket', () => {
     expect(dispatchFetch({ url: 'https://aulas.aryaraj.shop/api/v1/courses' })).not.toHaveBeenCalled();
     expect(dispatchFetch({ url: 'https://aulas.aryaraj.shop/ws/chat' })).not.toHaveBeenCalled();
+  });
+
+  it('nunca intercepta navegações de página (navigate/document) para evitar ERR_FAILED no PWA/Android', () => {
+    expect(
+      dispatchFetch({
+        url: 'https://aulas.aryaraj.shop/',
+        mode: 'navigate',
+        destination: 'document',
+      })
+    ).not.toHaveBeenCalled();
+
+    expect(
+      dispatchFetch({
+        url: 'https://aulas.aryaraj.shop/cadastro',
+        mode: 'navigate',
+        destination: '',
+      })
+    ).not.toHaveBeenCalled();
   });
 
   it('mantém interceptação para GET de mesma origem (habilita instalabilidade PWA)', () => {

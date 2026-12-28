@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { captureVideoIssueInSentry } from '../../services/sentryService';
+import { isVideoUploadInProgress } from '../../utils/activeVideoUploads';
 
 const MAX_AUTO_RETRIES = 3;
-const BUFFERING_STALL_TIMEOUT_MS = 8000;
+const BUFFERING_STALL_TIMEOUT_MS = 15000;
 
 export function isExternalVideoUrl(rawSrc) {
   if (!rawSrc || typeof rawSrc !== 'string') return false;
@@ -22,6 +23,11 @@ export function buildVideoProxyUrl(rawSrc) {
 }
 
 function reportVideoTelemetry({ eventType, title, src, videoEl, currentTime, retryAttempt = 0 }) {
+  // Não envia falsos positivos ao Sentry enquanto o vídeo ainda está subindo para o Backblaze B2
+  if (isVideoUploadInProgress(src)) {
+    return;
+  }
+
   const readyState = typeof videoEl?.readyState === 'number' ? videoEl.readyState : null;
   const networkState = typeof videoEl?.networkState === 'number' ? videoEl.networkState : null;
   const errorCode = typeof videoEl?.error?.code === 'number' ? videoEl.error.code : null;
@@ -181,7 +187,7 @@ export function useVideoRetry({
       setIsStalledTooLong(true);
       const attempt = retryCountRef.current < MAX_AUTO_RETRIES ? retryCountRef.current + 1 : retryCountRef.current;
       reportVideoTelemetry({
-        eventType: 'BUFFERING_STALL_8S',
+        eventType: 'BUFFERING_STALL_15S',
         title,
         src: activeSrc,
         videoEl: videoRef.current,

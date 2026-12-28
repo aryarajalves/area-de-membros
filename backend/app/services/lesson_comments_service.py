@@ -2,7 +2,7 @@ from typing import Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import func, or_, and_
 
-from app.models.course import LessonComment, LessonCommentLike
+from app.models.course import LessonComment, LessonCommentLike, LessonVideo
 from app.schemas.course import PaginatedLessonCommentsResponse
 
 
@@ -21,7 +21,24 @@ def list_paginated_lesson_comments(
         LessonComment.parent_id.is_(None),
     )
     if video_id is not None:
-        base_query = base_query.filter(LessonComment.video_id == video_id)
+        lesson_videos = (
+            db.query(LessonVideo.id)
+            .filter(LessonVideo.lesson_id == lesson_id)
+            .order_by(LessonVideo.order_index.asc(), LessonVideo.id.asc())
+            .all()
+        )
+        known_video_ids = [row[0] for row in lesson_videos]
+        is_first_part = (not known_video_ids) or (known_video_ids[0] == video_id)
+        if is_first_part:
+            base_query = base_query.filter(
+                or_(
+                    LessonComment.video_id == video_id,
+                    LessonComment.video_id.is_(None),
+                    ~LessonComment.video_id.in_(known_video_ids) if known_video_ids else False,
+                )
+            )
+        else:
+            base_query = base_query.filter(LessonComment.video_id == video_id)
 
     total = base_query.count()
     total_pages = max(1, (total + limit - 1) // limit)

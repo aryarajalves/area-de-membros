@@ -127,7 +127,7 @@ describe('useVideoRetry', () => {
     expect(videoRef.current.currentTime).toBe(42.5);
   });
 
-  it('ativa isStalledTooLong e reconecta automaticamente após 8 segundos preso em buffering', async () => {
+  it('ativa isStalledTooLong e reconecta automaticamente após 15 segundos preso em buffering', async () => {
     const { result, rerender, loadMock, playMock } = setupHook({
       isPlaying: false,
       isBuffering: true,
@@ -136,14 +136,14 @@ describe('useVideoRetry', () => {
 
     expect(result.current.isStalledTooLong).toBe(false);
 
-    // Antes de 8s ainda não disparou watchdog
+    // Antes de 15s ainda não disparou watchdog
     act(() => {
-      vi.advanceTimersByTime(7900);
+      vi.advanceTimersByTime(14900);
     });
     expect(result.current.isStalledTooLong).toBe(false);
     expect(loadMock).not.toHaveBeenCalled();
 
-    // Ao completar 8000ms em buffering, ativa botão de reconexão e tenta recarregar o vídeo
+    // Ao completar 15000ms em buffering, ativa botão de reconexão e tenta recarregar o vídeo
     act(() => {
       vi.advanceTimersByTime(100);
     });
@@ -186,7 +186,7 @@ describe('useVideoRetry', () => {
     videoRef.current.error = { code: 2, message: 'Network error' };
 
     act(() => {
-      vi.advanceTimersByTime(8000);
+      vi.advanceTimersByTime(15000);
     });
 
     expect(fetchMock).toHaveBeenCalledWith(
@@ -199,7 +199,7 @@ describe('useVideoRetry', () => {
       })
     );
     const bodyStall = JSON.parse(fetchMock.mock.calls[0][1].body);
-    expect(bodyStall.event_type).toBe('BUFFERING_STALL_8S');
+    expect(bodyStall.event_type).toBe('BUFFERING_STALL_15S');
     expect(bodyStall.lesson_title).toBe('Aula Diagnóstico');
     expect(bodyStall.ready_state).toBe(1);
     expect(bodyStall.network_state).toBe(2);
@@ -314,7 +314,7 @@ describe('useVideoRetry', () => {
     videoRef.current.networkState = 2;
 
     act(() => {
-      vi.advanceTimersByTime(8000);
+      vi.advanceTimersByTime(15000);
     });
 
     expect(result.current.isStalledTooLong).toBe(true);

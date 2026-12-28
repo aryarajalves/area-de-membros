@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useCallback, useRef } from 'react';
 import { useToast } from './ToastContext';
+import { markVideoUploadActive, unmarkVideoUploadActive } from '../utils/activeVideoUploads';
 
 const UploadQueueContext = createContext(null);
 
@@ -77,6 +78,7 @@ export function UploadQueueProvider({ children }) {
         const presignedData = await presignedRes.json();
         const targetVideoUrl = presignedData.video_url || presignedData.final_url;
         if (presignedData.direct_upload && presignedData.upload_url && targetVideoUrl) {
+          markVideoUploadActive(targetVideoUrl);
           // Já fornece a URL final imediatamente para o formulário da aula poder ser salvo!
           if (onSuccessUrl) {
             onSuccessUrl(targetVideoUrl, uploadId);
@@ -105,6 +107,7 @@ export function UploadQueueProvider({ children }) {
 
             xhr.onload = () => {
               activeXhrsRef.current.delete(uploadId);
+              unmarkVideoUploadActive(targetVideoUrl);
               if (xhr.status >= 200 && xhr.status < 300) {
                 setUploads((prev) =>
                   prev.map((item) =>
@@ -147,6 +150,7 @@ export function UploadQueueProvider({ children }) {
 
             xhr.onerror = () => {
               activeXhrsRef.current.delete(uploadId);
+              unmarkVideoUploadActive(targetVideoUrl);
               const netError = 'Falha de rede ou CORS com Backblaze B2';
               setUploads((prev) =>
                 prev.map((item) =>
@@ -155,6 +159,12 @@ export function UploadQueueProvider({ children }) {
               );
               addToast(`Erro de conexão com Backblaze B2 ao enviar vídeo de "${newUpload.lessonTitle}".`, 'error');
               if (onError) onError();
+              resolve(null);
+            };
+
+            xhr.onabort = () => {
+              activeXhrsRef.current.delete(uploadId);
+              unmarkVideoUploadActive(targetVideoUrl);
               resolve(null);
             };
 

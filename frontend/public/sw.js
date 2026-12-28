@@ -12,9 +12,12 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // Nunca intercepta cross-origin (CDN/Backblaze), Range Requests (streaming), APIs, WebSockets ou não-GET
+  // Nunca intercepta navegações de página (evita ERR_FAILED em PWA/Android ao oscilar Wi-Fi/4G),
+  // cross-origin (CDN/Backblaze), Range Requests (streaming), APIs, WebSockets ou não-GET
   if (
     request.method !== 'GET' ||
+    request.mode === 'navigate' ||
+    request.destination === 'document' ||
     url.origin !== self.location.origin ||
     request.headers.has('range') ||
     request.destination === 'video' ||

@@ -370,7 +370,7 @@ export default function LessonPlayer({
             onTabChange={handleTabChange}
             attachmentsCount={
               videos.length > 1 && activeVideo?.id
-                ? (lesson.attachments || []).filter((a) => a.video_id === activeVideo.id).length
+                ? (lesson.attachments || []).filter((a) => a.video_id === activeVideo.id || (safePartIdx === 0 && (!a.video_id || !videos.some((v) => v.id === a.video_id)))).length
                 : (lesson.attachments?.length || 0)
             }
             notesCount={notesCount}
@@ -426,7 +426,7 @@ export default function LessonPlayer({
               {visitedTabs.includes('attachments') && (
                 <div style={{ marginTop: '20px' }}>
                   <LessonAttachmentsList
-                    attachments={videos.length > 1 && activeVideo?.id ? (lesson.attachments || []).filter((a) => a.video_id === activeVideo.id) : (lesson.attachments || [])}
+                    attachments={videos.length > 1 && activeVideo?.id ? (lesson.attachments || []).filter((a) => a.video_id === activeVideo.id || (safePartIdx === 0 && (!a.video_id || !videos.some((v) => v.id === a.video_id)))) : (lesson.attachments || [])}
                     isLightBg={isLightBg}
                     courseId={courseId}
                     moduleId={moduleId || lesson.module_id}
