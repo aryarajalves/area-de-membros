@@ -1,11 +1,15 @@
 # Área de Membros - Plataforma de Cursos e Treinamentos
-> **Versão Oficial: `v1.6.4`** | **Docker Hub: `backend-1.6.4` / `frontend-1.6.4`**
+> **Versão Oficial: `v1.6.5`** | **Docker Hub: `backend-1.6.5` / `frontend-1.6.5`**
 
 Plataforma de alta performance para **Área de Membros e Gestão de Cursos Online**, construída com arquitetura moderna, responsiva e escalável utilizando **FastAPI (Backend em Python)**, **React + Vite (Frontend)**, banco de dados relacional **PostgreSQL**, armazenamento em nuvem no **Backblaze B2 (compatível com S3)** e orquestração completa via **Docker**.
 
 ---
 
 ## ✨ Principais Funcionalidades
+
+### 🚀 Novidades da Versão v1.6.5 (Correções de Transcrição IA & Modal de Convite)
+- **🎙️ Transcrição IA de Vídeos Longos (`audio_chunker.py` & `ai_transcription_service.py`):** Sobras finais pequenas (`< 15s`) agora são absorvidas no bloco anterior (e blocos residuais `< 0.5s` ou vazios são descartados), evitando falha `HTTP 400 audio_too_short` do OpenAI Whisper em aulas próximas a múltiplos exatos de 20 minutos, com fallback seguro para não derrubar blocos já transcritos.
+- **🪟 Modal Gerar Link de Convite (`UserModals.jsx`):** Altura limitada a `90vh` com cabeçalho e rodapé de botões fixos, corpo do formulário rolável e fechamento via tecla `ESC`, garantindo visibilidade total dos botões em qualquer resolução.
 
 ### 🚀 Novidades da Versão v1.6.4 (Cursos Gratuitos, Convites Coletivos, Edição no Chat, PWA & Estabilidade)
 - **🎁 Cursos Gratuitos (Isca Digital) & Bloqueio Individual (`courses.is_free` & `user_course_blocks`):** Novo switch *Curso Gratuito (Isca Digital)* no cadastro/edição de cursos e ferramentas liberando acesso automático a todos os alunos ativos da comunidade (modelo dinâmico), com badge `Gratuito` e filtro **`Gratuitos`** na vitrine, além de bloqueio individual por aluno em *Gestão de Usuários* (`HTTP 403` + atualização em tempo real via WebSocket).
