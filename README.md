@@ -1,5 +1,5 @@
 # Área de Membros - Plataforma de Cursos e Treinamentos
-> **Versão Oficial: `v1.6.2`** | **Docker Hub: `backend-1.6.2` / `frontend-1.6.2`**
+> **Versão Oficial: `v1.6.3`** | **Docker Hub: `backend-1.6.3` / `frontend-1.6.3`**
 
 Plataforma de alta performance para **Área de Membros e Gestão de Cursos Online**, construída com arquitetura moderna, responsiva e escalável utilizando **FastAPI (Backend em Python)**, **React + Vite (Frontend)**, banco de dados relacional **PostgreSQL**, armazenamento em nuvem no **Backblaze B2 (compatível com S3)** e orquestração completa via **Docker**.
 
@@ -7,7 +7,7 @@ Plataforma de alta performance para **Área de Membros e Gestão de Cursos Onlin
 
 ## ✨ Principais Funcionalidades
 
-### 🚀 Novidades da Versão v1.6.2 (Cursos Gratuitos, Convites Coletivos, Edição no Chat e Meu Perfil)
+### 🚀 Novidades da Versão v1.6.3 (Cursos Gratuitos, Convites Coletivos, Edição no Chat e Meu Perfil)
 - **🎁 Cursos Gratuitos (Isca Digital) & Bloqueio Individual (`courses.is_free` & `user_course_blocks`):** Novo switch *Curso Gratuito (Isca Digital)* no cadastro/edição de cursos e ferramentas liberando acesso automático a todos os alunos ativos da comunidade (modelo dinâmico), com badge `Gratuito` na vitrine e bloqueio individual por aluno em *Gestão de Usuários* (`HTTP 403` + atualização em tempo real via WebSocket).
 - **🔗 Link Direto `/cadastro` & Convites Coletivos (`invites.max_uses`, `uses_count`, `allow_existing_users` & `invite_redemptions`):** Rota direta `/cadastro` (e `/criar-conta`) abrindo o formulário público de conta gratuita com botão de cópia rápida em *Gestão de Usuários*, além de convites coletivos reutilizáveis (uso único, limite personalizado ou ilimitado) e opção *"Liberar curso também para quem já possui conta"* com resgate automático após login (`POST /api/v1/auth/invites/claim`).
 - **✏️ Edição de Mensagens no Chat (`PATCH /api/v1/chat/messages/{id}`, `chat_messages.edited_at` & `EditChatMessageModal.jsx`):** Autores podem editar suas próprias mensagens no chat principal e em threads, com indicador `(editada)` e propagação em tempo real via WebSocket (`message_edited`).
