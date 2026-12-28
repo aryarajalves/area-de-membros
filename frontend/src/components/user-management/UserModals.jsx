@@ -40,6 +40,13 @@ export function CreateInviteModal({
   const [maxUsesCustom, setMaxUsesCustom] = useState(50);
   const [allowExistingUsers, setAllowExistingUsers] = useState(false);
 
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const handleFormSubmit = (e) => {
@@ -59,38 +66,27 @@ export function CreateInviteModal({
   };
 
   return (
-    <div className="modal-overlay" role="dialog" aria-modal="true">
-      <div className="modal-content">
-        <div className="modal-header">
+    <div className="modal-overlay" role="dialog" aria-modal="true" style={{ padding: '16px' }}>
+      <div className="modal-content" data-testid="create-invite-modal-content" style={{ maxHeight: '90vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <div className="modal-header" style={{ flexShrink: 0 }}>
           <h3>Gerar Link de Convite</h3>
-          <button
-            type="button"
-            className="close-modal-btn"
-            onClick={onClose}
-            data-testid="close-modal-btn"
-          >
+          <button type="button" className="close-modal-btn" onClick={onClose} data-testid="close-modal-btn">
             <X size={18} />
           </button>
         </div>
 
         {!generatedInvite ? (
-          <form onSubmit={handleFormSubmit} className="modal-form">
+          <form onSubmit={handleFormSubmit} className="modal-form" autoComplete="off" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            <div data-testid="create-invite-modal-body" style={{ flex: 1, overflowY: 'auto', paddingRight: '4px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {error && <div className="auth-error-banner">{error}</div>}
 
             <div className="form-group">
               <label htmlFor="invite-role">Tipo de Usuário</label>
-              <select
-                id="invite-role"
-                value={inviteRole}
-                onChange={(e) => setInviteRole(e.target.value)}
-                data-testid="invite-role-select"
-              >
+              <select id="invite-role" value={inviteRole} onChange={(e) => setInviteRole(e.target.value)} data-testid="invite-role-select">
                 <option value="aluno">Aluno</option>
                 <option value="admin">Administrador (Admin)</option>
               </select>
-              <small className="help-text">
-                * O perfil Super Admin não pode ser criado via convite.
-              </small>
+              <small className="help-text">* O perfil Super Admin não pode ser criado via convite.</small>
             </div>
 
             {inviteRole === 'aluno' && (
@@ -126,12 +122,7 @@ export function CreateInviteModal({
 
             <div className="form-group">
               <label htmlFor="expire-hours">Tempo para expirar o link do convite</label>
-              <select
-                id="expire-hours"
-                value={expireHours}
-                onChange={(e) => setExpireHours(e.target.value)}
-                data-testid="expire-hours-select"
-              >
+              <select id="expire-hours" value={expireHours} onChange={(e) => setExpireHours(e.target.value)} data-testid="expire-hours-select">
                 <option value="0">Indefinido (não expira)</option>
                 <option value="1">1 hora</option>
                 <option value="6">6 horas</option>
@@ -141,18 +132,15 @@ export function CreateInviteModal({
                 <option value="168">7 dias</option>
               </select>
             </div>
+            </div>
 
-            <div className="modal-actions">
-              <button type="button" onClick={onClose} className="cancel-btn">
-                Cancelar
-              </button>
-              <button type="submit" className="primary-btn" data-testid="generate-invite-submit-btn">
-                Gerar Convite
-              </button>
+            <div className="modal-actions" data-testid="create-invite-modal-actions" style={{ flexShrink: 0, marginTop: '12px', paddingTop: '12px', borderTop: '1px solid rgba(255, 255, 255, 0.08)' }}>
+              <button type="button" onClick={onClose} className="cancel-btn">Cancelar</button>
+              <button type="submit" className="primary-btn" data-testid="generate-invite-submit-btn">Gerar Convite</button>
             </div>
           </form>
         ) : (
-          <div className="generated-invite-view">
+          <div className="generated-invite-view" style={{ overflowY: 'auto' }}>
             <div className="invite-success-badge">
               <ShieldCheck size={28} />
               <h4>Link de convite criado com sucesso!</h4>

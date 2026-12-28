@@ -215,4 +215,44 @@ describe('UserModals & Short Trial Access Duration (Hours, Days, Custom)', () =>
     expect(saveBtn).toBeDisabled();
     expect(saveBtn).toHaveTextContent('Salvando...');
   });
+
+  it('mantém o CreateInviteModal limitado a 90vh com corpo rolável, botões fixos e fechamento por ESC', () => {
+    const mockOnClose = vi.fn();
+    render(
+      <CreateInviteModal
+        isOpen={true}
+        onClose={mockOnClose}
+        onSubmit={vi.fn((e) => e.preventDefault())}
+        error=""
+        inviteRole="aluno"
+        setInviteRole={vi.fn()}
+        expireHours="24"
+        setExpireHours={vi.fn()}
+        courses={[
+          { id: 1, title: 'Curso 1' },
+          { id: 2, title: 'Curso 2' },
+        ]}
+        selectedCourseIds={[]}
+        setSelectedCourseIds={vi.fn()}
+        courseAccessMap={{}}
+        setCourseAccessMap={vi.fn()}
+        generatedInvite={null}
+        copied={false}
+        onCopy={vi.fn()}
+        onFinish={vi.fn()}
+        onRedirect={vi.fn()}
+      />
+    );
+
+    const modalContent = screen.getByTestId('create-invite-modal-content');
+    const modalBody = screen.getByTestId('create-invite-modal-body');
+    const modalActions = screen.getByTestId('create-invite-modal-actions');
+
+    expect(modalContent).toHaveStyle({ maxHeight: '90vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' });
+    expect(modalBody).toHaveStyle({ overflowY: 'auto' });
+    expect(modalActions).toHaveStyle({ flexShrink: '0' });
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(mockOnClose).toHaveBeenCalledTimes(1);
+  });
 });
