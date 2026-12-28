@@ -8,6 +8,7 @@ export default function ChatThreadPanel({
   parentMessage,
   currentUser,
   onClose,
+  onEditMessage,
   onDeleteMessage,
   onToggleLike,
   onViewLikes,
@@ -101,10 +102,19 @@ export default function ChatThreadPanel({
       );
     };
 
+    const handleEdited = (e) => {
+      const d = e.detail || {};
+      const patch = (m) => (m && m.id === d.message_id ? { ...m, message: d.message, edited_at: d.edited_at, is_edited: true } : m);
+      setReplies((prev) => prev.map(patch));
+      setParentState((prev) => patch(prev));
+    };
+
+    window.addEventListener('chat_message_edited', handleEdited);
     window.addEventListener('chat_message_deleted', handleDeleted);
     window.addEventListener('chat_message_liked', handleLiked);
     window.addEventListener('chat_thread_message_pinned', handleThreadPinned);
     return () => {
+      window.removeEventListener('chat_message_edited', handleEdited);
       window.removeEventListener('chat_message_deleted', handleDeleted);
       window.removeEventListener('chat_message_liked', handleLiked);
       window.removeEventListener('chat_thread_message_pinned', handleThreadPinned);
@@ -293,6 +303,7 @@ export default function ChatThreadPanel({
             <ChatMessageItem
               message={parentState || parentMessage}
               currentUser={currentUser}
+              onEditMessage={onEditMessage}
               onDeleteMessage={onDeleteMessage}
               onToggleLike={handleThreadToggleLike}
               onViewLikes={onViewLikes}
@@ -332,6 +343,7 @@ export default function ChatThreadPanel({
                 key={reply.id}
                 message={reply}
                 currentUser={currentUser}
+                onEditMessage={onEditMessage}
                 onDeleteMessage={onDeleteMessage}
                 onToggleLike={handleThreadToggleLike}
                 onViewLikes={onViewLikes}

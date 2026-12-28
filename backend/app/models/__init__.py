@@ -2,10 +2,12 @@
 # Isso garante que todos os mappers e relacionamentos (ex: Course -> User, LessonComment -> User)
 # sejam devidamente carregados e resolvidos pelo SQLAlchemy em qualquer contexto (API, Worker, Scripts).
 
-from app.models.user import User, Invite, PasswordResetToken, RegistrationVerification
+from app.models.user import User, Invite, InviteRedemption, PasswordResetToken, RegistrationVerification
 from app.models.course import (
     Course,
+    CourseBundle,
     UserCourse,
+    UserCourseBlock,
     Module,
     Lesson,
     LessonVideo,
@@ -72,10 +74,13 @@ from app.models.course_audit import CourseHealthAudit
 __all__ = [
     "User",
     "Invite",
+    "InviteRedemption",
     "PasswordResetToken",
     "RegistrationVerification",
     "Course",
+    "CourseBundle",
     "UserCourse",
+    "UserCourseBlock",
     "Module",
     "Lesson",
     "LessonVideo",

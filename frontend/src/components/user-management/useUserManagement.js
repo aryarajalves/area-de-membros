@@ -28,6 +28,7 @@ export function useUserManagement(currentUser) {
   const [modalOpen, setModalOpen] = useState(false);
   const [inviteRole, setInviteRole] = useState('aluno');
   const [selectedCourseIds, setSelectedCourseIds] = useState([]);
+  const [blockedCourseIds, setBlockedCourseIds] = useState([]);
   const [courseAccessMap, setCourseAccessMap] = useState({});
   const [expireHours, setExpireHours] = useState(24);
   const [generatedInvite, setGeneratedInvite] = useState(null);
@@ -169,7 +170,7 @@ export function useUserManagement(currentUser) {
     }
   }, [currentUser, fetchInvites]);
 
-  const handleCreateInvite = async (e) => {
+  const handleCreateInvite = async (e, extraOpts = {}) => {
     e.preventDefault();
     setError('');
     const token = localStorage.getItem('auth_token');
@@ -183,6 +184,8 @@ export function useUserManagement(currentUser) {
         duration_hours: Number(expireHours),
         course_ids: inviteRole === 'aluno' ? selectedCourseIds : undefined,
         course_access: inviteRole === 'aluno' ? courseAccessList : undefined,
+        max_uses: extraOpts.max_uses ?? 1,
+        allow_existing_users: Boolean(extraOpts.allow_existing_users),
       }, token);
       const fullUrl = `${window.location.origin}/register?token=${data.token}`;
       setGeneratedInvite({ ...data, fullUrl });
@@ -216,6 +219,7 @@ export function useUserManagement(currentUser) {
     setSelectedRole(effectiveRole);
     setEditForm({ name: user.name || '', email: user.email || '', phone: user.phone || '' });
     setSelectedCourseIds(user.course_ids || []);
+    setBlockedCourseIds(user.blocked_course_ids || []);
     const map = {};
     (user.course_access || []).forEach((item) => {
       map[item.course_id] = item.access_duration || 'lifetime';
@@ -247,6 +251,7 @@ export function useUserManagement(currentUser) {
         phone: trimmedPhone,
         course_ids: isStudentProfile ? selectedCourseIds : [],
         course_access: isStudentProfile ? courseAccessList : [],
+        blocked_course_ids: isStudentProfile ? blockedCourseIds : [],
       }, token);
       addToast(`Dados de ${trimmedName} atualizados com sucesso!`, 'success');
       setEditModalOpen(false);
@@ -464,7 +469,7 @@ export function useUserManagement(currentUser) {
 
   return {
     activeSubTab, handleSelectSubTab, users, invites, courses,
-    selectedCourseIds, setSelectedCourseIds, courseAccessMap, setCourseAccessMap,
+    selectedCourseIds, setSelectedCourseIds, blockedCourseIds, setBlockedCourseIds, courseAccessMap, setCourseAccessMap,
     fetchUsers, fetchInvites, fetchCourses,
     modalOpen, setModalOpen, inviteRole, setInviteRole, expireHours, setExpireHours,
     generatedInvite, setGeneratedInvite, copied, error, setError,

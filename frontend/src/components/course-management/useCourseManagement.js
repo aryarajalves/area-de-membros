@@ -26,6 +26,7 @@ export function useCourseManagement({ addToast, propBgColor = '#090d16', onTheme
   const [bundledCourseIds, setBundledCourseIds] = useState([]);
   const [bundleTitle, setBundleTitle] = useState('');
   const [watermarkEnabled, setWatermarkEnabled] = useState(true);
+  const [isFree, setIsFree] = useState(false);
   const [releaseType, setReleaseType] = useState('immediate');
   const [releaseDate, setReleaseDate] = useState('');
   const [channelReleaseType, setChannelReleaseType] = useState('immediate');
@@ -80,7 +81,7 @@ export function useCourseManagement({ addToast, propBgColor = '#090d16', onTheme
     setEditingCourse(null); setTitle(''); setDescription(''); setThumbnailUrl('');
     setCoverImageUrl(''); setCoverImagePosition(50); setSalesPageUrl(''); setOrderIndex(0);
     setAgentflowKbId(null); setAgentflowKbName(null); setItemType('course'); setToolUrl('');
-    setBundledCourseIds([]); setBundleTitle(''); setWatermarkEnabled(true);
+    setBundledCourseIds([]); setBundleTitle(''); setWatermarkEnabled(true); setIsFree(false);
     setReleaseType('immediate'); setReleaseDate(''); setChannelReleaseType('immediate');
     setChannelReleaseDate(''); setLockedChannels([]); setModalOpen(true);
   };
@@ -93,7 +94,7 @@ export function useCourseManagement({ addToast, propBgColor = '#090d16', onTheme
     setAgentflowKbId(course.agentflow_kb_id || null); setAgentflowKbName(course.agentflow_kb_name || null);
     setItemType(course.item_type || 'course'); setToolUrl(course.tool_url || '');
     setBundledCourseIds(course.bundled_course_ids || (course.bundled_courses ? course.bundled_courses.map((b) => b.id) : []));
-    setBundleTitle(course.bundle_title || ''); setWatermarkEnabled(course.watermark_enabled !== false);
+    setBundleTitle(course.bundle_title || ''); setWatermarkEnabled(course.watermark_enabled !== false); setIsFree(Boolean(course.is_free));
     setReleaseType(course.release_type || 'immediate'); setReleaseDate(toDatetimeLocalValue(course.release_date));
     setChannelReleaseType(course.channel_release_type || 'immediate'); setChannelReleaseDate(toDatetimeLocalValue(course.channel_release_date));
     setLockedChannels(Array.isArray(course.locked_channels) ? course.locked_channels : []);
@@ -171,7 +172,7 @@ export function useCourseManagement({ addToast, propBgColor = '#090d16', onTheme
       sales_page_url: salesPageUrl.trim() || null, order_index: parseInt(orderIndex, 10) || 0,
       agentflow_kb_id: agentflowKbId, agentflow_kb_name: agentflowKbName, bg_color: activeBgColor,
       item_type: itemType, tool_url: itemType === 'tool' ? (toolUrl.trim() || null) : null,
-      bundle_title: bundleTitle.trim() || null, watermark_enabled: Boolean(watermarkEnabled),
+      bundle_title: bundleTitle.trim() || null, watermark_enabled: Boolean(watermarkEnabled), is_free: Boolean(isFree),
       release_type: itemType === 'tool' ? 'immediate' : (releaseType || 'immediate'),
       release_date: itemType !== 'tool' && releaseType === 'specific_date' && releaseDate ? new Date(releaseDate).toISOString() : null,
       channel_release_type: itemType === 'tool' ? 'immediate' : (channelReleaseType || 'immediate'),
@@ -241,7 +242,7 @@ export function useCourseManagement({ addToast, propBgColor = '#090d16', onTheme
     orderIndex, setOrderIndex, agentflowKbId, setAgentflowKbId,
     agentflowKbName, setAgentflowKbName, itemType, setItemType,
     toolUrl, setToolUrl, bundledCourseIds, setBundledCourseIds,
-    bundleTitle, setBundleTitle, watermarkEnabled, setWatermarkEnabled,
+    bundleTitle, setBundleTitle, watermarkEnabled, setWatermarkEnabled, isFree, setIsFree,
     releaseType, setReleaseType, releaseDate, setReleaseDate,
     channelReleaseType, setChannelReleaseType, channelReleaseDate, setChannelReleaseDate,
     lockedChannels, setLockedChannels, uploading, saving,

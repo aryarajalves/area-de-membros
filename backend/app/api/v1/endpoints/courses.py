@@ -144,6 +144,7 @@ def create_course(
         cover_image_position=course_in.cover_image_position if course_in.cover_image_position is not None else 50,
         bg_color=course_in.bg_color or global_bg,
         is_published=course_in.is_published,
+        is_free=bool(course_in.is_free),
         sales_page_url=course_in.sales_page_url.strip() if course_in.sales_page_url else None,
         order_index=course_in.order_index if course_in.order_index is not None else 0,
         agentflow_kb_id=course_in.agentflow_kb_id,

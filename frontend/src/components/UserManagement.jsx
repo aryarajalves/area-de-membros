@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { UserPlus, Users, Mail } from 'lucide-react';
+import { UserPlus, Users, Mail, Link2 } from 'lucide-react';
 import {
   ConfirmDeleteModal,
   UserTableTab,
@@ -36,6 +36,8 @@ export default function UserManagement({ currentUser }) {
     courses,
     selectedCourseIds,
     setSelectedCourseIds,
+    blockedCourseIds,
+    setBlockedCourseIds,
     courseAccessMap,
     setCourseAccessMap,
     handleCreateInvite,
@@ -129,6 +131,33 @@ export default function UserManagement({ currentUser }) {
         </div>
         {canCreate && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => {
+                const publicSignupUrl = `${window.location.origin}/cadastro`;
+                if (navigator.clipboard?.writeText) {
+                  navigator.clipboard.writeText(publicSignupUrl).catch(() => {});
+                }
+                addToast('Link de cadastro gratuito (/cadastro) copiado!', 'success');
+              }}
+              className="btn-secondary"
+              data-testid="copy-public-signup-link-btn"
+              title="Copiar link público para leads criarem conta gratuita na comunidade"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '10px 14px',
+                borderRadius: '10px',
+                fontSize: '13.5px',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              <Link2 size={16} />
+              <span>Link Cadastro Gratuito</span>
+            </button>
+
             <button
               type="button"
               onClick={() => {
@@ -280,6 +309,8 @@ export default function UserManagement({ currentUser }) {
         courses={courses}
         selectedCourseIds={selectedCourseIds}
         setSelectedCourseIds={setSelectedCourseIds}
+        blockedCourseIds={blockedCourseIds}
+        setBlockedCourseIds={setBlockedCourseIds}
         courseAccessMap={courseAccessMap}
         setCourseAccessMap={setCourseAccessMap}
         generatedInvite={generatedInvite}
@@ -306,6 +337,8 @@ export default function UserManagement({ currentUser }) {
         courses={courses}
         selectedCourseIds={selectedCourseIds}
         setSelectedCourseIds={setSelectedCourseIds}
+        blockedCourseIds={blockedCourseIds}
+        setBlockedCourseIds={setBlockedCourseIds}
         courseAccessMap={courseAccessMap}
         setCourseAccessMap={setCourseAccessMap}
         onSave={handleSaveRole}

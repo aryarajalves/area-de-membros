@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, Float, Date
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, Float, Date, ForeignKey, UniqueConstraint
 from datetime import datetime, timezone
 from app.core.database import Base
 
@@ -47,7 +47,23 @@ class Invite(Base):
     is_used = Column(Boolean, default=False)
     used_by_email = Column(String, nullable=True)
     allowed_course_ids = Column(String, nullable=True) # JSON array com IDs dos cursos vinculados
+    max_uses = Column(Integer, nullable=True, default=1) # 1 = uso único, 0/None = ilimitado, N > 1 = coletivo limitado
+    uses_count = Column(Integer, nullable=False, default=0)
+    allow_existing_users = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime, default=utc_now)
+
+
+class InviteRedemption(Base):
+    __tablename__ = "invite_redemptions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    invite_id = Column(Integer, nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at = Column(DateTime, default=utc_now)
+
+    __table_args__ = (
+        UniqueConstraint("invite_id", "user_id", name="uq_invite_redemption_user"),
+    )
 
 
 class PasswordResetToken(Base):

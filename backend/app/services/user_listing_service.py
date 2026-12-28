@@ -6,7 +6,7 @@ from sqlalchemy import Integer, case, extract, func, or_, and_
 from sqlalchemy.orm import Session
 
 from app.core.logger import logger
-from app.models.course import UserCourse
+from app.models.course import UserCourse, UserCourseBlock
 from app.models.user import Invite, User
 from app.schemas.user import (
     CourseAccessItem,
@@ -146,10 +146,11 @@ def list_users_paginated(
 
         users = query.offset((safe_page - 1) * safe_limit).limit(safe_limit).all()
 
-        # Carrega UserCourse apenas para os usuários desta página
+        # Carrega UserCourse e UserCourseBlock apenas para os usuários desta página
         page_user_ids = [u.id for u in users]
         courses_map = {}
         access_map = {}
+        blocked_map = {}
         if page_user_ids:
             user_courses = (
                 db.query(UserCourse)
@@ -165,6 +166,13 @@ def list_users_paginated(
                         expires_at=uc.expires_at,
                     )
                 )
+            user_blocks = (
+                db.query(UserCourseBlock)
+                .filter(UserCourseBlock.user_id.in_(page_user_ids))
+                .all()
+            )
+            for ub in user_blocks:
+                blocked_map.setdefault(ub.user_id, []).append(ub.course_id)
 
         from app.services.presence_service import get_online_user_ids
         from app.services.auth_security_service import check_account_lockout
@@ -182,6 +190,7 @@ def list_users_paginated(
             res.failed_login_attempts = u.failed_login_attempts or 0
             res.course_ids = courses_map.get(u.id, [])
             res.course_access = access_map.get(u.id, [])
+            res.blocked_course_ids = blocked_map.get(u.id, [])
             items.append(res)
 
         return PaginatedUsersResponse(

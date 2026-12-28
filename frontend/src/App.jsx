@@ -53,7 +53,7 @@ function App() {
     />
   );
 
-  if (!user || !token || pathname.includes('/privacidade') || pathname.includes('/termos') || pathname.includes('/excluir-conta') || pathname.includes('/validar-certificado') || pathname.includes('/verify-email') || pathname.includes('/reset-password') || pathname.includes('/register') || window.location.search.includes('token=')) {
+  if (!user || !token || pathname.includes('/privacidade') || pathname.includes('/termos') || pathname.includes('/excluir-conta') || pathname.includes('/validar-certificado') || pathname.includes('/verify-email') || pathname.includes('/reset-password') || pathname.includes('/register') || pathname.includes('/cadastro') || pathname.includes('/criar-conta') || window.location.search.includes('token=')) {
     return publicView;
   }
 

@@ -8,7 +8,7 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 from sqlalchemy import select, delete
 
-from app.models.course import Course, CourseBundle, UserCourse
+from app.models.course import Course, CourseBundle, UserCourse, UserCourseBlock
 from app.core.logger import logger
 
 
@@ -82,27 +82,39 @@ def is_user_course_active(uc: UserCourse) -> bool:
 def get_effective_user_course_ids(db: Session, user_id: int) -> set:
     """
     Retorna o conjunto de IDs de todos os cursos aos quais o aluno possui acesso ativo,
-    incluindo cursos concedidos diretamente e cursos/ferramentas inclusos nos combos adquiridos.
+    incluindo cursos concedidos diretamente, cursos/ferramentas inclusos nos combos adquiridos
+    e cursos gratuitos publicados, subtraindo quaisquer bloqueios individuais do aluno.
     """
+    blocked_rows = db.query(UserCourseBlock.course_id).filter(UserCourseBlock.user_id == user_id).all()
+    blocked_ids = {b[0] for b in blocked_rows}
+
     user_courses = db.query(UserCourse).filter(UserCourse.user_id == user_id).all()
     active_direct_ids = {uc.course_id for uc in user_courses if is_user_course_active(uc)}
-    if not active_direct_ids:
-        return set()
 
-    # Cursos/ferramentas inclusos nos combos que o aluno possui
-    bundled_items = (
-        db.query(CourseBundle.bundled_course_id)
-        .filter(CourseBundle.parent_course_id.in_(active_direct_ids))
+    free_rows = (
+        db.query(Course.id)
+        .filter(Course.is_free == True, Course.is_published == True)
         .all()
     )
-    # Também inclui se o item adquirido for associado bidirecionalmente
-    parent_items = (
-        db.query(CourseBundle.parent_course_id)
-        .filter(CourseBundle.bundled_course_id.in_(active_direct_ids))
-        .all()
-    )
-    extra_ids = {b[0] for b in bundled_items}.union({p[0] for p in parent_items})
-    return active_direct_ids.union(extra_ids)
+    free_ids = {f[0] for f in free_rows}
+
+    extra_ids = set()
+    if active_direct_ids:
+        # Cursos/ferramentas inclusos nos combos que o aluno possui
+        bundled_items = (
+            db.query(CourseBundle.bundled_course_id)
+            .filter(CourseBundle.parent_course_id.in_(active_direct_ids))
+            .all()
+        )
+        # Também inclui se o item adquirido for associado bidirecionalmente
+        parent_items = (
+            db.query(CourseBundle.parent_course_id)
+            .filter(CourseBundle.bundled_course_id.in_(active_direct_ids))
+            .all()
+        )
+        extra_ids = {b[0] for b in bundled_items}.union({p[0] for p in parent_items})
+
+    return active_direct_ids.union(extra_ids).union(free_ids) - blocked_ids
 
 
 def sync_course_bundles(db: Session, parent_course_id: int, bundled_course_ids: Optional[List[int]]) -> None:

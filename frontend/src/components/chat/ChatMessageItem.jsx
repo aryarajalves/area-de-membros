@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Trash2, Shield, Award, User, Star, Pin, MessageSquare, ExternalLink } from 'lucide-react';
+import { Trash2, Shield, Award, User, Star, Pin, MessageSquare, ExternalLink, Pencil } from 'lucide-react';
 import { formatMessageWithMentions, resolveButtonUrl, handleInternalNavigation } from './chatMentionUtils';
 import ChatMessageMediaAttachment from './ChatMessageMediaAttachment';
 import ChatUserEloBadge, { getChatAvatarEloStyle } from './ChatUserEloBadge';
@@ -22,16 +22,9 @@ function getRoleBadge(role) {
 }
 
 export default function ChatMessageItem({
-  message,
-  currentUser,
-  onDeleteMessage,
-  onToggleLike,
-  onToggleFavorite,
-  onTogglePin,
-  onOpenThread,
-  onViewLikes,
-  isHighlighted = false,
-  isInsideThread = false,
+  message, currentUser, onEditMessage, onDeleteMessage, onToggleLike,
+  onToggleFavorite, onTogglePin, onOpenThread, onViewLikes,
+  isHighlighted = false, isInsideThread = false,
 }) {
   const [imgError, setImgError] = useState(false);
   const isOwn = message.user?.id === currentUser?.id;
@@ -150,6 +143,15 @@ export default function ChatMessageItem({
           <span style={{ fontSize: '0.6875rem', color: '#64748b' }}>
             {timeFormatted}
           </span>
+
+          {(message.is_edited || message.edited_at) && !message.is_deleted && (
+            <span
+              data-testid={`edited-badge-${message.id}`}
+              style={{ fontSize: '0.6875rem', color: '#64748b', fontStyle: 'italic' }}
+            >
+              (editada)
+            </span>
+          )}
 
           {/* Badge de Mensagem Fixada */}
           {message.is_pinned && !isInsideThread && (
@@ -432,6 +434,31 @@ export default function ChatMessageItem({
                 color={message.is_pinned ? '#38bdf8' : 'currentColor'}
                 fill={message.is_pinned ? '#38bdf8' : 'none'}
               />
+            </button>
+          )}
+
+          {/* Botão de Editar Mensagem (apenas o autor) */}
+          {(message.can_edit || isOwn) && !message.is_deleted && onEditMessage && (
+            <button
+              type="button"
+              onClick={() => onEditMessage(message)}
+              title="Editar mensagem"
+              data-testid={`edit-msg-btn-${message.id}`}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: '2px 4px',
+                color: '#64748b',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                borderRadius: '4px',
+                transition: 'color 0.15s ease',
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.color = '#38bdf8')}
+              onMouseLeave={(e) => (e.currentTarget.style.color = '#64748b')}
+            >
+              <Pencil size={13} />
             </button>
           )}
 

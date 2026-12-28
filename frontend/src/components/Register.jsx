@@ -100,7 +100,7 @@ export default function Register({
     }
   };
 
-  const redirectToLoginUsedInvite = (targetEmail, message = 'Sua conta já foi criada anteriormente com este convite. Faça login para acessar seus cursos.') => {
+  const redirectToLoginUsedInvite = (targetEmail, message = 'Sua conta já foi criada anteriormente com este convite. Faça login para acessar seus cursos.', attachClaimToken = false) => {
     localStorage.removeItem('auth_token');
     localStorage.removeItem('auth_user');
     const cleanEmail = (targetEmail || '').trim();
@@ -108,9 +108,17 @@ export default function Register({
       localStorage.setItem('prefill_login_email', cleanEmail);
     }
     addToast(message, 'info');
-    const loginUrl = cleanEmail
-      ? `/login?convite=usado&email=${encodeURIComponent(cleanEmail)}`
-      : '/login?convite=usado';
+    const params = new URLSearchParams();
+    if (attachClaimToken && token) {
+      params.set('convite', 'resgatar');
+      params.set('invite_token', token);
+    } else {
+      params.set('convite', 'usado');
+    }
+    if (cleanEmail) {
+      params.set('email', cleanEmail);
+    }
+    const loginUrl = `/login?${params.toString()}`;
     if (typeof window !== 'undefined') {
       window.history.replaceState({}, document.title, loginUrl);
     }
@@ -255,9 +263,13 @@ export default function Register({
           lowerMsg.includes('e-mail já') ||
           lowerMsg.includes('email já');
         if (isEmailAlreadyRegistered) {
+          const canClaim = Boolean(inviteInfo?.allow_existing_users);
           redirectToLoginUsedInvite(
             email,
-            'Este e-mail já está cadastrado! Redirecionando para a tela de login...'
+            canClaim
+              ? 'Este e-mail já está cadastrado! Faça login para liberar automaticamente o acesso ao(s) curso(s) deste convite.'
+              : 'Este e-mail já está cadastrado! Redirecionando para a tela de login...',
+            canClaim
           );
           return;
         }

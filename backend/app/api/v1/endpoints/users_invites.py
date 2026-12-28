@@ -6,13 +6,15 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
-from app.api.v1.endpoints.users_deps import require_admin_or_superadmin
+from app.api.v1.endpoints.users_deps import get_current_user, require_admin_or_superadmin
 from app.core.database import get_db
 from app.core.logger import logger
 from app.models.course import UserCourse
-from app.models.user import Invite, RegistrationVerification, User
+from app.models.user import Invite, InviteRedemption, RegistrationVerification, User
 from app.schemas.user import (
     BulkDeleteRequest,
+    ClaimInviteRequest,
+    ClaimInviteResponse,
     CourseAccessItem,
     InviteCreate,
     InviteResponse,
@@ -26,6 +28,14 @@ from app.schemas.user import (
 )
 from app.services.course_access_utils import _parse_invite_courses, calculate_course_expiration
 from app.services.course_bundle_service import grant_bundle_access_for_user
+from app.services.invite_service import (
+    claim_invite_for_existing_user,
+    grant_invite_courses_to_user,
+    is_invite_collective,
+    is_invite_exhausted,
+    is_invite_expired,
+    record_invite_use,
+)
 
 router = APIRouter()
 
@@ -72,12 +82,18 @@ def create_invite(
         ]
         allowed_courses_json = json.dumps(access_items)
 
+    normalized_max_uses = 0 if (invite_in.max_uses is None or invite_in.max_uses <= 0) else int(invite_in.max_uses)
+    allow_existing = bool(invite_in.allow_existing_users) if invite_in.role == "aluno" else False
+
     invite = Invite(
         token=token,
         role=invite_in.role,
         expires_at=expires_at,
         is_used=False,
-        allowed_course_ids=allowed_courses_json
+        allowed_course_ids=allowed_courses_json,
+        max_uses=normalized_max_uses,
+        uses_count=0,
+        allow_existing_users=allow_existing,
     )
     db.add(invite)
     db.commit()
@@ -150,6 +166,7 @@ def delete_invite(
     if not target_invite:
         raise HTTPException(status_code=404, detail="Convite não encontrado.")
 
+    db.query(InviteRedemption).filter(InviteRedemption.invite_id == target_invite.id).delete(synchronize_session=False)
     db.delete(target_invite)
     db.commit()
     return {"message": "Convite excluído com sucesso."}
@@ -168,6 +185,7 @@ def bulk_delete_invites(
     if not data.ids:
         raise HTTPException(status_code=400, detail="Nenhum convite selecionado.")
 
+    db.query(InviteRedemption).filter(InviteRedemption.invite_id.in_(data.ids)).delete(synchronize_session=False)
     invites_to_delete = db.query(Invite).filter(Invite.id.in_(data.ids)).all()
     deleted_count = len(invites_to_delete)
     for inv in invites_to_delete:
@@ -187,19 +205,57 @@ def validate_invite(token: str, db: Session = Depends(get_db)):
     invite = db.query(Invite).filter(Invite.token == token).first()
     if not invite:
         return InviteValidateResponse(valid=False, detail="Convite não encontrado.")
-    if invite.is_used:
-        return InviteValidateResponse(valid=False, already_used=True, used_by_email=invite.used_by_email, detail="Este convite já foi utilizado.")
 
-    if invite.expires_at is not None:
-        now = datetime.now(timezone.utc)
-        expires_at = invite.expires_at
-        if expires_at.tzinfo is None:
-            expires_at = expires_at.replace(tzinfo=timezone.utc)
+    collective = is_invite_collective(invite)
+    allow_existing = bool(getattr(invite, "allow_existing_users", False))
+    max_uses = getattr(invite, "max_uses", 1)
+    uses_count = getattr(invite, "uses_count", 0) or 0
 
-        if now > expires_at:
-            return InviteValidateResponse(valid=False, is_expired=True, detail="Este convite expirou.")
+    if is_invite_exhausted(invite):
+        return InviteValidateResponse(
+            valid=False,
+            already_used=True,
+            used_by_email=None if collective else invite.used_by_email,
+            max_uses=max_uses,
+            uses_count=uses_count,
+            allow_existing_users=allow_existing,
+            is_collective=collective,
+            detail="Este convite atingiu o limite máximo de usos." if collective else "Este convite já foi utilizado.",
+        )
 
-    return InviteValidateResponse(valid=True, role=invite.role)
+    if is_invite_expired(invite):
+        return InviteValidateResponse(
+            valid=False,
+            is_expired=True,
+            max_uses=max_uses,
+            uses_count=uses_count,
+            allow_existing_users=allow_existing,
+            is_collective=collective,
+            detail="Este convite expirou.",
+        )
+
+    return InviteValidateResponse(
+        valid=True,
+        role=invite.role,
+        max_uses=max_uses,
+        uses_count=uses_count,
+        allow_existing_users=allow_existing,
+        is_collective=collective,
+    )
+
+
+@router.post(
+    "/invites/claim",
+    response_model=ClaimInviteResponse,
+    summary="Resgatar Cursos de Convite com Conta Existente",
+    description="Libera os cursos de um convite para o usuário já autenticado quando o convite permite contas existentes.",
+)
+def claim_invite(
+    data: ClaimInviteRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return claim_invite_for_existing_user(db, data.token, current_user)
 
 
 invites_router = APIRouter(prefix="/invites", tags=["Convites"])
@@ -208,6 +264,7 @@ invites_router.add_api_route("", list_invites, methods=["GET"], response_model=P
 invites_router.add_api_route("/{invite_id}", delete_invite, methods=["DELETE"])
 invites_router.add_api_route("/bulk-delete", bulk_delete_invites, methods=["POST"])
 invites_router.add_api_route("/validate", validate_invite, methods=["GET"], response_model=InviteValidateResponse)
+invites_router.add_api_route("/claim", claim_invite, methods=["POST"], response_model=ClaimInviteResponse)
 
 
 @router.post("/register", response_model=RegisterInitiateResponse, status_code=status.HTTP_200_OK, summary="Iniciar Cadastro com Convite")
@@ -215,16 +272,11 @@ async def register_user(request: Request, data: RegisterWithInvite, db: Session 
     invite = db.query(Invite).filter(Invite.token == data.token).first()
     if not invite:
         raise HTTPException(status_code=400, detail="Convite não encontrado.")
-    if invite.is_used:
-        raise HTTPException(status_code=400, detail="Este convite já foi utilizado.")
+    if is_invite_exhausted(invite):
+        raise HTTPException(status_code=400, detail="Este convite já atingiu o limite máximo de usos.")
 
-    if invite.expires_at is not None:
-        now = datetime.now(timezone.utc)
-        expires_at = invite.expires_at
-        if expires_at.tzinfo is None:
-            expires_at = expires_at.replace(tzinfo=timezone.utc)
-        if now > expires_at:
-            raise HTTPException(status_code=400, detail="Este convite expirou.")
+    if is_invite_expired(invite):
+        raise HTTPException(status_code=400, detail="Este convite expirou.")
 
     if data.password_confirm is not None and data.password != data.password_confirm:
         raise HTTPException(
@@ -289,7 +341,7 @@ def verify_registration(data: VerifyCodeRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="Código de verificação inválido.")
 
     invite = db.query(Invite).filter(Invite.token == verification.invite_token).first()
-    if not invite or invite.is_used:
+    if not invite or is_invite_exhausted(invite):
         raise HTTPException(status_code=400, detail="O convite associado já foi utilizado ou é inválido.")
 
     existing = db.query(User).filter(User.email == verification.email).first()
@@ -306,26 +358,10 @@ def verify_registration(data: VerifyCodeRequest, db: Session = Depends(get_db)):
     )
     db.add(new_user)
     verification.is_used = True
-    invite.is_used = True
-    invite.used_by_email = verification.email
     db.flush()
 
-    if invite.allowed_course_ids:
-        _, c_access = _parse_invite_courses(invite.allowed_course_ids)
-        seen_cids = set()
-        for item in c_access:
-            if item.course_id in seen_cids:
-                continue
-            seen_cids.add(item.course_id)
-            dur = item.access_duration or "lifetime"
-            exp = calculate_course_expiration(dur, now)
-            db.add(UserCourse(
-                user_id=new_user.id,
-                course_id=item.course_id,
-                access_duration=dur,
-                expires_at=exp
-            ))
-        grant_bundle_access_for_user(db, new_user.id, list(seen_cids))
+    record_invite_use(db, invite, new_user)
+    grant_invite_courses_to_user(db, new_user, invite, now)
 
     db.commit()
     db.refresh(new_user)

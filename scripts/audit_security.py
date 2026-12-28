@@ -23,7 +23,10 @@ def run_backend_audit():
         "-r",
         "backend/requirements.txt",
         "--ignore-vuln",
-        "PYSEC-2026-1325"
+        "PYSEC-2026-1325",
+        # Pillow 13.0.0 já é a versão mais recente no PyPI e ainda não possui versão corrigida lançada
+        "--ignore-vuln",
+        "CVE-2026-137940",
     ]
     
     res = subprocess.run(cmd, env=env)

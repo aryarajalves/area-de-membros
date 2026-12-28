@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles, Loader2, Shield, ListOrdered } from 'lucide-react';
+import { Sparkles, Loader2, Shield, ListOrdered, Gift } from 'lucide-react';
 import CourseTypeSelector from './CourseTypeSelector';
 import CourseReleaseScheduleCard from './CourseReleaseScheduleCard';
 import ExpandableTextarea from '../common/ExpandableTextarea';
@@ -17,6 +17,8 @@ export default function CourseModalInfoTab({
   setOrderIndex,
   watermarkEnabled = true,
   setWatermarkEnabled,
+  isFree = false,
+  setIsFree,
   releaseType = 'immediate',
   setReleaseType,
   releaseDate = '',
@@ -133,6 +135,102 @@ export default function CourseModalInfoTab({
           }
         />
       </div>
+
+      {typeof setIsFree === 'function' && (
+        <div
+          data-testid="course-is-free-card"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '14px',
+            padding: '12px 14px',
+            marginTop: '6px',
+            borderRadius: '10px',
+            backgroundColor: isFree
+              ? (isLightBg ? '#ecfdf5' : 'rgba(16, 185, 129, 0.08)')
+              : (isLightBg ? '#f8fafc' : 'rgba(255, 255, 255, 0.03)'),
+            border: isFree
+              ? '1px solid rgba(16, 185, 129, 0.45)'
+              : (isLightBg ? '1px solid #e2e8f0' : '1px solid rgba(255, 255, 255, 0.1)'),
+            transition: 'all 0.2s ease'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', minWidth: 0 }}>
+            <div
+              style={{
+                width: '32px',
+                height: '32px',
+                borderRadius: '8px',
+                backgroundColor: isFree ? 'rgba(16, 185, 129, 0.18)' : 'rgba(148, 163, 184, 0.12)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: isFree ? '#10b981' : '#94a3b8',
+                flexShrink: 0,
+                marginTop: '1px'
+              }}
+            >
+              <Gift size={16} />
+            </div>
+            <div>
+              <div style={{ fontSize: '13px', fontWeight: 700, color: textColor || '#f8fafc', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span>{itemType === 'tool' ? 'Ferramenta Gratuita (Isca Digital)' : 'Curso Gratuito (Isca Digital)'}</span>
+                <span
+                  style={{
+                    fontSize: '10px',
+                    fontWeight: 700,
+                    padding: '1px 7px',
+                    borderRadius: '999px',
+                    backgroundColor: isFree ? 'rgba(16, 185, 129, 0.2)' : 'rgba(148, 163, 184, 0.15)',
+                    color: isFree ? '#34d399' : '#94a3b8',
+                    border: isFree ? '1px solid rgba(16, 185, 129, 0.4)' : '1px solid rgba(148, 163, 184, 0.25)'
+                  }}
+                >
+                  {isFree ? 'Gratuito para Todos' : 'Produto Pago'}
+                </span>
+              </div>
+              <div style={{ fontSize: '11.5px', color: isLightBg ? '#64748b' : '#94a3b8', marginTop: '2px', lineHeight: 1.4 }}>
+                Libera acesso automático para todos os alunos ativos da comunidade (atuais e futuros). Você ainda pode bloquear individualmente na edição do aluno.
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={Boolean(isFree)}
+            data-testid="course-is-free-toggle"
+            onClick={() => setIsFree(!isFree)}
+            style={{
+              width: '44px',
+              height: '24px',
+              borderRadius: '999px',
+              backgroundColor: isFree ? '#10b981' : (isLightBg ? '#cbd5e1' : '#334155'),
+              border: 'none',
+              padding: '2px',
+              cursor: 'pointer',
+              position: 'relative',
+              flexShrink: 0,
+              transition: 'background-color 0.2s ease'
+            }}
+            title={isFree ? 'Clique para tornar este produto pago' : 'Clique para liberar gratuitamente para toda a comunidade'}
+          >
+            <span
+              style={{
+                display: 'block',
+                width: '20px',
+                height: '20px',
+                borderRadius: '50%',
+                backgroundColor: '#ffffff',
+                transform: isFree ? 'translateX(20px)' : 'translateX(0)',
+                transition: 'transform 0.2s ease',
+                boxShadow: '0 1px 3px rgba(0, 0, 0, 0.3)'
+              }}
+            />
+          </button>
+        </div>
+      )}
 
       {itemType !== 'tool' && typeof setWatermarkEnabled === 'function' && (
         <div

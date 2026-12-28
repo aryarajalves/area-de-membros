@@ -16,6 +16,7 @@ from app.schemas.user import CourseAccessItem, Token, UserResponse
 from app.services.course_access_utils import calculate_course_expiration, _parse_invite_courses
 from app.services.course_bundle_service import grant_bundle_access_for_user
 from app.services.email import send_verification_email
+from app.services.invite_service import grant_invite_courses_to_user, is_invite_exhausted, record_invite_use
 
 VERIFICATION_LINK_EXPIRATION_MINUTES = 30
 
@@ -205,7 +206,7 @@ def confirm_verification_by_token(db: Session, token: str) -> Token:
     invite = None
     if verification.invite_token:
         invite = db.query(Invite).filter(Invite.token == verification.invite_token).first()
-        if not invite or invite.is_used:
+        if not invite or is_invite_exhausted(invite):
             raise HTTPException(status_code=400, detail="O convite associado já foi utilizado ou é inválido.")
 
     new_user = User(
@@ -221,15 +222,11 @@ def confirm_verification_by_token(db: Session, token: str) -> Token:
     )
     db.add(new_user)
     verification.is_used = True
-
-    if invite is not None:
-        invite.is_used = True
-        invite.used_by_email = verification.email
-
     db.flush()
 
     if invite is not None:
-        _assign_invite_courses(db, new_user, invite, now)
+        record_invite_use(db, invite, new_user)
+        grant_invite_courses_to_user(db, new_user, invite, now)
 
     db.commit()
     db.refresh(new_user)

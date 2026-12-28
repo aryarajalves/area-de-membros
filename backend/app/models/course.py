@@ -18,6 +18,7 @@ class Course(Base):
     cover_image_position = Column(Integer, default=50, nullable=False)
     bg_color = Column(String, default="#090d16", nullable=True)
     is_published = Column(Boolean, default=True)
+    is_free = Column(Boolean, default=False, nullable=False, index=True)
     sales_page_url = Column(String, nullable=True)
     order_index = Column(Integer, default=0, index=True)
     agentflow_kb_id = Column(Integer, nullable=True)
@@ -78,6 +79,19 @@ class UserCourse(Base):
     access_duration = Column(String, default="lifetime", nullable=True)  # 'lifetime', '1_month', '3_months', '6_months', '1_year', '2_years', '3_years'
     expires_at = Column(DateTime, nullable=True)  # None = Vitalício
     created_at = Column(DateTime, default=utc_now)
+
+
+class UserCourseBlock(Base):
+    __tablename__ = "user_course_blocks"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    course_id = Column(Integer, ForeignKey("courses.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at = Column(DateTime, default=utc_now)
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "course_id", name="uq_user_course_block"),
+    )
 
 
 class Module(Base):

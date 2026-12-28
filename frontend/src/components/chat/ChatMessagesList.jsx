@@ -11,6 +11,7 @@ export default function ChatMessagesList({
   loading = false,
   currentUser,
   selectedChannel,
+  onEditMessage,
   onDeleteMessage,
   onToggleLike,
   onToggleFavorite,
@@ -196,6 +197,7 @@ export default function ChatMessagesList({
               <ChatMessageItem
                 message={msg}
                 currentUser={currentUser}
+                onEditMessage={onEditMessage}
                 onDeleteMessage={onDeleteMessage}
                 onToggleLike={onToggleLike}
                 onToggleFavorite={onToggleFavorite}

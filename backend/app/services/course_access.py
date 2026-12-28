@@ -7,7 +7,7 @@ from typing import Optional, List, Dict, Any, Tuple
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from app.models.course import Course, UserCourse
+from app.models.course import Course, UserCourse, UserCourseBlock
 from app.services.course_bundle_service import get_effective_user_course_ids, sync_course_bundles
 from app.services.chat_ws_manager import chat_manager
 from app.services.storage import delete_media_file
@@ -187,7 +187,17 @@ def attach_course_schedule_state(courses: List[Course]) -> None:
 
 
 def verify_student_course_access(db: Session, user_id: int, course_id: int) -> None:
-    """Valida se o aluno possui acesso liberado e vigente ao curso e se o curso não está fechado/agendado."""
+    """Valida se o aluno possui acesso liberado e vigente ao curso, sem bloqueio individual e sem bloqueio programado."""
+    blocked = db.query(UserCourseBlock).filter(
+        UserCourseBlock.user_id == user_id,
+        UserCourseBlock.course_id == course_id,
+    ).first()
+    if blocked:
+        raise HTTPException(
+            status_code=403,
+            detail="Seu acesso a este curso foi bloqueado pelo administrador."
+        )
+
     course = db.query(Course).filter(Course.id == course_id).first()
     if course:
         locked, unlock_at = is_course_locked_by_schedule(course)
@@ -210,7 +220,7 @@ def verify_student_course_access(db: Session, user_id: int, course_id: int) -> N
     if uc and is_user_course_active(uc):
         return
 
-    # Se não tem direto, verifica se possui acesso ativo via pacote/combo
+    # Se não tem direto, verifica se possui acesso ativo via pacote/combo ou curso gratuito
     effective_ids = get_effective_user_course_ids(db, user_id)
     if course_id in effective_ids:
         return
@@ -240,6 +250,8 @@ def apply_course_update_fields(db: Session, course: Course, course_update: Any) 
         course.bg_color = course_update.bg_color or "#090d16"
     if course_update.is_published is not None:
         course.is_published = course_update.is_published
+    if getattr(course_update, "is_free", None) is not None:
+        course.is_free = bool(course_update.is_free)
     if course_update.sales_page_url is not None:
         course.sales_page_url = course_update.sales_page_url.strip() if course_update.sales_page_url else None
     if course_update.order_index is not None:

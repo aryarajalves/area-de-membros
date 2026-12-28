@@ -113,7 +113,7 @@ Este documento registra as decisÃµes de regras de negÃ³cio da plataforma par
 
 ## 0.2. Módulo de Astrologia e Signos Zodiacais (Exclusivo Super Admin)
 - **Ativação Restrita ao Super Admin:**
-  - Configurado na aba de **Configurações > Marca / White Label** através do switch/toggle *"Módulo de Astrologia & Signos Zodiacais"*.
+  - Configurado na aba de **Configurações > Meu Perfil** através do switch/toggle *"Módulo de Astrologia & Signos Zodiacais"* (junto com os controles administrativos de *Acesso ao Feed da Comunidade* e *Acesso a Vagas & Serviços*).
   - Apenas o Super Admin (`role == 'superadmin'`) visualiza esse card e tem permissão no backend (`PATCH /api/v1/whitelabel`) para alterar a chave `is_astrology_platform`. Qualquer outro perfil tentando alterar recebe `403 Forbidden`.
 - **Comportamento Padrão de Isolamento:**
   - Por padrão, `is_astrology_platform = false`. Em qualquer instalação padrão (não-astrológica), todos os recursos e badges de signos permanecem 100% invisíveis.
@@ -208,6 +208,16 @@ Este documento registra as decisÃµes de regras de negÃ³cio da plataforma par
 ---
 
 ## 1. GestÃ£o de Cursos e Controle de Acesso por Aluno
+- **Cursos Gratuitos (Isca Digital — `is_free`):**
+  - Qualquer curso ou ferramenta pode ser marcado como **Gratuito (Isca Digital)** no modal de criação/edição (`CourseModalInfoTab`).
+  - **Modelo Dinâmico de Liberação:** Todo curso marcado como gratuito (`is_free = True` e `is_published = True`) fica liberado automaticamente para **todos os alunos ativos** da comunidade (atuais e futuros), sem necessidade de matrícula individual em `UserCourse`.
+  - **Reversão Automática:** Caso o administrador desmarque a opção "Gratuito", alunos que não possuem matrícula paga (`UserCourse`) perdem o acesso automaticamente.
+  - **Bloqueio Individual por Aluno (`user_course_blocks`):** Mesmo em cursos gratuitos, o administrador pode bloquear o acesso de um aluno específico na tela de edição do usuário (`EditUserRoleModal`), mantendo a conta do aluno ativa no restante da comunidade. O bloqueio individual sempre prevalece sobre o acesso gratuito, combo ou matrícula, retornando `HTTP 403` no backend e atualizando em tempo real via WebSocket (`courses_access_updated`).
+  - **Recursos Liberados:** Alunos com acesso via curso gratuito utilizam normalmente comentários das aulas, gamificação/ranking e comunidade (feed/chat). Caso um módulo use liberação programada (*drip content* por dias), a data de criação da conta (`user.created_at`) é usada como referência.
+- **Link Direto de Cadastro Gratuito (`/cadastro` e `/criar-conta`) e Convites Coletivos (`max_uses`, `allow_existing_users`):**
+  - Acessar `/cadastro` ou `/criar-conta` abre diretamente o formulário público de criação de conta gratuita (`PublicRegisterCard`), onde todos os leads entram na comunidade com acesso automático aos cursos gratuitos. O gestor dispõe do botão **"Link Cadastro Gratuito"** em *Gestão de Usuários* para copiar o link com 1 clique.
+  - Na criação de convites (`POST /api/v1/auth/invites`), o gestor pode definir **Quantidade de usos** (`1` uso único, `0`/ilimitado ou limite personalizado `N` pessoas) e a opção **"Liberar curso também para quem já possui conta"** (`allow_existing_users`).
+  - Quando alguém que já possui conta tenta se cadastrar por um link de convite, é redirecionado automaticamente para a tela de login; se o convite tiver `allow_existing_users = True`, o sistema anexa o token e, após o login válido, resgata e libera os cursos do convite via `POST /api/v1/auth/invites/claim` (com proteção idempotente em `invite_redemptions` para não duplicar usos).
 - **Visibilidade de Cursos:** A visibilidade de um curso **NÃO** Ã© definida globalmente no curso para todos os alunos. Cada aluno tem sua prÃ³pria lista de cursos aos quais possui acesso liberado e seu respectivo prazo de validade individual por produto.
 - **Redirecionamento ao Clicar em Links de Cursos (Chat, Favoritos e Links Diretos):**
   - **Com Acesso Liberado / Comprado (ou Administrador):** O usuário é redirecionado instantaneamente para **dentro do curso** (abrindo a sala de aula interativa `CourseClassroom` no SPA).

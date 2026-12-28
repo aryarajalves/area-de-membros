@@ -8,6 +8,7 @@ export function useChatSocket({
   currentUser,
   selectedChannel,
   onNewMessage,
+  onMessageEdited,
   onMessageDeleted,
   onMessageLiked,
   onMessagePinned,
@@ -27,6 +28,7 @@ export function useChatSocket({
 
   const callbacksRef = useRef({
     onNewMessage,
+    onMessageEdited,
     onMessageDeleted,
     onMessageLiked,
     onMessagePinned,
@@ -35,6 +37,7 @@ export function useChatSocket({
 
   callbacksRef.current = {
     onNewMessage,
+    onMessageEdited,
     onMessageDeleted,
     onMessageLiked,
     onMessagePinned,
@@ -97,6 +100,11 @@ export function useChatSocket({
             window.dispatchEvent(new CustomEvent('chat_unread_updated'));
             window.dispatchEvent(new CustomEvent('notifications_updated'));
             window.dispatchEvent(new CustomEvent('dm_updated'));
+          } else if (type === 'message_edited' && data?.message_id) {
+            if (isCurrentChan && callbacksRef.current.onMessageEdited) {
+              callbacksRef.current.onMessageEdited(data);
+            }
+            window.dispatchEvent(new CustomEvent('chat_message_edited', { detail: data }));
           } else if (type === 'message_deleted' && data?.message_id) {
             if (isCurrentChan && callbacksRef.current.onMessageDeleted) {
               callbacksRef.current.onMessageDeleted(data.message_id);

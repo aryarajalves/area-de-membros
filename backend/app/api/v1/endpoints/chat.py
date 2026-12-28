@@ -15,7 +15,7 @@ from app.models.user import User
 from app.models.course import Course, UserCourse
 from app.models.chat import ChatMessage, ChatMessageLike, ChatMessageFavorite, ChatMessageMention
 from app.schemas.chat import (
-    ChatChannelItem, ChatMessageResponse, ChatMessageCreate, ChatUser,
+    ChatChannelItem, ChatMessageResponse, ChatMessageCreate, ChatMessageUpdate, ChatUser,
     ChatMessageLikeToggleResponse, ChatMessageFavoriteToggleResponse,
     ChatMentionNotificationItem, ChatNotificationItem, ChatNotificationCountsResponse,
     ChatMentionContactItem, ChatDmConversationItem, ChatUnreadSummaryResponse,
@@ -247,6 +247,9 @@ def get_channel_messages(
                 created_at=msg.created_at,
                 user=user_info,
                 can_delete=can_del,
+                can_edit=(msg.user_id == current_user.id and not bool(msg.is_deleted)),
+                is_edited=bool(msg.edited_at),
+                edited_at=msg.edited_at,
                 is_deleted=bool(msg.is_deleted),
                 deleted_at=msg.deleted_at,
                 deleted_by_user_id=msg.deleted_by_user_id,
@@ -307,6 +310,9 @@ def get_pinned_message(
         created_at=msg.created_at,
         user=user_info,
         can_delete=is_privileged or (msg.user_id == current_user.id),
+        can_edit=(msg.user_id == current_user.id and not bool(msg.is_deleted)),
+        is_edited=bool(msg.edited_at),
+        edited_at=msg.edited_at,
     )
 
 
@@ -450,6 +456,9 @@ def send_chat_message(
             created_at=new_msg.created_at,
             user=user_info,
             can_delete=True,
+            can_edit=True,
+            is_edited=False,
+            edited_at=None,
         )
 
         chat_manager.broadcast_sync(
@@ -661,6 +670,129 @@ def toggle_pin_chat_message(
         course_id=msg.course_id,
     )
     return resp_pin
+
+
+@router.patch(
+    "/messages/{message_id}",
+    response_model=ChatMessageResponse,
+    summary="Editar Mensagem do Chat"
+)
+def edit_chat_message(
+    message_id: int,
+    payload: ChatMessageUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Permite que o autor edite o texto de sua própria mensagem no chat."""
+    msg = db.query(ChatMessage).filter(ChatMessage.id == message_id).first()
+    if not msg:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Mensagem não encontrada.",
+        )
+
+    if msg.is_deleted:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Não é possível editar uma mensagem apagada.",
+        )
+
+    if msg.user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Você só pode editar suas próprias mensagens.",
+        )
+
+    if not check_channel_access(current_user, msg.channel_type, msg.course_id, db):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Acesso não autorizado ao canal da mensagem.",
+        )
+
+    cleaned_text = (payload.message or "").strip()
+    if not cleaned_text:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A mensagem não pode ficar vazia.",
+        )
+
+    try:
+        now_utc = datetime.now(timezone.utc)
+        msg.message = encrypt_dm_message(cleaned_text) if msg.channel_type == "dm" else cleaned_text
+        msg.edited_at = now_utc
+        db.commit()
+        db.refresh(msg)
+
+        logger.info(
+            f"Mensagem ID {message_id} editada pelo autor {current_user.email} (ID {current_user.id})"
+        )
+
+        g_map = get_users_gamification_map(db, [current_user.id])
+        user_info = build_chat_user(current_user, g_map.get(current_user.id))
+        likes_count = db.query(func.count(ChatMessageLike.id)).filter(ChatMessageLike.message_id == msg.id).scalar() or 0
+        liked_by_me = db.query(ChatMessageLike).filter(
+            ChatMessageLike.message_id == msg.id,
+            ChatMessageLike.user_id == current_user.id,
+        ).first() is not None
+        is_fav = db.query(ChatMessageFavorite).filter(
+            ChatMessageFavorite.message_id == msg.id,
+            ChatMessageFavorite.user_id == current_user.id,
+        ).first() is not None
+        reply_count = db.query(func.count(ChatMessage.id)).filter(ChatMessage.parent_id == msg.id).scalar() or 0
+
+        resp = ChatMessageResponse(
+            id=msg.id,
+            channel_type=msg.channel_type,
+            course_id=msg.course_id,
+            parent_id=msg.parent_id,
+            recipient_id=msg.recipient_id,
+            dm_thread_admin_id=msg.dm_thread_admin_id,
+            message=cleaned_text,
+            media_url=msg.media_url,
+            media_type=msg.media_type,
+            button_text=msg.button_text,
+            button_url=msg.button_url,
+            button_action_type=msg.button_action_type,
+            is_pinned=bool(msg.is_pinned),
+            pinned_at=msg.pinned_at,
+            pinned_by_user_id=msg.pinned_by_user_id,
+            is_read=bool(msg.is_read),
+            read_at=msg.read_at,
+            likes_count=likes_count,
+            liked_by_me=liked_by_me,
+            is_favorited=is_fav,
+            reply_count=reply_count,
+            created_at=msg.created_at,
+            user=user_info,
+            can_delete=True,
+            can_edit=True,
+            is_edited=True,
+            edited_at=msg.edited_at,
+            is_deleted=False,
+        )
+
+        chat_manager.broadcast_sync(
+            "message_edited",
+            {
+                "message_id": msg.id,
+                "parent_id": msg.parent_id,
+                "message": cleaned_text,
+                "edited_at": msg.edited_at.isoformat() if msg.edited_at else now_utc.isoformat(),
+                "is_edited": True,
+            },
+            channel_type=msg.channel_type,
+            course_id=msg.course_id,
+        )
+        return resp
+    except HTTPException:
+        raise
+    except Exception as exc:
+        db.rollback()
+        logger.error(f"Erro ao editar mensagem {message_id}: {exc}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Erro interno ao editar mensagem.",
+        )
 
 
 @router.delete(

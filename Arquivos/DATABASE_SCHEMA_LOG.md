@@ -1550,3 +1550,32 @@ ecording_url: VARCHAR(1024).
 - **Coluna adicionada:** `qa_generator_version INTEGER NULL DEFAULT 1`
 - **Script:** `backend/scripts/migrate_add_qa_generator_version.py`
 - **Auto-migração no startup:** incluída em `backend/app/services/startup_migrations.py` (PostgreSQL e SQLite)
+
+
+## 2026-12-28 — Cursos Gratuitos (Isca Digital) e Bloqueio Individual por Aluno
+- **Tabela alterada:** `courses`
+  - Coluna adicionada: `is_free BOOLEAN NOT NULL DEFAULT FALSE` (índice `ix_courses_is_free`).
+- **Tabela criada:** `user_course_blocks`
+  - Colunas: `id`, `user_id` (FK `users.id` ON DELETE CASCADE), `course_id` (FK `courses.id` ON DELETE CASCADE), `created_at`
+  - Restrição: `UniqueConstraint(user_id, course_id, name="uq_user_course_block")`
+  - Índices: `ix_user_course_blocks_user_id`, `ix_user_course_blocks_course_id`
+- **Script:** `backend/scripts/2026_12_28_add_free_courses_and_blocks.py`
+- **Auto-migração no startup:** incluída em `backend/app/services/startup_migrations.py` (PostgreSQL e SQLite)
+
+
+## 2026-12-28 — Edição de Mensagens no Chat da Comunidade
+- **Tabela alterada:** `chat_messages`
+  - Coluna adicionada: `edited_at TIMESTAMP WITH TIME ZONE NULL`
+- **Script:** `backend/scripts/2026_12_28_add_chat_message_edited_at.py`
+- **Auto-migração no startup:** incluída em `backend/app/services/startup_migrations.py` (PostgreSQL e SQLite)
+
+
+## 2026-12-28 — Convites Coletivos (Reutilizáveis) e Resgate por Contas Existentes
+- **Tabela alterada:** `invites`
+  - Colunas adicionadas: `max_uses INTEGER DEFAULT 1` (0/NULL = ilimitado), `uses_count INTEGER NOT NULL DEFAULT 0`, `allow_existing_users BOOLEAN NOT NULL DEFAULT FALSE`
+- **Tabela criada:** `invite_redemptions`
+  - Colunas: `id`, `invite_id` (FK `invites.id` ON DELETE CASCADE), `user_id` (FK `users.id` ON DELETE CASCADE), `created_at`
+  - Restrição: `UniqueConstraint(invite_id, user_id, name="uq_invite_redemption_user")`
+  - Índices: `ix_invite_redemptions_invite_id`, `ix_invite_redemptions_user_id`
+- **Script:** `backend/scripts/2026_12_28_add_collective_invites.py`
+- **Auto-migração no startup:** incluída em `backend/app/services/startup_migrations.py` (PostgreSQL e SQLite)

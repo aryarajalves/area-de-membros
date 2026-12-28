@@ -149,11 +149,41 @@ export default function InviteTableTab({
                       )}
                     </td>
                     <td>
-                      {inv.is_used ? (
-                        <span className="font-semibold text-primary">{inv.used_by_email || 'Usuário registrado'}</span>
-                      ) : (
-                        <span className="text-muted">Ainda não utilizado</span>
-                      )}
+                      {(() => {
+                        const isUnlimited = inv.max_uses === null || inv.max_uses === 0;
+                        const isCollective = isUnlimited || (inv.max_uses && inv.max_uses > 1);
+                        const usesCount = inv.uses_count || (inv.is_used ? 1 : 0);
+                        return (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                            {isCollective ? (
+                              <span className="font-semibold text-primary" data-testid={`invite-uses-count-${inv.id}`}>
+                                {isUnlimited ? `${usesCount} uso(s) • Ilimitado` : `${usesCount} / ${inv.max_uses} usos`}
+                              </span>
+                            ) : inv.is_used ? (
+                              <span className="font-semibold text-primary">{inv.used_by_email || 'Usuário registrado'}</span>
+                            ) : (
+                              <span className="text-muted">Ainda não utilizado</span>
+                            )}
+                            {inv.allow_existing_users && (
+                              <span
+                                data-testid={`invite-existing-badge-${inv.id}`}
+                                style={{
+                                  fontSize: '10.5px',
+                                  fontWeight: 700,
+                                  color: '#059669',
+                                  background: 'rgba(16, 185, 129, 0.14)',
+                                  border: '1px solid rgba(16, 185, 129, 0.35)',
+                                  borderRadius: '999px',
+                                  padding: '1px 7px',
+                                  width: 'fit-content',
+                                }}
+                              >
+                                + Contas existentes
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td className="text-secondary" data-testid={`invite-created-at-${inv.id}`}>
                       {formatBrasiliaDateTime(inv.created_at)}

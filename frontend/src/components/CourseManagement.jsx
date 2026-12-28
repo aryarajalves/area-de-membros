@@ -39,7 +39,7 @@ export default function CourseManagement({ currentUser, onCourseViewChange, bgCo
     orderIndex, setOrderIndex, agentflowKbId, setAgentflowKbId,
     agentflowKbName, setAgentflowKbName, itemType, setItemType,
     toolUrl, setToolUrl, bundledCourseIds, setBundledCourseIds,
-    bundleTitle, setBundleTitle, watermarkEnabled, setWatermarkEnabled,
+    bundleTitle, setBundleTitle, watermarkEnabled, setWatermarkEnabled, isFree, setIsFree,
     releaseType, setReleaseType, releaseDate, setReleaseDate,
     channelReleaseType, setChannelReleaseType, channelReleaseDate, setChannelReleaseDate,
     lockedChannels, setLockedChannels, uploading, saving,
@@ -346,6 +346,7 @@ export default function CourseManagement({ currentUser, onCourseViewChange, bgCo
         bundledCourseIds={bundledCourseIds} setBundledCourseIds={setBundledCourseIds}
         bundleTitle={bundleTitle} setBundleTitle={setBundleTitle}
         watermarkEnabled={watermarkEnabled} setWatermarkEnabled={setWatermarkEnabled}
+        isFree={isFree} setIsFree={setIsFree}
         releaseType={releaseType} setReleaseType={setReleaseType}
         releaseDate={releaseDate} setReleaseDate={setReleaseDate}
         channelReleaseType={channelReleaseType} setChannelReleaseType={setChannelReleaseType}

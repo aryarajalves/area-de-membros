@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Layers, PlayCircle, ExternalLink, Lock, Edit2, Trash2, Wrench, Package, History, Clock, Calendar } from 'lucide-react';
+import { Layers, PlayCircle, ExternalLink, Lock, Edit2, Trash2, Wrench, Package, History, Clock, Calendar, Gift } from 'lucide-react';
 import { formatReleaseDateTimePtBr } from './CourseReleaseScheduleCard';
 import { formatCourseRemainingTime } from '../student-management/studentDateUtils';
 import ChainedLockOverlay from './ChainedLockOverlay';
@@ -136,14 +136,37 @@ export default function CourseCard({
             <span>{formattedReleaseDate ? `Libera em ${formattedReleaseDate}` : 'Curso Fechado p/ Alunos'}</span>
           </div>
         )}
+        {course.is_free && hasAccess && (
+          <div
+            data-testid={`course-free-badge-${course.id}`}
+            style={{
+              backgroundColor: 'rgba(16, 185, 129, 0.92)',
+              backdropFilter: 'blur(6px)',
+              color: '#ffffff',
+              border: '1px solid rgba(110, 231, 183, 0.6)',
+              borderRadius: '20px',
+              padding: '3px 10px',
+              fontSize: '11px',
+              fontWeight: 700,
+              display: 'flex',
+              alignItems: 'center',
+              gap: '5px',
+              width: 'fit-content',
+              boxShadow: '0 2px 10px rgba(16, 185, 129, 0.35)'
+            }}
+          >
+            <Gift size={12} />
+            <span>Gratuito</span>
+          </div>
+        )}
         {!hasAccess && (
           <div
             data-testid={`course-unpurchased-badge-${course.id}`}
             style={{
-              backgroundColor: 'rgba(15, 23, 42, 0.85)',
+              backgroundColor: course.is_free ? 'rgba(127, 29, 29, 0.9)' : 'rgba(15, 23, 42, 0.85)',
               backdropFilter: 'blur(6px)',
-              color: '#38bdf8',
-              border: '1px solid rgba(56, 189, 248, 0.4)',
+              color: course.is_free ? '#fca5a5' : '#38bdf8',
+              border: course.is_free ? '1px solid rgba(248, 113, 113, 0.5)' : '1px solid rgba(56, 189, 248, 0.4)',
               borderRadius: '20px',
               padding: '4px 10px',
               fontSize: '11px',
@@ -154,7 +177,7 @@ export default function CourseCard({
             }}
           >
             <Lock size={12} />
-            <span>Disponível para Compra</span>
+            <span>{course.is_free ? 'Acesso Bloqueado' : 'Disponível para Compra'}</span>
           </div>
         )}
 

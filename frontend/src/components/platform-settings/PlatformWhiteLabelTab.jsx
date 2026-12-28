@@ -3,9 +3,6 @@ import { Tag, Image, Upload, RotateCcw, Check, Sparkles, HelpCircle, Eye } from 
 import defaultLoginBanner from '../../assets/login-banner.jpg';
 import PlatformWhiteLabelLogoCard from './PlatformWhiteLabelLogoCard';
 import PlatformWhiteLabelPwaCard from './PlatformWhiteLabelPwaCard';
-import PlatformAstrologySettingsCard from './PlatformAstrologySettingsCard';
-import PlatformCommunityFeedSettingsCard from './PlatformCommunityFeedSettingsCard';
-import PlatformFreelanceSettingsCard from './PlatformFreelanceSettingsCard';
 
 export default function PlatformWhiteLabelTab({
   currentUser,
@@ -22,9 +19,6 @@ export default function PlatformWhiteLabelTab({
   const [logoUrl, setLogoUrl] = useState(null);
   const [pwaIconUrl, setPwaIconUrl] = useState(null);
   const [logoSize, setLogoSize] = useState('medium');
-  const [isAstrologyPlatform, setIsAstrologyPlatform] = useState(false);
-  const [communityFeedStudentsEnabled, setCommunityFeedStudentsEnabled] = useState(false);
-  const [freelanceEnabled, setFreelanceEnabled] = useState(true);
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -46,9 +40,6 @@ export default function PlatformWhiteLabelTab({
           setLogoUrl(data.logo_url || null);
           setPwaIconUrl(data.pwa_icon_url || null);
           setLogoSize(data.logo_size || 'medium');
-          setIsAstrologyPlatform(Boolean(data.is_astrology_platform));
-          setCommunityFeedStudentsEnabled(Boolean(data.community_feed_students_enabled));
-          setFreelanceEnabled(data.freelance_enabled !== false);
         }
       } catch (err) {
         console.error('Erro ao carregar configurações WhiteLabel:', err);
@@ -404,40 +395,6 @@ export default function PlatformWhiteLabelTab({
           </div>
         </div>
       </div>
-
-      {/* Controle de Acesso ao Feed da Comunidade */}
-      <PlatformCommunityFeedSettingsCard
-        communityFeedStudentsEnabled={communityFeedStudentsEnabled}
-        cardBg={cardBg}
-        cardBorder={cardBorder}
-        textColor={textColor}
-        subTextColor={subTextColor}
-        addToast={addToast}
-        onSettingChange={(val) => setCommunityFeedStudentsEnabled(val)}
-      />
-
-      {/* Controle de Acesso a Vagas & Serviços */}
-      <PlatformFreelanceSettingsCard
-        freelanceEnabled={freelanceEnabled}
-        cardBg={cardBg}
-        cardBorder={cardBorder}
-        textColor={textColor}
-        subTextColor={subTextColor}
-        addToast={addToast}
-        onSettingChange={(val) => setFreelanceEnabled(val)}
-      />
-
-      {/* Módulo de Nicho / Astrologia (Exclusivo Super Admin) */}
-      <PlatformAstrologySettingsCard
-        isAstrologyPlatform={isAstrologyPlatform}
-        currentUser={currentUser}
-        cardBg={cardBg}
-        cardBorder={cardBorder}
-        textColor={textColor}
-        subTextColor={subTextColor}
-        addToast={addToast}
-        onSettingChange={(val) => setIsAstrologyPlatform(val)}
-      />
     </div>
   );
 }

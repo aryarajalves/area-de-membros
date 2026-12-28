@@ -164,24 +164,18 @@ export function useChat(currentUser) {
     }
   }, [authHeaders]);
 
-  // Handlers para eventos recebidos em tempo real via WebSocket
   const handleSocketNewMessage = useCallback((newMsg) => {
     if (newMsg.parent_id) {
-      // Se for resposta de thread, incrementa o reply_count da mensagem pai correspondente
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === newMsg.parent_id
-            ? { ...m, reply_count: (m.reply_count || 0) + 1 }
-            : m
-        )
-      );
+      setMessages((prev) => prev.map((m) => (m.id === newMsg.parent_id ? { ...m, reply_count: (m.reply_count || 0) + 1 } : m)));
     } else {
-      // Se for mensagem principal
-      setMessages((prev) => {
-        if (prev.some((m) => m.id === newMsg.id)) return prev;
-        return [...prev, newMsg];
-      });
+      setMessages((prev) => (prev.some((m) => m.id === newMsg.id) ? prev : [...prev, newMsg]));
     }
+  }, []);
+
+  const handleSocketMessageEdited = useCallback((d) => {
+    const patch = (m) => (m && m.id === d.message_id ? { ...m, message: d.message, edited_at: d.edited_at, is_edited: true } : m);
+    setMessages((prev) => prev.map(patch));
+    setPinnedMessage((cur) => patch(cur));
   }, []);
 
   const handleSocketMessageDeleted = useCallback((delId) => {
@@ -193,16 +187,7 @@ export function useChat(currentUser) {
   const handleSocketMessageLiked = useCallback((data, user) => {
     const { message_id, likes_count, user_id, liked } = data;
     const isMe = user?.id === user_id;
-    setMessages((prev) =>
-      prev.map((m) => {
-        if (m.id !== message_id) return m;
-        return {
-          ...m,
-          likes_count,
-          liked_by_me: isMe ? liked : m.liked_by_me,
-        };
-      })
-    );
+    setMessages((prev) => prev.map((m) => (m.id === message_id ? { ...m, likes_count, liked_by_me: isMe ? liked : m.liked_by_me } : m)));
     window.dispatchEvent(new CustomEvent('chat_message_liked', { detail: { message_id, likes_count, liked, isMe } }));
   }, []);
 
@@ -245,6 +230,7 @@ export function useChat(currentUser) {
     currentUser,
     selectedChannel,
     onNewMessage: handleSocketNewMessage,
+    onMessageEdited: handleSocketMessageEdited,
     onMessageDeleted: handleSocketMessageDeleted,
     onMessageLiked: handleSocketMessageLiked,
     onMessagePinned: handleSocketMessagePinned,
@@ -491,7 +477,7 @@ export function useChat(currentUser) {
     channels, selectedChannel, setSelectedChannel, messages, loadingChannels, loadingMessages,
     sending, sendMessage, favoritesOnly, setFavoritesOnly, pinnedMessage,
     toggleLike, toggleFavorite, togglePin, deleteModalState,
-    promptDeleteMessage, closeDeleteModal, confirmDeleteMessage,
+    promptDeleteMessage, closeDeleteModal, confirmDeleteMessage, applyEditedMessage: handleSocketMessageEdited,
     refetchChannels: fetchChannels,
     refetchMessages: () => fetchMessages(selectedChannel, favoritesOnly),
   };

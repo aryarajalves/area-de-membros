@@ -15,7 +15,22 @@ import ForgotPasswordModal from './ForgotPasswordModal';
 import { getLogoSizePx, DEFAULT_LOGO_SIZE } from '../utils/logoSizeUtils';
 
 export default function Login({ onLoginSuccess }) {
-  const [isRegistering, setIsRegistering] = useState(false);
+  const [isRegistering, setIsRegistering] = useState(() => {
+    try {
+      const p = (window.location.pathname || '').toLowerCase();
+      return p.includes('/cadastro') || p.includes('/criar-conta');
+    } catch {
+      return false;
+    }
+  });
+  const [pendingInviteToken] = useState(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return (params.get('invite_token') || '').trim();
+    } catch {
+      return '';
+    }
+  });
   const [inviteUsedNotice] = useState(() => {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -144,7 +159,32 @@ export default function Login({ onLoginSuccess }) {
       if (data.user?.role === 'aluno') {
         localStorage.setItem('active_tab', 'courses');
       }
-      addToast(`Bem-vindo, ${data.user.name}!`, 'success');
+
+      if (pendingInviteToken) {
+        try {
+          const claimRes = await fetch('/api/v1/auth/invites/claim', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${data.access_token}`,
+            },
+            body: JSON.stringify({ token: pendingInviteToken }),
+          });
+          const claimData = await claimRes.json().catch(() => ({}));
+          if (claimRes.ok && claimData.message) {
+            addToast(claimData.message, 'success');
+          } else if (!claimRes.ok && claimData.detail) {
+            addToast(claimData.detail, 'info');
+          }
+          if (typeof window !== 'undefined') {
+            window.history.replaceState({}, document.title, '/');
+          }
+        } catch {
+          // não bloqueia o login caso o claim falhe
+        }
+      } else {
+        addToast(`Bem-vindo, ${data.user.name}!`, 'success');
+      }
       if (onLoginSuccess) {
         onLoginSuccess(data.user, data.access_token);
       }
@@ -223,7 +263,31 @@ export default function Login({ onLoginSuccess }) {
             <p>Informe suas credenciais para acessar o painel</p>
           </div>
 
-          {inviteUsedNotice && !error && (
+          {pendingInviteToken && !error && (
+            <div
+              data-testid="login-claim-invite-banner"
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '10px',
+                padding: '12px 14px',
+                borderRadius: '10px',
+                backgroundColor: '#ecfdf5',
+                border: '1px solid #6ee7b7',
+                color: '#065f46',
+                fontSize: '0.84rem',
+                lineHeight: 1.4,
+                marginBottom: '16px',
+              }}
+            >
+              <CheckCircle2 size={17} style={{ flexShrink: 0, marginTop: '2px', color: '#059669' }} />
+              <span>
+                <strong>Você já possui conta!</strong> Faça login abaixo para liberar automaticamente o acesso ao(s) curso(s) deste convite.
+              </span>
+            </div>
+          )}
+
+          {inviteUsedNotice && !pendingInviteToken && !error && (
             <div
               data-testid="login-invite-used-banner"
               style={{

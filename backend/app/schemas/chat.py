@@ -77,6 +77,9 @@ class ChatMessageResponse(BaseModel):
     user: ChatUser
     recipient: Optional[ChatUser] = None
     can_delete: bool = False
+    can_edit: bool = False
+    is_edited: bool = False
+    edited_at: Optional[datetime] = None
     is_deleted: bool = False
     deleted_at: Optional[datetime] = None
     deleted_by_user_id: Optional[int] = None
@@ -97,6 +100,10 @@ class ChatMessageCreate(BaseModel):
     button_text: Optional[str] = Field(default=None, max_length=100, description="Texto do botão CTA interativo")
     button_url: Optional[str] = Field(default=None, max_length=500, description="URL de destino ou rota interna")
     button_action_type: Optional[str] = Field(default="url", max_length=30, description="'url' | 'course' | 'lesson'")
+
+
+class ChatMessageUpdate(BaseModel):
+    message: str = Field(..., min_length=1, max_length=3000, description="Novo conteúdo da mensagem")
 
 
 class ChatDmConversationItem(BaseModel):

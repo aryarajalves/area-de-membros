@@ -29,6 +29,29 @@ def run_startup_auto_migrations(engine):
                         ALTER TABLE courses ADD COLUMN IF NOT EXISTS cover_image_url VARCHAR;
                         ALTER TABLE courses ADD COLUMN IF NOT EXISTS bg_color VARCHAR DEFAULT '#090d16';
                         ALTER TABLE courses ADD COLUMN IF NOT EXISTS is_published BOOLEAN DEFAULT TRUE;
+                        ALTER TABLE courses ADD COLUMN IF NOT EXISTS is_free BOOLEAN NOT NULL DEFAULT FALSE;
+                        ALTER TABLE invites ADD COLUMN IF NOT EXISTS max_uses INTEGER DEFAULT 1;
+                        ALTER TABLE invites ADD COLUMN IF NOT EXISTS uses_count INTEGER NOT NULL DEFAULT 0;
+                        ALTER TABLE invites ADD COLUMN IF NOT EXISTS allow_existing_users BOOLEAN NOT NULL DEFAULT FALSE;
+                        CREATE TABLE IF NOT EXISTS invite_redemptions (
+                            id SERIAL PRIMARY KEY,
+                            invite_id INTEGER NOT NULL,
+                            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                            created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+                            CONSTRAINT uq_invite_redemption_user UNIQUE (invite_id, user_id)
+                        );
+                        CREATE INDEX IF NOT EXISTS ix_invite_redemptions_invite_id ON invite_redemptions(invite_id);
+                        CREATE INDEX IF NOT EXISTS ix_invite_redemptions_user_id ON invite_redemptions(user_id);
+                        CREATE INDEX IF NOT EXISTS ix_courses_is_free ON courses(is_free);
+                        CREATE TABLE IF NOT EXISTS user_course_blocks (
+                            id SERIAL PRIMARY KEY,
+                            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                            course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+                            created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+                            CONSTRAINT uq_user_course_block UNIQUE (user_id, course_id)
+                        );
+                        CREATE INDEX IF NOT EXISTS ix_user_course_blocks_user_id ON user_course_blocks(user_id);
+                        CREATE INDEX IF NOT EXISTS ix_user_course_blocks_course_id ON user_course_blocks(course_id);
                         ALTER TABLE courses ADD COLUMN IF NOT EXISTS sales_page_url VARCHAR;
                         ALTER TABLE courses ADD COLUMN IF NOT EXISTS agentflow_kb_id INTEGER;
                         ALTER TABLE courses ADD COLUMN IF NOT EXISTS agentflow_kb_name VARCHAR;
@@ -263,6 +286,7 @@ def run_startup_auto_migrations(engine):
                         ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN DEFAULT FALSE;
                         ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP WITH TIME ZONE NULL;
                         ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS deleted_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
+                        ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS edited_at TIMESTAMP WITH TIME ZONE NULL;
                         CREATE INDEX IF NOT EXISTS ix_chat_messages_is_deleted ON chat_messages (is_deleted);
                         CREATE INDEX IF NOT EXISTS ix_chat_messages_deleted_by_user_id ON chat_messages (deleted_by_user_id);
                         ALTER TABLE funnels ADD COLUMN IF NOT EXISTS trigger_type VARCHAR(50) DEFAULT 'chat_button';
@@ -690,6 +714,9 @@ def run_startup_auto_migrations(engine):
                         "ALTER TABLE users ADD COLUMN bio VARCHAR(150)",
                         "ALTER TABLE users ADD COLUMN bio_link VARCHAR(255)",
                         "ALTER TABLE invites ADD COLUMN allowed_course_ids VARCHAR",
+                        "ALTER TABLE invites ADD COLUMN max_uses INTEGER DEFAULT 1",
+                        "ALTER TABLE invites ADD COLUMN uses_count INTEGER NOT NULL DEFAULT 0",
+                        "ALTER TABLE invites ADD COLUMN allow_existing_users BOOLEAN NOT NULL DEFAULT 0",
                         "ALTER TABLE registration_verifications ADD COLUMN attempts INTEGER DEFAULT 0",
                         "ALTER TABLE registration_verifications ADD COLUMN phone VARCHAR",
                         "ALTER TABLE registration_verifications ADD COLUMN verification_token VARCHAR",
@@ -727,9 +754,11 @@ def run_startup_auto_migrations(engine):
                         "ALTER TABLE chat_messages ADD COLUMN is_deleted BOOLEAN DEFAULT 0",
                         "ALTER TABLE chat_messages ADD COLUMN deleted_at TIMESTAMP NULL",
                         "ALTER TABLE chat_messages ADD COLUMN deleted_by_user_id INTEGER",
+                        "ALTER TABLE chat_messages ADD COLUMN edited_at TIMESTAMP NULL",
                         "ALTER TABLE courses ADD COLUMN cover_image_url VARCHAR",
                         "ALTER TABLE courses ADD COLUMN bg_color VARCHAR DEFAULT '#090d16'",
                         "ALTER TABLE courses ADD COLUMN is_published BOOLEAN DEFAULT 1",
+                        "ALTER TABLE courses ADD COLUMN is_free BOOLEAN NOT NULL DEFAULT 0",
                         "ALTER TABLE courses ADD COLUMN sales_page_url VARCHAR",
                         "ALTER TABLE courses ADD COLUMN agentflow_kb_id INTEGER",
                         "ALTER TABLE courses ADD COLUMN agentflow_kb_name VARCHAR",
@@ -886,6 +915,13 @@ def run_startup_auto_migrations(engine):
                             "CREATE INDEX IF NOT EXISTS ix_community_notifications_user_read_created ON community_notifications(user_id, is_read, created_at, id)",
                             "CREATE INDEX IF NOT EXISTS ix_support_topics_status_created ON support_topics(status, created_at, id)",
                             "CREATE INDEX IF NOT EXISTS ix_chat_messages_channel_course_id ON chat_messages(channel_type, course_id, id)",
+                            "CREATE INDEX IF NOT EXISTS ix_courses_is_free ON courses(is_free)",
+                            "CREATE TABLE IF NOT EXISTS user_course_blocks (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, CONSTRAINT uq_user_course_block UNIQUE (user_id, course_id))",
+                            "CREATE INDEX IF NOT EXISTS ix_user_course_blocks_user_id ON user_course_blocks(user_id)",
+                            "CREATE INDEX IF NOT EXISTS ix_user_course_blocks_course_id ON user_course_blocks(course_id)",
+                            "CREATE TABLE IF NOT EXISTS invite_redemptions (id INTEGER PRIMARY KEY AUTOINCREMENT, invite_id INTEGER NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, CONSTRAINT uq_invite_redemption_user UNIQUE (invite_id, user_id))",
+                            "CREATE INDEX IF NOT EXISTS ix_invite_redemptions_invite_id ON invite_redemptions(invite_id)",
+                            "CREATE INDEX IF NOT EXISTS ix_invite_redemptions_user_id ON invite_redemptions(user_id)",
                         ):
                             try: conn.execute(text(_sql))
                             except Exception: pass

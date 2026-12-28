@@ -1,5 +1,5 @@
 import React from 'react';
-import { Layers, Clock } from 'lucide-react';
+import { Layers, Clock, Gift, Ban } from 'lucide-react';
 
 export const COURSE_ACCESS_DURATION_OPTIONS = [
   { value: 'lifetime', label: 'Vitalício' },
@@ -47,6 +47,8 @@ export function CourseSelectionList({
   prefix,
   courses,
   selectedCourseIds,
+  blockedCourseIds = [],
+  onToggleBlockedCourse,
   courseAccessMap,
   setCourseAccessMap,
   toggleCourse,
@@ -63,17 +65,33 @@ export function CourseSelectionList({
   return (
     <div className="course-selection-list" data-testid={`${prefix}-courses-list`}>
       {courses.map((course) => {
-        const isSelected = selectedCourseIds.includes(course.id);
+        const isFreeCourse = Boolean(course.is_free);
+        const isBlocked = blockedCourseIds.includes(course.id);
+        const canBlockFree = isFreeCourse && typeof onToggleBlockedCourse === 'function';
+        const isSelected = isFreeCourse ? !isBlocked : selectedCourseIds.includes(course.id);
         const currentDuration = courseAccessMap[course.id] || 'lifetime';
         const isCustom = typeof currentDuration === 'string' && (currentDuration === 'custom' || currentDuration.startsWith('custom:'));
         const parsedCustom = parseCustomDuration(currentDuration);
+
+        const handleItemToggle = (nextChecked) => {
+          if (canBlockFree) {
+            onToggleBlockedCourse(course.id, !nextChecked);
+          } else if (!isFreeCourse) {
+            toggleCourse(course.id, nextChecked);
+          }
+        };
 
         return (
           <div
             key={course.id}
             className={`course-selection-item ${isSelected ? 'selected' : ''}`}
-            onClick={() => toggleCourse(course.id, !isSelected)}
+            onClick={() => handleItemToggle(!isSelected)}
             data-testid={`${prefix}-course-item-${course.id}`}
+            style={
+              isFreeCourse && isBlocked
+                ? { borderColor: 'rgba(239, 68, 68, 0.45)', background: 'rgba(239, 68, 68, 0.06)' }
+                : undefined
+            }
           >
             <div className="course-selection-info" style={{ flex: 1, minWidth: 0 }}>
               {course.thumbnail_url ? (
@@ -84,9 +102,31 @@ export function CourseSelectionList({
                 </div>
               )}
               <span className="course-selection-title">{course.title}</span>
+              {isFreeCourse && (
+                <span
+                  data-testid={`${prefix}-course-free-status-${course.id}`}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '2px 7px',
+                    borderRadius: '999px',
+                    fontSize: '10.5px',
+                    fontWeight: 700,
+                    marginLeft: '6px',
+                    flexShrink: 0,
+                    background: isBlocked ? 'rgba(239, 68, 68, 0.14)' : 'rgba(16, 185, 129, 0.15)',
+                    color: isBlocked ? '#dc2626' : '#059669',
+                    border: isBlocked ? '1px solid rgba(239, 68, 68, 0.35)' : '1px solid rgba(16, 185, 129, 0.35)',
+                  }}
+                >
+                  {isBlocked ? <Ban size={11} /> : <Gift size={11} />}
+                  <span>{isBlocked ? 'Bloqueado p/ este aluno' : 'Gratuito (Automático)'}</span>
+                </span>
+              )}
             </div>
 
-            {isSelected && (
+            {isSelected && !isFreeCourse && (
               <div
                 className="course-duration-selector"
                 onClick={(e) => e.stopPropagation()}
@@ -225,9 +265,10 @@ export function CourseSelectionList({
               type="checkbox"
               className="course-selection-checkbox"
               checked={isSelected}
+              disabled={isFreeCourse && !canBlockFree}
               onChange={(e) => {
                 e.stopPropagation();
-                toggleCourse(course.id, e.target.checked);
+                handleItemToggle(e.target.checked);
               }}
               data-testid={`${prefix}-course-check-${course.id}`}
             />

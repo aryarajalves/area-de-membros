@@ -8,6 +8,7 @@ import ChatHeader from './ChatHeader';
 import ChatMessagesList from './ChatMessagesList';
 import ChatInputBar from './ChatInputBar';
 import DeleteChatMessageModal from './DeleteChatMessageModal';
+import EditChatMessageModal from './EditChatMessageModal';
 import ChatMediaGalleryModal from './ChatMediaGalleryModal';
 import ChatThreadPanel from './ChatThreadPanel';
 import ChatMentionsModal from './ChatMentionsModal';
@@ -25,6 +26,7 @@ export default function ChatManagement({ currentUser, bgColor, onBack }) {
   const [selectedMemberProfile, setSelectedMemberProfile] = useState(null);
   const [targetDmContact, setTargetDmContact] = useState(null);
   const [activeThreadMessage, setActiveThreadMessage] = useState(null);
+  const [editingMessage, setEditingMessage] = useState(null);
   const [likesModalMessage, setLikesModalMessage] = useState(null);
   const [mobileTab, setMobileTab] = useState('channels');
   const { addToast } = useToast();
@@ -48,6 +50,7 @@ export default function ChatManagement({ currentUser, bgColor, onBack }) {
     promptDeleteMessage,
     closeDeleteModal,
     confirmDeleteMessage,
+    applyEditedMessage,
     refetchChannels,
   } = useChat(currentUser);
 
@@ -227,6 +230,7 @@ export default function ChatManagement({ currentUser, bgColor, onBack }) {
               loading={loadingMessages}
               currentUser={currentUser}
               selectedChannel={selectedChannel}
+              onEditMessage={(msg) => setEditingMessage(msg)}
               onDeleteMessage={promptDeleteMessage}
               onToggleLike={toggleLike}
               onToggleFavorite={toggleFavorite}
@@ -271,6 +275,7 @@ export default function ChatManagement({ currentUser, bgColor, onBack }) {
           parentMessage={activeThreadMessage}
           currentUser={currentUser}
           onClose={() => setActiveThreadMessage(null)}
+          onEditMessage={(msg) => setEditingMessage(msg)}
           onDeleteMessage={promptDeleteMessage}
           onToggleLike={toggleLike}
           onToggleFavorite={toggleFavorite}
@@ -296,6 +301,14 @@ export default function ChatManagement({ currentUser, bgColor, onBack }) {
           setTargetDmContact(m);
           setIsDmModalOpen(true);
         }}
+      />
+
+      {/* Modal de Edição de Mensagem */}
+      <EditChatMessageModal
+        isOpen={Boolean(editingMessage)}
+        message={editingMessage}
+        onClose={() => setEditingMessage(null)}
+        onMessageEdited={applyEditedMessage}
       />
 
       {/* Modal de Confirmação de Exclusão */}

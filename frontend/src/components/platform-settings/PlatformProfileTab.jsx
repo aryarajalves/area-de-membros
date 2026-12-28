@@ -8,6 +8,7 @@ import ZodiacBadge from '../common/ZodiacBadge';
 import useIsAstrologyPlatform from '../../hooks/useIsAstrologyPlatform';
 import DeleteAccountSection from './DeleteAccountSection';
 import BlockedUsersSection from './BlockedUsersSection';
+import PlatformAdminFeatureControlsSection from './PlatformAdminFeatureControlsSection';
 
 export default function PlatformProfileTab({
   currentUser,
@@ -466,6 +467,15 @@ export default function PlatformProfileTab({
           </button>
         </div>
       </form>
+
+      <PlatformAdminFeatureControlsSection
+        currentUser={currentUser}
+        cardBg={cardBg}
+        cardBorder={cardBorder}
+        textColor={textColor}
+        subTextColor={subTextColor}
+        addToast={addToast}
+      />
 
       <BlockedUsersSection cardBorder={cardBorder} textColor={textColor} subTextColor={subTextColor} />
       {!isSuperAdmin && (

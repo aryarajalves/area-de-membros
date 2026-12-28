@@ -41,6 +41,8 @@ export function CourseFormModal({
   setBundleTitle,
   watermarkEnabled = true,
   setWatermarkEnabled,
+  isFree = false,
+  setIsFree,
   releaseType = 'immediate',
   setReleaseType,
   releaseDate = '',
@@ -165,6 +167,8 @@ export function CourseFormModal({
               setOrderIndex={setOrderIndex}
               watermarkEnabled={watermarkEnabled}
               setWatermarkEnabled={setWatermarkEnabled}
+              isFree={isFree}
+              setIsFree={setIsFree}
               releaseType={releaseType}
               setReleaseType={setReleaseType}
               releaseDate={releaseDate}

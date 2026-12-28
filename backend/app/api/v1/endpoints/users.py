@@ -16,7 +16,7 @@ from app.core.security import (
     verify_password, get_password_hash, create_access_token, decode_access_token
 )
 from app.models.user import User, Invite, PasswordResetToken, RegistrationVerification
-from app.models.course import UserCourse
+from app.models.course import UserCourse, UserCourseBlock
 from app.services.course_bundle_service import grant_bundle_access_for_user
 from app.services.course_access import notify_user_course_access_updated
 from app.services.email import send_verification_email
@@ -387,11 +387,31 @@ def update_user(
                 ))
             grant_bundle_access_for_user(db, user_id, list(seen_cids))
 
+    # Atualiza bloqueios individuais de cursos para este usuário (ex: cursos gratuitos bloqueados)
+    if user_update.blocked_course_ids is not None:
+        db.query(UserCourseBlock).filter(UserCourseBlock.user_id == user_id).delete()
+        if normalized_role == "aluno":
+            seen_blocked = set()
+            for bcid in user_update.blocked_course_ids:
+                if bcid and bcid not in seen_blocked:
+                    seen_blocked.add(bcid)
+                    db.add(UserCourseBlock(user_id=user_id, course_id=bcid))
+            logger.info(
+                f"[UserUpdate] Bloqueios individuais de cursos do usuário #{user_id} atualizados "
+                f"({len(seen_blocked)} bloqueado(s)) por {current_user.email} (ID: {current_user.id})."
+            )
+
     db.commit()
     db.refresh(target_user)
 
     updated_ucs = db.query(UserCourse).filter(UserCourse.user_id == user_id).all()
-    if user_update.course_access is not None or user_update.course_ids is not None:
+    updated_blocks = db.query(UserCourseBlock).filter(UserCourseBlock.user_id == user_id).all()
+    blocked_ids = [b.course_id for b in updated_blocks]
+    if (
+        user_update.course_access is not None
+        or user_update.course_ids is not None
+        or user_update.blocked_course_ids is not None
+    ):
         notify_user_course_access_updated(user_id, [uc.course_id for uc in updated_ucs])
     res = UserResponse.model_validate(target_user)
     res.course_ids = [uc.course_id for uc in updated_ucs]
@@ -403,6 +423,7 @@ def update_user(
         )
         for uc in updated_ucs
     ]
+    res.blocked_course_ids = blocked_ids
     return res
 
 @router.delete(

@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, ShieldCheck, Check, Copy, KeyRound, BookOpen, Loader2 } from 'lucide-react';
 import { formatBrasiliaDateTime } from '../student-management/studentDateUtils';
+import CreateInviteCollectiveOptions from './CreateInviteCollectiveOptions';
 import {
   CourseSelectionList,
   COURSE_ACCESS_DURATION_OPTIONS,
@@ -35,7 +36,16 @@ export function CreateInviteModal({
   onFinish,
   onRedirect,
 }) {
+  const [maxUsesMode, setMaxUsesMode] = useState('single');
+  const [maxUsesCustom, setMaxUsesCustom] = useState(50);
+  const [allowExistingUsers, setAllowExistingUsers] = useState(false);
+
   if (!isOpen) return null;
+
+  const handleFormSubmit = (e) => {
+    const resolvedMaxUses = maxUsesMode === 'unlimited' ? 0 : maxUsesMode === 'custom' ? Math.max(2, parseInt(maxUsesCustom, 10) || 2) : 1;
+    onSubmit(e, { max_uses: resolvedMaxUses, allow_existing_users: inviteRole === 'aluno' && allowExistingUsers });
+  };
 
   const toggleCourse = (courseId, checked) => {
     if (checked) {
@@ -64,7 +74,7 @@ export function CreateInviteModal({
         </div>
 
         {!generatedInvite ? (
-          <form onSubmit={onSubmit} className="modal-form">
+          <form onSubmit={handleFormSubmit} className="modal-form">
             {error && <div className="auth-error-banner">{error}</div>}
 
             <div className="form-group">
@@ -103,6 +113,16 @@ export function CreateInviteModal({
                 />
               </div>
             )}
+
+            <CreateInviteCollectiveOptions
+              inviteRole={inviteRole}
+              maxUsesMode={maxUsesMode}
+              setMaxUsesMode={setMaxUsesMode}
+              maxUsesCustom={maxUsesCustom}
+              setMaxUsesCustom={setMaxUsesCustom}
+              allowExistingUsers={allowExistingUsers}
+              setAllowExistingUsers={setAllowExistingUsers}
+            />
 
             <div className="form-group">
               <label htmlFor="expire-hours">Tempo para expirar o link do convite</label>
@@ -206,6 +226,8 @@ export function EditUserRoleModal({
   courses = [],
   selectedCourseIds = [],
   setSelectedCourseIds = () => {},
+  blockedCourseIds = [],
+  setBlockedCourseIds = () => {},
   courseAccessMap = {},
   setCourseAccessMap = () => {},
   onSave,
@@ -243,6 +265,12 @@ export function EditUserRoleModal({
     } else {
       setSelectedCourseIds(selectedCourseIds.filter((id) => id !== courseId));
     }
+  };
+
+  const toggleBlockedCourse = (courseId, shouldBlock) => {
+    setBlockedCourseIds((prev) =>
+      shouldBlock ? Array.from(new Set([...prev, courseId])) : prev.filter((id) => id !== courseId)
+    );
   };
 
   return (
@@ -349,6 +377,8 @@ export function EditUserRoleModal({
                 prefix="edit"
                 courses={courses}
                 selectedCourseIds={selectedCourseIds}
+                blockedCourseIds={blockedCourseIds}
+                onToggleBlockedCourse={toggleBlockedCourse}
                 courseAccessMap={courseAccessMap}
                 setCourseAccessMap={setCourseAccessMap}
                 toggleCourse={toggleCourse}

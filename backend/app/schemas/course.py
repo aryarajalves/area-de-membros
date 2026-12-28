@@ -228,6 +228,7 @@ class CourseBase(BaseModel):
     cover_image_position: Optional[int] = 50
     bg_color: Optional[str] = "#090d16"
     is_published: bool = True
+    is_free: Optional[bool] = False
     sales_page_url: Optional[str] = None
     order_index: Optional[int] = 0
     agentflow_kb_id: Optional[int] = None
@@ -254,6 +255,7 @@ class CourseUpdate(BaseModel):
     cover_image_position: Optional[int] = None
     bg_color: Optional[str] = None
     is_published: Optional[bool] = None
+    is_free: Optional[bool] = None
     sales_page_url: Optional[str] = None
     order_index: Optional[int] = None
     agentflow_kb_id: Optional[int] = None

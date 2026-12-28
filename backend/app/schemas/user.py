@@ -43,6 +43,7 @@ class UserResponse(BaseModel):
     failed_login_attempts: Optional[int] = 0
     course_ids: Optional[List[int]] = []
     course_access: Optional[List[CourseAccessItem]] = []
+    blocked_course_ids: Optional[List[int]] = []
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -55,6 +56,7 @@ class UserUpdate(BaseModel):
     birth_date: Optional[Union[date, str]] = None
     course_ids: Optional[List[int]] = None
     course_access: Optional[List[CourseAccessItem]] = None
+    blocked_course_ids: Optional[List[int]] = None
 
 def validate_password_strength_func(v: str) -> str:
     if len(v) < 12:
@@ -112,6 +114,8 @@ class InviteCreate(BaseModel):
     duration_hours: Optional[int] = 24  # 0 ou None = indefinido (não expira)
     course_ids: Optional[List[int]] = None
     course_access: Optional[List[CourseAccessItem]] = None
+    max_uses: Optional[int] = 1  # 1 = uso único, 0 ou None = ilimitado, N > 1 = coletivo limitado
+    allow_existing_users: Optional[bool] = False
 
 class InviteResponse(BaseModel):
     id: int
@@ -126,6 +130,9 @@ class InviteResponse(BaseModel):
     used_by_email: Optional[str] = None
     allowed_course_ids: Optional[List[int]] = None
     course_access: Optional[List[CourseAccessItem]] = []
+    max_uses: Optional[int] = 1
+    uses_count: int = 0
+    allow_existing_users: bool = False
     playback_rate: Optional[float] = 1.0
     autoplay_enabled: Optional[bool] = True
 
@@ -159,6 +166,21 @@ class InviteValidateResponse(BaseModel):
     already_used: Optional[bool] = False
     used_by_email: Optional[str] = None
     is_expired: Optional[bool] = False
+    max_uses: Optional[int] = 1
+    uses_count: int = 0
+    allow_existing_users: bool = False
+    is_collective: bool = False
+
+
+class ClaimInviteRequest(BaseModel):
+    token: str = Field(..., min_length=1, max_length=255)
+
+
+class ClaimInviteResponse(BaseModel):
+    claimed: bool = True
+    already_claimed: bool = False
+    course_ids: List[int] = []
+    message: str
 
 class ForgotPasswordRequest(BaseModel):
     email: EmailStr
