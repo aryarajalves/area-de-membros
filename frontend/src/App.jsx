@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import './App.css';
 import Sidebar from './components/Sidebar';
 import LogoutConfirmModal from './components/LogoutConfirmModal';
@@ -53,7 +54,17 @@ function App() {
     />
   );
 
-  if (!user || !token || pathname.includes('/privacidade') || pathname.includes('/termos') || pathname.includes('/excluir-conta') || pathname.includes('/validar-certificado') || pathname.includes('/verify-email') || pathname.includes('/reset-password') || pathname.includes('/register') || pathname.includes('/cadastro') || pathname.includes('/criar-conta') || window.location.search.includes('token=')) {
+  // Se já estiver autenticado e acessar /cadastro ou /criar-conta, limpa a URL para / e abre a plataforma normal
+  useEffect(() => {
+    if (user && token && (pathname.includes('/cadastro') || pathname.includes('/criar-conta'))) {
+      if (typeof window !== 'undefined') {
+        window.history.replaceState({}, document.title, '/');
+      }
+      setPathname('/');
+    }
+  }, [user, token, pathname, setPathname]);
+
+  if (!user || !token || pathname.includes('/privacidade') || pathname.includes('/termos') || pathname.includes('/excluir-conta') || pathname.includes('/validar-certificado') || pathname.includes('/verify-email') || pathname.includes('/reset-password') || pathname.includes('/register') || window.location.search.includes('token=')) {
     return publicView;
   }
 

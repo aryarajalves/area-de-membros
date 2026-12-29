@@ -356,6 +356,34 @@ describe('App Component', () => {
 
     expect(localStorage.getItem('active_tab')).toBe('community-feed');
   });
+
+  it('redireciona usuário autenticado em /cadastro para a tela normal em vez de tela vazia (regressão)', () => {
+    window.history.replaceState({}, '', '/cadastro');
+    localStorage.setItem('auth_token', 'mock_token');
+    localStorage.setItem(
+      'auth_user',
+      JSON.stringify({
+        id: 1,
+        name: 'Super Admin',
+        email: 'admin@test.com',
+        role: 'superadmin',
+      })
+    );
+    localStorage.setItem('active_tab', 'users');
+
+    try {
+      render(
+        <ToastProvider>
+          <App />
+        </ToastProvider>
+      );
+
+      expect(screen.getByRole('complementary', { name: /menu lateral/i })).toBeInTheDocument();
+      expect(window.location.pathname).toBe('/');
+    } finally {
+      window.history.replaceState({}, '', '/');
+    }
+  });
 });
 
 
