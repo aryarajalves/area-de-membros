@@ -86,11 +86,11 @@ describe('Service Worker (public/sw.js)', () => {
     ).not.toHaveBeenCalled();
   });
 
-  it('mantém interceptação para GET de mesma origem (habilita instalabilidade PWA)', () => {
+  it('nunca intercepta assets estáticos com respondWith (navegador gerencia nativamente sem risco de tela branca)', () => {
     const respondWith = dispatchFetch({
       url: 'https://aulas.aryaraj.shop/assets/index.js',
       destination: 'script',
     });
-    expect(respondWith).toHaveBeenCalledTimes(1);
+    expect(respondWith).not.toHaveBeenCalled();
   });
 });

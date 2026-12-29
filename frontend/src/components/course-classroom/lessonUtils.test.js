@@ -8,7 +8,8 @@ import {
   scrollToClassroomSection,
   formatHumanDuration,
   calculateModuleStats,
-  calculateCourseStats
+  calculateCourseStats,
+  getLessonDisplayDuration
 } from './lessonUtils';
 
 describe('lessonUtils - formatLessonDuration & normalizeLessonDuration', () => {
@@ -169,5 +170,28 @@ describe('lessonUtils - formatHumanDuration, calculateModuleStats & calculateCou
   it('handles empty modules gracefully', () => {
     expect(calculateModuleStats(null)).toEqual({ totalLessons: 0, totalSeconds: 0, formattedDuration: '' });
     expect(calculateCourseStats(null)).toEqual({ totalLessons: 0, totalSeconds: 0, formattedDuration: '' });
+  });
+
+  it('soma a duração de todas as partes do idioma principal em aulas multi-partes (regressão)', () => {
+    const multiPartLesson = {
+      id: 199,
+      title: 'Live 01',
+      duration: '40:00',
+      videos: [
+        { id: 1, title: 'Parte 1', language: 'pt', duration: '40:00' },
+        { id: 2, title: 'Parte 2', language: 'pt', duration: '35:00' },
+        // Idioma secundário não deve duplicar a duração total
+        { id: 3, title: 'Part 1 EN', language: 'en', duration: '40:00' },
+      ],
+    };
+
+    const modStats = calculateModuleStats({ id: 1, lessons: [multiPartLesson] });
+    expect(modStats.totalSeconds).toBe(4500); // 75 min = 1h 15min
+    expect(modStats.formattedDuration).toBe('1h 15min');
+
+    const courseStats = calculateCourseStats([{ id: 1, lessons: [multiPartLesson] }]);
+    expect(courseStats.totalSeconds).toBe(4500);
+    expect(courseStats.formattedDuration).toBe('1h 15min');
+    expect(getLessonDisplayDuration(multiPartLesson)).toBe('01:15:00');
   });
 });

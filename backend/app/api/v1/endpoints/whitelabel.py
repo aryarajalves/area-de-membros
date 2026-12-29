@@ -114,20 +114,32 @@ def get_dynamic_manifest():
         icons.append({
             "src": effective_icon,
             "sizes": "512x512",
-            "purpose": "any maskable" if data.get("pwa_icon_url") else "any",
+            "purpose": "any",
         })
+        if data.get("pwa_icon_url"):
+            icons.append({
+                "src": effective_icon,
+                "sizes": "512x512",
+                "purpose": "maskable",
+            })
     icons.extend([
         {
             "src": "/icon-192x192.png",
             "sizes": "192x192",
             "type": "image/png",
-            "purpose": "any maskable",
+            "purpose": "any",
         },
         {
             "src": "/icon-512x512.png",
             "sizes": "512x512",
             "type": "image/png",
-            "purpose": "any maskable",
+            "purpose": "any",
+        },
+        {
+            "src": "/icon-512x512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable",
         },
     ])
 
@@ -143,7 +155,11 @@ def get_dynamic_manifest():
         "background_color": bg_color,
         "icons": icons,
     }
-    return JSONResponse(content=manifest, media_type="application/manifest+json")
+    return JSONResponse(
+        content=manifest,
+        media_type="application/manifest+json",
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
+    )
 
 
 @router.patch("", response_model=WhiteLabelConfig)

@@ -122,6 +122,24 @@ describe('LessonAiTranscriptionTab Component', () => {
 
     fireEvent.click(screen.getByTestId('btn-trigger-ai-transcription'));
 
+    // Deve abrir popup de confirmação antes de disparar o POST
+    expect(screen.getByTestId('transcription-confirm-modal')).toBeInTheDocument();
+    expect(screen.getByText('Gerar Transcrição com IA?')).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+
+    // Clicar no backdrop escuro NÃO fecha o popup
+    fireEvent.click(screen.getByTestId('transcription-confirm-modal-backdrop'));
+    expect(screen.getByTestId('transcription-confirm-modal')).toBeInTheDocument();
+
+    // Pressionar ESC fecha sem disparar POST
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('transcription-confirm-modal')).not.toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+
+    // Reabre e confirma
+    fireEvent.click(screen.getByTestId('btn-trigger-ai-transcription'));
+    fireEvent.click(screen.getByTestId('confirm-transcription-action-btn'));
+
     await waitFor(() => {
       expect(global.fetch).toHaveBeenCalledWith(
         '/api/v1/courses/10/modules/5/lessons/1/transcribe',
@@ -364,6 +382,18 @@ describe('LessonAiTranscriptionTab Component', () => {
     });
 
     fireEvent.click(screen.getByTestId('btn-cancel-transcription'));
+
+    // Deve abrir popup de confirmação antes de disparar o DELETE
+    expect(screen.getByTestId('transcription-confirm-modal')).toBeInTheDocument();
+    expect(screen.getByText('Cancelar / Reiniciar Transcrição?')).toBeInTheDocument();
+
+    // Botão Cancelar fecha sem chamar DELETE
+    fireEvent.click(screen.getByTestId('cancel-transcription-confirm-btn'));
+    expect(screen.queryByTestId('transcription-confirm-modal')).not.toBeInTheDocument();
+
+    // Reabre e confirma cancelamento
+    fireEvent.click(screen.getByTestId('btn-cancel-transcription'));
+    fireEvent.click(screen.getByTestId('confirm-transcription-action-btn'));
 
     await waitFor(() => {
       expect(global.fetch).toHaveBeenCalledWith(

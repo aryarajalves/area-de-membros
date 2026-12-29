@@ -15,6 +15,7 @@ import {
 import PlaybackRateMenu from './PlaybackRateMenu';
 import { formatSecondsToTimer } from './lessonUtils';
 import VideoChaptersTrack from './VideoChaptersTrack';
+import './video-controls.css';
 
 export default function VideoControls({
   showControls,
@@ -54,6 +55,7 @@ export default function VideoControls({
     : null;
   return (
     <div
+      className="video-controls-bar"
       style={{
         position: 'absolute',
         bottom: 0,
@@ -191,9 +193,9 @@ export default function VideoControls({
       </div>
 
       {/* Linha de Botões e Informações de Tempo */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: '#ffffff' }}>
+      <div className="video-controls-row">
         {/* Lado Esquerdo: Play/Pause, -10s, +10s e Mostrador de Tempo e Tempo Restante */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        <div className="video-controls-left">
           {/* Play/Pause */}
           <button
             type="button"
@@ -217,6 +219,7 @@ export default function VideoControls({
           {/* Retroceder 10 segundos */}
           <button
             type="button"
+            className="video-skip-btn"
             onClick={handleSkipBackward10}
             title="Retroceder 10 segundos"
             style={{
@@ -235,12 +238,13 @@ export default function VideoControls({
             data-testid="skip-backward-10-btn"
           >
             <RotateCcw size={16} />
-            <span>-10s</span>
+            <span className="video-skip-label">-10s</span>
           </button>
 
           {/* Avançar 10 segundos */}
           <button
             type="button"
+            className="video-skip-btn"
             onClick={handleSkipForward10}
             title="Avançar 10 segundos"
             style={{
@@ -258,12 +262,13 @@ export default function VideoControls({
             }}
             data-testid="skip-forward-10-btn"
           >
-            <span>+10s</span>
+            <span className="video-skip-label">+10s</span>
             <RotateCw size={16} />
           </button>
 
           {/* Tempo Atual / Duração Total e Tempo Restante ("quanto está faltando") */}
           <div
+            className="video-time-compact"
             style={{
               fontSize: '12px',
               color: '#e2e8f0',
@@ -271,7 +276,8 @@ export default function VideoControls({
               fontVariantNumeric: 'tabular-nums',
               display: 'flex',
               alignItems: 'center',
-              gap: '6px'
+              gap: '6px',
+              whiteSpace: 'nowrap'
             }}
             data-testid="video-time-display"
           >
@@ -279,6 +285,7 @@ export default function VideoControls({
             <span style={{ color: '#94a3b8' }}>/</span>
             <span>{formatSecondsToTimer(effectiveDuration)}</span>
             <span
+              className="video-ctrl-desktop-only"
               style={{
                 backgroundColor: 'rgba(59, 130, 246, 0.25)',
                 color: '#93c5fd',
@@ -298,6 +305,7 @@ export default function VideoControls({
             {activeChapter && (
               <button
                 type="button"
+                className="video-ctrl-desktop-only"
                 onClick={onToggleChaptersDrawer}
                 style={{
                   display: 'inline-flex',
@@ -328,7 +336,7 @@ export default function VideoControls({
         </div>
 
         {/* Lado Direito: Capítulos, Volume e Tela Cheia */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div className="video-controls-right">
           {/* Botão de Capítulos (se houver capítulos na aula) */}
           {hasChapters && (
             <button
@@ -368,6 +376,7 @@ export default function VideoControls({
             </button>
             <input
               type="range"
+              className="video-ctrl-desktop-only"
               min="0"
               max="1"
               step="0.05"
@@ -389,6 +398,7 @@ export default function VideoControls({
           {onToggleTheaterMode && (
             <button
               type="button"
+              className="video-ctrl-desktop-only"
               onClick={onToggleTheaterMode}
               title={isTheaterMode ? 'Sair do Modo Teatro (T)' : 'Modo Teatro (T)'}
               style={{
@@ -411,6 +421,7 @@ export default function VideoControls({
           {/* Botão Tela Cheia */}
           <button
             type="button"
+            className="video-fullscreen-btn"
             onClick={toggleFullscreen}
             title={isFullscreen ? 'Sair da Tela Cheia' : 'Tela Cheia'}
             style={{ background: 'none', border: 'none', color: '#ffffff', cursor: 'pointer', padding: '4px', display: 'flex', alignItems: 'center' }}

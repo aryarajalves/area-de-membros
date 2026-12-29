@@ -73,6 +73,7 @@ describe('LessonPartsBar Component', () => {
 
     expect(screen.getByTestId('lesson-parts-progress-badge')).toHaveTextContent('1/2 (50%)');
     expect(screen.getByTestId('lesson-part-completed-0')).toBeInTheDocument();
+    expect(screen.getByTestId('lesson-parts-strip')).toHaveStyle({ flexWrap: 'nowrap', overflowX: 'auto' });
     const nextBtn = screen.getByTestId('lesson-parts-next-btn');
     expect(nextBtn).toHaveTextContent('Próxima Parte (2/2)');
     fireEvent.click(nextBtn);

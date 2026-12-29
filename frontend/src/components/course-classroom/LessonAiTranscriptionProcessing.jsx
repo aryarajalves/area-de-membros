@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Sparkles, Loader2, Timer, Clock, Hourglass } from 'lucide-react';
 
 function parseDurationMinutes(durationVal) {
@@ -32,9 +32,20 @@ export default function LessonAiTranscriptionProcessing({
   progressData
 }) {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const highestPercentRef = useRef(0);
+  const lastBackendPercentRef = useRef(0);
+  const stepChangedAtElapsedRef = useRef(0);
+  const lastRemainingRef = useRef(null);
+  const remainingChangedAtElapsedRef = useRef(0);
 
   // Inicializa o cronômetro no momento da montagem e atualiza a cada 1 segundo
   useEffect(() => {
+    highestPercentRef.current = 0;
+    lastBackendPercentRef.current = 0;
+    stepChangedAtElapsedRef.current = 0;
+    lastRemainingRef.current = null;
+    remainingChangedAtElapsedRef.current = 0;
+    setElapsedSeconds(0);
     const startTime = Date.now();
     const interval = setInterval(() => {
       setElapsedSeconds(Math.floor((Date.now() - startTime) / 1000));
@@ -55,24 +66,36 @@ export default function LessonAiTranscriptionProcessing({
   const durationMin = parsedMin > 0 ? parsedMin : 45;
   const estimatedTotalSeconds = Math.max(45, Math.min(420, Math.round(durationMin * 2.2)));
 
-  // Se o backend enviou progresso real dos blocos (progress_percent), combina com micro-avanço suave por segundo
+  // Progresso estritamente crescente (monotônico): nunca regride entre polls ou etapas
   const backendPercent = Number(progressData?.progress_percent) || 0;
-  let progressPercent = 5;
-
-  if (backendPercent > 0) {
-    // Micro-interpolação suave (+1% a cada 4s dentro da janela da etapa atual, limitada a 97%)
-    const microBoost = Math.min(8, Math.floor((elapsedSeconds % 32) / 4));
-    progressPercent = Math.min(97, Math.max(5, backendPercent + microBoost));
-  } else {
-    // Curva assintótica suave caso ainda esteja nos primeiros segundos antes do primeiro poll
-    const rawProgress = 94 * (1 - Math.exp(-elapsedSeconds / (estimatedTotalSeconds * 0.65)));
-    progressPercent = Math.min(95, Math.max(5, Math.round(rawProgress)));
+  if (backendPercent > lastBackendPercentRef.current) {
+    lastBackendPercentRef.current = backendPercent;
+    stepChangedAtElapsedRef.current = elapsedSeconds;
   }
+
+  let candidatePercent = 5;
+  if (lastBackendPercentRef.current > 0) {
+    // Micro-avanço suave e limitado (+1% a cada 6s, teto de +7% sobre a etapa atual) sem nunca zerar
+    const secondsInCurrentStep = Math.max(0, elapsedSeconds - stepChangedAtElapsedRef.current);
+    const microBoost = Math.min(7, Math.floor(secondsInCurrentStep / 6));
+    candidatePercent = Math.min(97, Math.max(5, lastBackendPercentRef.current + microBoost));
+  } else {
+    // Curva assintótica suave apenas enquanto o backend ainda não reportou progresso real
+    const rawProgress = 94 * (1 - Math.exp(-elapsedSeconds / (estimatedTotalSeconds * 0.65)));
+    candidatePercent = Math.min(95, Math.max(5, Math.round(rawProgress)));
+  }
+
+  const progressPercent = Math.max(highestPercentRef.current, candidatePercent);
+  highestPercentRef.current = progressPercent;
 
   const remainingPercent = 100 - progressPercent;
   const backendRemainingSec = Number(progressData?.estimated_remaining_seconds);
-  const remainingSeconds = backendRemainingSec > 0
-    ? Math.max(5, backendRemainingSec - (elapsedSeconds % 15))
+  if (backendRemainingSec > 0 && backendRemainingSec !== lastRemainingRef.current) {
+    lastRemainingRef.current = backendRemainingSec;
+    remainingChangedAtElapsedRef.current = elapsedSeconds;
+  }
+  const remainingSeconds = lastRemainingRef.current && lastRemainingRef.current > 0
+    ? Math.max(5, lastRemainingRef.current - Math.max(0, elapsedSeconds - remainingChangedAtElapsedRef.current))
     : Math.max(10, Math.round(estimatedTotalSeconds - elapsedSeconds));
 
   // Etapa descritiva real vinda do backend ou fallback dinâmico conforme o percentual

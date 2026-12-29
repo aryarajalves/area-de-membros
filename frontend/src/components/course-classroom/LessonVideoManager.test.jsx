@@ -314,5 +314,46 @@ describe('LessonVideoManager Component', () => {
       expect.objectContaining({ duration: '18:40' })
     ]));
   });
+
+  it('preserva duration e video_url quando detecção de duração e onSuccessUrl ocorrem em paralelo sem stale closure', async () => {
+    const lessonUtils = await import('./lessonUtils');
+    const spyDur = vi.spyOn(lessonUtils, 'getVideoFileDuration').mockResolvedValue(2100); // 35:00
+
+    let latestState = [
+      { language: 'pt', language_label: 'Português', title: 'Parte 1', duration: '40:00', video_url: 'https://b2.com/p1.mp4', video_type: 'upload', order_index: 0 },
+      { language: 'pt', language_label: 'Português', title: 'Parte 2', duration: '', video_url: '', video_type: 'upload', order_index: 1 },
+    ];
+    const onChange = vi.fn((next) => { latestState = next; });
+    mockUploadQueue = {
+      uploads: [],
+      startVideoUpload: vi.fn(({ onSuccessUrl }) => {
+        setTimeout(() => onSuccessUrl('https://b2.com/p2.mp4'), 5);
+      }),
+    };
+
+    try {
+      render(
+        <LessonVideoManager
+          videos={latestState}
+          onChange={onChange}
+        />
+      );
+
+      // Seleciona a aba da Parte 2
+      fireEvent.click(screen.getByText('Parte 2'));
+
+      const fileInput = document.querySelector('input[type="file"]');
+      const file = new File(['video'], 'live_parte2.mp4', { type: 'video/mp4' });
+      fireEvent.change(fileInput, { target: { files: [file] } });
+
+      await new Promise((r) => setTimeout(r, 30));
+
+      expect(latestState[1].duration).toBe('35:00');
+      expect(latestState[1].video_url).toBe('https://b2.com/p2.mp4');
+    } finally {
+      mockUploadQueue = null;
+      spyDur.mockRestore();
+    }
+  });
 });
 

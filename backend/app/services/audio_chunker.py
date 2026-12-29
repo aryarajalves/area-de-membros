@@ -3,9 +3,12 @@ Utilitário de Fatiamento (Chunking) de Áudio para Transcrição com OpenAI Whi
 Permite transcrever vídeos e áudios longos (1h, 2h, 4h+) dividindo-os em pedaços cronológicos menores
 para evitar timeouts de rede e ultrapassar o limite rígido de 25 MB do Whisper.
 """
+import json
 import os
 import subprocess
 from typing import List, Dict, Any, Optional
+
+from app.core.config import settings
 from app.core.logger import logger
 
 
@@ -184,8 +187,37 @@ def merge_transcription_chunks(chunks_results: List[Dict[str, Any]]) -> Dict[str
     }
 
 
-# Registro em memória em tempo real do progresso de transcrição por aula (lesson_id)
+# Registro em memória (fallback local) + sincronia distribuída via Redis para multi-worker
 _TRANSCRIPTION_PROGRESS: Dict[int, Dict[str, Any]] = {}
+_REDIS_PROGRESS_PREFIX = "area_membros:transcription_progress:"
+_REDIS_PROGRESS_TTL_SEC = 7200
+_sync_redis_client: Optional[Any] = None
+_sync_redis_checked: bool = False
+
+
+def _get_sync_redis() -> Optional[Any]:
+    """Retorna cliente Redis síncrono reutilizável para compartilhar progresso entre workers."""
+    global _sync_redis_client, _sync_redis_checked
+    if _sync_redis_checked:
+        return _sync_redis_client
+    _sync_redis_checked = True
+    redis_url = (getattr(settings, "REDIS_URL", None) or "").strip()
+    if not redis_url:
+        return None
+    try:
+        import redis
+        client = redis.Redis.from_url(
+            redis_url,
+            decode_responses=True,
+            socket_timeout=1.5,
+            socket_connect_timeout=1.5,
+        )
+        client.ping()
+        _sync_redis_client = client
+    except Exception as exc:
+        logger.warning(f"[AudioChunker] Redis indisponível para progresso de transcrição ({exc}). Usando memória local.")
+        _sync_redis_client = None
+    return _sync_redis_client
 
 
 def set_transcription_progress(
@@ -195,20 +227,44 @@ def set_transcription_progress(
     estimated_remaining_seconds: Optional[int] = None,
     audio_duration_seconds: Optional[float] = None
 ) -> None:
-    """Atualiza o progresso real em tempo real de uma aula em processamento."""
+    """Atualiza o progresso real em tempo real de uma aula em processamento (monotônico + Redis)."""
     if not lesson_id:
         return
-    prev = _TRANSCRIPTION_PROGRESS.get(lesson_id, {})
-    _TRANSCRIPTION_PROGRESS[lesson_id] = {
-        "progress_percent": max(1, min(99, int(percent))),
+    prev = get_transcription_progress(lesson_id)
+    prev_pct = int(prev.get("progress_percent") or 0)
+    clamped_pct = max(1, min(99, int(percent)))
+    # Garante progresso monotônico (nunca regride entre partes ou blocos da mesma execução)
+    effective_pct = max(prev_pct, clamped_pct)
+    payload = {
+        "progress_percent": effective_pct,
         "progress_step": step_text,
         "estimated_remaining_seconds": estimated_remaining_seconds if estimated_remaining_seconds is not None else prev.get("estimated_remaining_seconds"),
         "audio_duration_seconds": audio_duration_seconds if audio_duration_seconds is not None else prev.get("audio_duration_seconds")
     }
+    _TRANSCRIPTION_PROGRESS[lesson_id] = payload
+    client = _get_sync_redis()
+    if client is not None:
+        try:
+            client.set(f"{_REDIS_PROGRESS_PREFIX}{lesson_id}", json.dumps(payload), ex=_REDIS_PROGRESS_TTL_SEC)
+        except Exception as exc:
+            logger.warning(f"[AudioChunker] Falha ao gravar progresso da aula {lesson_id} no Redis: {exc}")
 
 
 def get_transcription_progress(lesson_id: int) -> Dict[str, Any]:
-    """Recupera o estado de progresso atual de uma aula em processamento."""
+    """Recupera o estado de progresso atual de uma aula em processamento (Redis com fallback local)."""
+    if not lesson_id:
+        return {}
+    client = _get_sync_redis()
+    if client is not None:
+        try:
+            raw = client.get(f"{_REDIS_PROGRESS_PREFIX}{lesson_id}")
+            if raw:
+                data = json.loads(raw)
+                if isinstance(data, dict):
+                    _TRANSCRIPTION_PROGRESS[lesson_id] = data
+                    return data
+        except Exception as exc:
+            logger.warning(f"[AudioChunker] Falha ao ler progresso da aula {lesson_id} no Redis: {exc}")
     return _TRANSCRIPTION_PROGRESS.get(lesson_id, {})
 
 
@@ -216,4 +272,10 @@ def clear_transcription_progress(lesson_id: int) -> None:
     """Remove o estado temporário de progresso após conclusão ou falha."""
     if lesson_id in _TRANSCRIPTION_PROGRESS:
         _TRANSCRIPTION_PROGRESS.pop(lesson_id, None)
+    client = _get_sync_redis()
+    if client is not None:
+        try:
+            client.delete(f"{_REDIS_PROGRESS_PREFIX}{lesson_id}")
+        except Exception as exc:
+            logger.warning(f"[AudioChunker] Falha ao limpar progresso da aula {lesson_id} no Redis: {exc}")
 

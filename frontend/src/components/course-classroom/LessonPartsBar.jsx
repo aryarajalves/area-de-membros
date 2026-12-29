@@ -43,27 +43,25 @@ export default function LessonPartsBar({
       data-testid="lesson-parts-bar"
       style={{
         display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '10px 16px',
+        flexDirection: 'column',
+        padding: '10px 14px',
         backgroundColor: barBg,
         borderTop,
-        flexWrap: 'wrap',
-        gap: '12px',
+        gap: '10px',
         userSelect: 'none'
       }}
     >
-      {/* Lado Esquerdo: Pílulas das Partes da Aula */}
-      {hasMultipleParts ? (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+      {/* Linha 1: Cabeçalho alinhado (Título + Progresso à esquerda, Próxima Parte / Idioma à direita) */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+        {hasMultipleParts ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
             <div style={{
-              width: '26px', height: '26px', borderRadius: '6px',
-              backgroundColor: 'rgba(56, 189, 248, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center'
+              width: '22px', height: '22px', borderRadius: '6px',
+              backgroundColor: 'rgba(56, 189, 248, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0
             }}>
-              <Layers size={14} color="#38bdf8" />
+              <Layers size={12} color="#38bdf8" />
             </div>
-            <span style={{ fontSize: '13px', fontWeight: 700, color: textColor }}>
+            <span style={{ fontSize: '12.5px', fontWeight: 700, color: textColor }}>
               Partes da Aula
             </span>
             <span style={{ fontSize: '11px', color: subTextColor }}>
@@ -72,131 +70,150 @@ export default function LessonPartsBar({
             <span
               data-testid="lesson-parts-progress-badge"
               style={{
-                fontSize: '11px',
+                fontSize: '10.5px',
                 fontWeight: 700,
-                padding: '2px 8px',
+                padding: '2px 7px',
                 borderRadius: '999px',
                 backgroundColor: progressPct >= 100
-                  ? 'rgba(34, 197, 94, 0.16)'
-                  : (completedPartsCount > 0 ? 'rgba(56, 189, 248, 0.16)' : 'rgba(255, 255, 255, 0.06)'),
+                  ? 'rgba(34, 197, 94, 0.14)'
+                  : (completedPartsCount > 0 ? 'rgba(56, 189, 248, 0.14)' : 'rgba(255, 255, 255, 0.06)'),
                 color: progressPct >= 100 ? '#4ade80' : (completedPartsCount > 0 ? '#38bdf8' : subTextColor),
                 border: progressPct >= 100
-                  ? '1px solid rgba(34, 197, 94, 0.35)'
-                  : (completedPartsCount > 0 ? '1px solid rgba(56, 189, 248, 0.35)' : '1px solid rgba(255,255,255,0.08)')
+                  ? '1px solid rgba(34, 197, 94, 0.3)'
+                  : (completedPartsCount > 0 ? '1px solid rgba(56, 189, 248, 0.3)' : '1px solid rgba(255,255,255,0.08)')
               }}
             >
               {completedPartsCount}/{videos.length} ({progressPct}%)
             </span>
           </div>
-
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-            {videos.map((vid, idx) => {
-              const isActive = idx === activeIndex;
-              const isPartDone = Boolean(vid.id && completedVideoIds.includes(vid.id));
-              const partLabel = `Parte ${idx + 1}`;
-              const titleSnippet = vid.title && vid.title.toLowerCase() !== partLabel.toLowerCase() ? vid.title : null;
-              const duration = vid.duration || null;
-
-              return (
-                <button
-                  key={vid.id || `part-${idx}`}
-                  type="button"
-                  onClick={() => onSelectPart && onSelectPart(idx, vid)}
-                  data-testid={`lesson-part-btn-${idx}`}
-                  title={titleSnippet ? `${partLabel}: ${titleSnippet}` : partLabel}
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 12px',
-                    borderRadius: '8px', fontSize: '12px', fontWeight: isActive ? 700 : 500, cursor: 'pointer',
-                    transition: 'all 0.2s ease',
-                    border: isActive
-                      ? '1px solid #38bdf8'
-                      : (isPartDone ? '1px solid rgba(34, 197, 94, 0.4)' : '1px solid rgba(255, 255, 255, 0.1)'),
-                    backgroundColor: isActive
-                      ? 'rgba(56, 189, 248, 0.22)'
-                      : (isPartDone ? 'rgba(34, 197, 94, 0.1)' : 'rgba(255, 255, 255, 0.04)'),
-                    color: isActive ? '#ffffff' : (isPartDone ? '#4ade80' : textColor),
-                    boxShadow: isActive ? '0 0 14px rgba(56, 189, 248, 0.35)' : 'none'
-                  }}
-                >
-                  {isPartDone ? (
-                    <CheckCircle2 size={13} color="#4ade80" style={{ flexShrink: 0 }} data-testid={`lesson-part-completed-${idx}`} />
-                  ) : (
-                    <PlayCircle size={13} color={isActive ? '#38bdf8' : subTextColor} style={{ flexShrink: 0 }} />
-                  )}
-                  <span style={{ whiteSpace: 'nowrap' }}>{partLabel}</span>
-                  {titleSnippet && (
-                    <span style={{ maxWidth: '120px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', opacity: 0.85, fontSize: '11px' }}>
-                      · {titleSnippet}
-                    </span>
-                  )}
-                  {duration && (
-                    <span style={{
-                      display: 'flex', alignItems: 'center', gap: '2px', fontSize: '10px',
-                      padding: '2px 5px', borderRadius: '4px',
-                      backgroundColor: isActive ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.08)',
-                      color: isActive ? '#ffffff' : subTextColor
-                    }}>
-                      <Clock size={10} />
-                      {duration}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-            {hasNextPart && onGoToNextPart && (
-              <button
-                type="button"
-                onClick={onGoToNextPart}
-                data-testid="lesson-parts-next-btn"
-                style={{
-                  display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 12px',
-                  borderRadius: '8px', fontSize: '12px', fontWeight: 700, cursor: 'pointer',
-                  border: '1px solid rgba(234, 179, 8, 0.5)',
-                  backgroundColor: 'rgba(234, 179, 8, 0.14)',
-                  color: '#facc15',
-                  transition: 'all 0.2s ease'
-                }}
-              >
-                <span>Próxima Parte ({activeIndex + 2}/{videos.length})</span>
-                <ArrowRight size={13} />
-              </button>
-            )}
+        ) : (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <Globe size={14} color="#94a3b8" />
+            <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#e2e8f0' }}>Idioma da Aula:</span>
           </div>
-        </div>
-      ) : (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <Globe size={15} color="#94a3b8" />
-          <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#e2e8f0' }}>Idioma da Aula:</span>
-        </div>
-      )}
+        )}
 
-      {/* Lado Direito: Seletor de Idioma (quando houver múltiplos idiomas) */}
-      {hasMultipleLangs && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }} data-testid="lesson-language-selector">
-          {hasMultipleParts && (
-            <span style={{ fontSize: '11.5px', color: subTextColor, marginRight: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <Globe size={13} /> Idioma:
-            </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          {hasMultipleParts && hasNextPart && onGoToNextPart && (
+            <button
+              type="button"
+              onClick={onGoToNextPart}
+              data-testid="lesson-parts-next-btn"
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px',
+                borderRadius: '999px', fontSize: '11.5px', fontWeight: 700, cursor: 'pointer',
+                border: '1px solid rgba(234, 179, 8, 0.45)',
+                backgroundColor: 'rgba(234, 179, 8, 0.12)',
+                color: '#facc15',
+                transition: 'all 0.18s ease',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              <span>Próxima Parte ({activeIndex + 2}/{videos.length})</span>
+              <ArrowRight size={12} />
+            </button>
           )}
-          {languages.map((lang) => {
-            const flag = LANG_FLAGS[lang.code] || '🌐';
-            const isActive = lang.code === selectedLang;
+
+          {/* Seletor de Idioma (quando houver múltiplos idiomas) */}
+          {hasMultipleLangs && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }} data-testid="lesson-language-selector">
+              {hasMultipleParts && (
+                <span style={{ fontSize: '11px', color: subTextColor, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <Globe size={12} /> Idioma:
+                </span>
+              )}
+              {languages.map((lang) => {
+                const flag = LANG_FLAGS[lang.code] || '🌐';
+                const isActive = lang.code === selectedLang;
+                return (
+                  <button
+                    key={lang.code}
+                    type="button"
+                    onClick={() => onSelectLang && onSelectLang(lang.code)}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: '5px', padding: '4px 9px',
+                      borderRadius: '6px', fontSize: '11.5px', fontWeight: 600, border: 'none', cursor: 'pointer',
+                      backgroundColor: isActive ? '#eab308' : '#1e293b',
+                      color: isActive ? '#0f172a' : '#94a3b8',
+                      transition: 'all 0.15s ease'
+                    }}
+                    data-testid={`player-lang-btn-${lang.code}`}
+                  >
+                    <span>{flag}</span>
+                    <span>{lang.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Linha 2: Faixa horizontal única e limpa com as partes uniformes */}
+      {hasMultipleParts && (
+        <div
+          data-testid="lesson-parts-strip"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            flexWrap: 'nowrap',
+            overflowX: 'auto',
+            paddingBottom: '2px',
+            scrollbarWidth: 'thin'
+          }}
+        >
+          {videos.map((vid, idx) => {
+            const isActive = idx === activeIndex;
+            const isPartDone = Boolean(vid.id && completedVideoIds.includes(vid.id));
+            const partLabel = `Parte ${idx + 1}`;
+            const titleSnippet = vid.title && vid.title.toLowerCase() !== partLabel.toLowerCase() ? vid.title : null;
+            const duration = vid.duration || null;
+
             return (
               <button
-                key={lang.code}
+                key={vid.id || `part-${idx}`}
                 type="button"
-                onClick={() => onSelectLang && onSelectLang(lang.code)}
+                onClick={() => onSelectPart && onSelectPart(idx, vid)}
+                data-testid={`lesson-part-btn-${idx}`}
+                title={titleSnippet ? `${partLabel}: ${titleSnippet}` : partLabel}
                 style={{
-                  display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 10px',
-                  borderRadius: '6px', fontSize: '12px', fontWeight: 600, border: 'none', cursor: 'pointer',
-                  backgroundColor: isActive ? '#eab308' : '#1e293b',
-                  color: isActive ? '#0f172a' : '#94a3b8',
-                  transition: 'all 0.15s ease'
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '6px 11px',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                  fontWeight: isActive ? 700 : 500,
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                  whiteSpace: 'nowrap',
+                  transition: 'all 0.18s ease',
+                  border: isActive
+                    ? '1px solid #38bdf8'
+                    : (isPartDone ? '1px solid rgba(34, 197, 94, 0.35)' : '1px solid rgba(255, 255, 255, 0.09)'),
+                  backgroundColor: isActive
+                    ? 'rgba(56, 189, 248, 0.18)'
+                    : (isPartDone ? 'rgba(34, 197, 94, 0.09)' : 'rgba(255, 255, 255, 0.03)'),
+                  color: isActive ? '#ffffff' : (isPartDone ? '#4ade80' : textColor),
+                  boxShadow: isActive ? '0 0 12px rgba(56, 189, 248, 0.25)' : 'none'
                 }}
-                data-testid={`player-lang-btn-${lang.code}`}
               >
-                <span>{flag}</span>
-                <span>{lang.label}</span>
+                {isPartDone ? (
+                  <CheckCircle2 size={13} color="#4ade80" style={{ flexShrink: 0 }} data-testid={`lesson-part-completed-${idx}`} />
+                ) : (
+                  <PlayCircle size={13} color={isActive ? '#38bdf8' : subTextColor} style={{ flexShrink: 0 }} />
+                )}
+                <span>{partLabel}</span>
+                {duration && (
+                  <span style={{
+                    display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '10.5px',
+                    color: isActive ? '#bae6fd' : subTextColor, opacity: 0.9
+                  }}>
+                    <Clock size={10} />
+                    {duration}
+                  </span>
+                )}
               </button>
             );
           })}

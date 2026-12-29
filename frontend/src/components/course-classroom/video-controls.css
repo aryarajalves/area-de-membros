@@ -1,0 +1,65 @@
+/* Layout responsivo e clean dos controles do player de vídeo */
+.video-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #ffffff;
+}
+
+.video-controls-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.video-controls-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .video-controls-bar {
+    padding: 8px 10px 6px !important;
+  }
+
+  .video-controls-row {
+    gap: 4px !important;
+  }
+
+  .video-controls-left {
+    gap: 2px !important;
+    overflow: hidden;
+  }
+
+  .video-controls-right {
+    gap: 4px !important;
+  }
+
+  .video-ctrl-desktop-only {
+    display: none !important;
+  }
+
+  .video-time-compact {
+    font-size: 11px !important;
+    margin-left: 2px !important;
+    gap: 3px !important;
+    white-space: nowrap !important;
+  }
+
+  .video-skip-btn {
+    padding: 4px !important;
+  }
+
+  .video-skip-label {
+    display: none !important;
+  }
+
+  .video-fullscreen-btn {
+    padding: 6px !important;
+  }
+}

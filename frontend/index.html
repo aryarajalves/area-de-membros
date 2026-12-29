@@ -11,6 +11,22 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Área de Membros" />
     <title>Area de Alunos</title>
+    <script>
+      window.addEventListener('error', function (e) {
+        var t = e && e.target;
+        var src = t && (t.src || t.href || '');
+        if (src && src.indexOf('/assets/') !== -1) {
+          try {
+            var now = Date.now();
+            var last = Number(sessionStorage.getItem('pwa_chunk_reload_at') || 0);
+            if (!last || now - last > 30000) {
+              sessionStorage.setItem('pwa_chunk_reload_at', String(now));
+              window.location.reload();
+            }
+          } catch (_) {}
+        }
+      }, true);
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Globe, Plus, Trash2, CheckCircle2, Clock, Film, Layers } from 'lucide-react';
 import { FileDeleteConfirmModal } from '../common/FeedbackModals';
 import { useUploadQueue } from '../../context/UploadQueueContext';
@@ -86,17 +86,29 @@ export default function LessonVideoManager({
     (u) => u.status === 'uploading' && u.language === effectiveLang && (!lessonId || !u.lessonId || String(u.lessonId) === String(lessonId))
   );
 
-  const handleUpdateActiveVideo = (updates) => {
+  // Ref sempre atualizada para evitar stale closure entre callbacks assíncronos (duração x URL de upload)
+  const latestVideosRef = useRef(currentVideos);
+  useEffect(() => {
+    latestVideosRef.current = currentVideos;
+  }, [videos]);
+
+  const updateVideoAt = (targetLang, targetPartIdx, updates) => {
     let partCounter = 0;
-    const updated = currentVideos.map((v) => {
-      if ((v.language || 'pt') === effectiveLang) {
-        const isTarget = partCounter === safePartIndex;
+    const baseList = latestVideosRef.current || currentVideos;
+    const updated = baseList.map((v) => {
+      if ((v.language || 'pt') === targetLang) {
+        const isTarget = partCounter === targetPartIdx;
         partCounter += 1;
         return isTarget ? { ...v, ...updates } : v;
       }
       return v;
     });
+    latestVideosRef.current = updated;
     onChange(updated);
+  };
+
+  const handleUpdateActiveVideo = (updates) => {
+    updateVideoAt(effectiveLang, safePartIndex, updates);
   };
 
   const handleUpdateLanguageLabel = (newLabel) => {
@@ -212,11 +224,14 @@ export default function LessonVideoManager({
       return;
     }
 
+    const targetLang = effectiveLang;
+    const targetPartIdx = safePartIndex;
+
     getVideoFileDuration(file).then((durSec) => {
       if (durSec > 0) {
         const clockTime = formatSecondsToClock(durSec);
-        handleUpdateActiveVideo({ duration: clockTime });
-        if (onDurationDetected && safePartIndex === 0 && effectiveLang === 'pt') {
+        updateVideoAt(targetLang, targetPartIdx, { duration: clockTime });
+        if (onDurationDetected && targetPartIdx === 0 && targetLang === 'pt') {
           onDurationDetected(clockTime);
         }
       }
@@ -227,9 +242,9 @@ export default function LessonVideoManager({
         file,
         lessonId: lessonId || null,
         lessonTitle: activeVideo.title || lessonTitle || file.name,
-        language: effectiveLang,
+        language: targetLang,
         onSuccessUrl: (url) => {
-          handleUpdateActiveVideo({ video_url: url, video_type: 'upload' });
+          updateVideoAt(targetLang, targetPartIdx, { video_url: url, video_type: 'upload' });
         }
       });
     } else if (onUploadVideo) {
@@ -237,7 +252,7 @@ export default function LessonVideoManager({
       setUploadProgress(0);
       const uploadedUrl = await onUploadVideo(file, (pct) => setUploadProgress(pct));
       if (uploadedUrl) {
-        handleUpdateActiveVideo({ video_url: uploadedUrl, video_type: 'upload' });
+        updateVideoAt(targetLang, targetPartIdx, { video_url: uploadedUrl, video_type: 'upload' });
       }
       if (setUploading) setUploading(false);
       setUploadProgress(null);

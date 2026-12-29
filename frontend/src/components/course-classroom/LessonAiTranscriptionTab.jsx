@@ -10,6 +10,7 @@ import ConfirmRetriggerAiModal from './ConfirmRetriggerAiModal';
 import AgentFlowLessonSync from './AgentFlowLessonSync';
 import LessonAiTranscriptionErrorState from './LessonAiTranscriptionErrorState';
 import LessonTranscriptionTranslateBar from './LessonTranscriptionTranslateBar';
+import LessonTranscriptionConfirmModal from './LessonTranscriptionConfirmModal';
 
 // Cache em memória persistido por ID da aula para navegação instantânea e zero layout shift
 const transcriptionMemoryCache = new Map();
@@ -32,6 +33,8 @@ export default function LessonAiTranscriptionTab({
   const [loading, setLoading] = useState(!cachedData);
   const [transcribing, setTranscribing] = useState(false);
   const [showRetriggerConfirmModal, setShowRetriggerConfirmModal] = useState(false);
+  const [confirmAction, setConfirmAction] = useState(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -243,7 +246,7 @@ export default function LessonAiTranscriptionTab({
           <button
             type="button"
             data-testid="btn-trigger-ai-transcription"
-            onClick={() => handleTriggerTranscription(false)}
+            onClick={() => setConfirmAction('generate')}
             disabled={isProcessing}
             style={{ marginTop: '10px', display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 20px', backgroundColor: '#3b82f6', color: '#ffffff', border: 'none', borderRadius: '8px', fontWeight: 600, fontSize: '13.5px', cursor: 'pointer', boxShadow: '0 4px 14px rgba(59, 130, 246, 0.3)' }}
           >
@@ -251,6 +254,18 @@ export default function LessonAiTranscriptionTab({
             <span>Gerar Transcrição com IA</span>
           </button>
         )}
+        <LessonTranscriptionConfirmModal
+          mode={confirmAction}
+          loading={confirmLoading}
+          partNumber={activePartNumber}
+          isCurrentPartUntranscribed={isCurrentPartUntranscribed}
+          onCancel={() => setConfirmAction(null)}
+          onConfirm={async () => {
+            setConfirmLoading(true);
+            setConfirmAction(null);
+            try { await handleTriggerTranscription(false); } finally { setConfirmLoading(false); }
+          }}
+        />
       </div>
     );
   }
@@ -258,16 +273,27 @@ export default function LessonAiTranscriptionTab({
   // Estado de Processamento com animação giratória garantida e etapas dinâmicas
   if (isProcessing) {
     return (
-      <LessonAiTranscriptionProcessing
-        isLightBg={isLightBg}
-        textColor={textColor}
-        subTextColor={subTextColor}
-        borderColor={borderColor}
-        isManager={isManager}
-        onReset={handleResetTranscription}
-        lesson={lesson}
-        progressData={data}
-      />
+      <>
+        <LessonAiTranscriptionProcessing
+          isLightBg={isLightBg}
+          textColor={textColor}
+          subTextColor={subTextColor}
+          borderColor={borderColor}
+          isManager={isManager}
+          onReset={() => setConfirmAction('cancel')}
+          lesson={lesson}
+          progressData={data}
+        />
+        <LessonTranscriptionConfirmModal
+          mode={confirmAction}
+          loading={confirmLoading}
+          onCancel={() => setConfirmAction(null)}
+          onConfirm={async () => {
+            setConfirmLoading(true);
+            try { await handleResetTranscription(); } finally { setConfirmLoading(false); setConfirmAction(null); }
+          }}
+        />
+      </>
     );
   }
 

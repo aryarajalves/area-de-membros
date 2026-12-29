@@ -47,8 +47,9 @@ export function getVideoFileDuration(file) {
       video.onerror = () => finish(0);
       video.src = url;
 
-      // Fallback para ambientes de teste (jsdom) onde mídia não emite evento
-      setTimeout(() => finish(0), 50);
+      // Timeout generoso (5s) em navegador real para vídeos grandes; 50ms em jsdom/testes
+      const isTestEnv = typeof import.meta !== 'undefined' && import.meta.env?.MODE === 'test';
+      setTimeout(() => finish(0), isTestEnv ? 50 : 5000);
     } catch {
       resolve(0);
     }
@@ -233,6 +234,53 @@ export function formatHumanDuration(totalSeconds) {
 }
 
 /**
+ * Calcula a duração total em segundos de uma aula.
+ * Quando a aula possui múltiplas partes (videos) no idioma principal com duração preenchida,
+ * soma automaticamente todas as partes; caso contrário usa lesson.duration.
+ *
+ * @param {object|null} lesson
+ * @returns {number}
+ */
+export function getLessonTotalDurationSeconds(lesson) {
+  if (!lesson) return 0;
+  const vids = Array.isArray(lesson.videos) ? lesson.videos : [];
+  if (vids.length > 1) {
+    const primaryLang = vids[0]?.language || 'pt';
+    const langVids = vids.filter((v) => (v?.language || 'pt') === primaryLang);
+    if (langVids.length > 1) {
+      const partsSum = langVids.reduce((acc, v) => acc + parseDurationToSeconds(v?.duration), 0);
+      if (partsSum > 0) {
+        return partsSum;
+      }
+    }
+  }
+  return parseDurationToSeconds(lesson.duration);
+}
+
+/**
+ * Retorna a duração formatada para exibição no card da aula.
+ * Em aulas multi-partes, exibe a soma de todas as partes do idioma principal (ex: "01:15:00").
+ *
+ * @param {object|null} lesson
+ * @returns {string}
+ */
+export function getLessonDisplayDuration(lesson) {
+  if (!lesson) return '';
+  const vids = Array.isArray(lesson.videos) ? lesson.videos : [];
+  if (vids.length > 1) {
+    const primaryLang = vids[0]?.language || 'pt';
+    const langVids = vids.filter((v) => (v?.language || 'pt') === primaryLang);
+    if (langVids.length > 1) {
+      const partsSum = langVids.reduce((acc, v) => acc + parseDurationToSeconds(v?.duration), 0);
+      if (partsSum > 0) {
+        return formatSecondsToClock(partsSum);
+      }
+    }
+  }
+  return formatLessonDuration(lesson.duration);
+}
+
+/**
  * Calcula o total de aulas, total de segundos e a duração formatada para um módulo específico.
  *
  * @param {object|null} module
@@ -242,7 +290,7 @@ export function calculateModuleStats(module) {
   const lessons = module?.lessons || [];
   let totalSeconds = 0;
   for (const l of lessons) {
-    totalSeconds += parseDurationToSeconds(l?.duration);
+    totalSeconds += getLessonTotalDurationSeconds(l);
   }
   return {
     totalLessons: lessons.length,
@@ -267,7 +315,7 @@ export function calculateCourseStats(modules = []) {
     const lessons = m?.lessons || [];
     totalLessons += lessons.length;
     for (const l of lessons) {
-      totalSeconds += parseDurationToSeconds(l?.duration);
+      totalSeconds += getLessonTotalDurationSeconds(l);
     }
   }
   return {

@@ -137,5 +137,26 @@ describe('VideoControls Component', () => {
     // Menu fecha após a seleção
     expect(screen.queryByTestId('video-speed-menu')).not.toBeInTheDocument();
   });
+
+  it('marca controles secundários como desktop-only para manter o botão de tela cheia sempre visível no mobile', () => {
+    render(
+      <VideoControls
+        {...defaultProps}
+        chapters={[{ time: '00:00', seconds: 0, title: 'Introdução ao Conteúdo' }]}
+        onToggleChaptersDrawer={vi.fn()}
+        onToggleTheaterMode={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId('video-remaining-time')).toHaveClass('video-ctrl-desktop-only');
+    expect(screen.getByTestId('video-active-chapter-badge')).toHaveClass('video-ctrl-desktop-only');
+    expect(screen.getByTestId('video-volume-slider')).toHaveClass('video-ctrl-desktop-only');
+    expect(screen.getByTestId('video-theater-mode-btn')).toHaveClass('video-ctrl-desktop-only');
+
+    // Botão de Tela Cheia permanece visível no mobile (nunca recebe video-ctrl-desktop-only)
+    const fullscreenBtn = screen.getByTestId('video-fullscreen-btn');
+    expect(fullscreenBtn).toHaveClass('video-fullscreen-btn');
+    expect(fullscreenBtn).not.toHaveClass('video-ctrl-desktop-only');
+  });
 });
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Edit2, Trash2, CheckCircle2, Clock, FileText, HelpCircle, Lock, Layers } from 'lucide-react';
-import { formatLessonDuration, isLessonComingSoon } from './lessonUtils';
+import { getLessonDisplayDuration, isLessonComingSoon } from './lessonUtils';
 
 export default function TimelineLessonItem({
   lesson,
@@ -197,12 +197,15 @@ export default function TimelineLessonItem({
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px', fontSize: '11px', color: subTextColor, opacity: 0.85 }}>
           {!isComingSoon && (
             <>
-              {lesson.duration ? (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                  <Clock size={10} />
-                  {formatLessonDuration(lesson.duration)}
-                </span>
-              ) : null}
+              {(() => {
+                const displayDuration = getLessonDisplayDuration(lesson);
+                return displayDuration ? (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                    <Clock size={10} />
+                    {displayDuration}
+                  </span>
+                ) : null;
+              })()}
               {lesson.attachments && lesson.attachments.length > 0 && (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }} title={`${lesson.attachments.length} anexo(s)`}>
                   <FileText size={10} />

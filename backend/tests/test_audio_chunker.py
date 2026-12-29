@@ -290,3 +290,49 @@ async def test_transcribe_audio_whisper_reraises_real_whisper_error():
             await ai_transcription_service.transcribe_audio_whisper("/fake/long.mp3", api_key="fake-key")
         assert exc_info.value.status_code == 400
         assert "Saldo de créditos" in exc_info.value.detail
+
+
+def test_transcription_progress_syncs_across_workers_via_redis():
+    """Regressão: progresso salvo no Worker A deve ser lido pelo Worker B via Redis sem voltar para 0%."""
+    from app.services import audio_chunker
+
+    fake_store = {}
+
+    class FakeRedis:
+        def set(self, key, val, ex=None):
+            fake_store[key] = val
+
+        def get(self, key):
+            return fake_store.get(key)
+
+        def delete(self, key):
+            fake_store.pop(key, None)
+
+    with patch.object(audio_chunker, "_get_sync_redis", return_value=FakeRedis(), create=True):
+        audio_chunker.clear_transcription_progress(199)
+        audio_chunker.set_transcription_progress(199, 42, "Transcrevendo bloco 2/3...", estimated_remaining_seconds=60)
+
+        # Simula outro worker sem estado em memória RAM
+        audio_chunker._TRANSCRIPTION_PROGRESS.clear()
+
+        prog = audio_chunker.get_transcription_progress(199)
+        assert prog.get("progress_percent") == 42
+        assert prog.get("progress_step") == "Transcrevendo bloco 2/3..."
+
+        audio_chunker.clear_transcription_progress(199)
+        assert audio_chunker.get_transcription_progress(199) == {}
+
+
+def test_transcription_progress_is_monotonic_across_parts():
+    """Regressão: progresso em aulas multi-partes não deve regredir quando uma nova parte inicia."""
+    from app.services import audio_chunker
+
+    with patch.object(audio_chunker, "_get_sync_redis", return_value=None, create=True):
+        audio_chunker.clear_transcription_progress(205)
+        audio_chunker.set_transcription_progress(205, 60, "Transcrevendo Parte 1/2...")
+        audio_chunker.set_transcription_progress(205, 18, "Transcrevendo Parte 2/2...")
+
+        prog = audio_chunker.get_transcription_progress(205)
+        assert prog.get("progress_percent") == 60
+        assert prog.get("progress_step") == "Transcrevendo Parte 2/2..."
+        audio_chunker.clear_transcription_progress(205)
