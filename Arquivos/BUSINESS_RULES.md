@@ -1488,6 +1488,7 @@ ew_dm e dm_updated).
 ## 26. Diretrizes de Segurança da API, Rate Limiting e CORS
 - **Rate Limiting (Limitação de Requisições contra Força Bruta e DoS):**
   - Gerenciado centralmente via biblioteca `slowapi` (`Limiter` com chave baseada em IP remoto).
+  - **IP real do aluno:** quando o acesso passa pelo Cloudflare, o limite usa o IP real enviado em `CF-Connecting-IP` (`backend/app/core/client_ip.py`). O cabeçalho só é aceito se a conexão vier de uma faixa oficial do Cloudflare; em acesso direto à VPS ele é ignorado.
   - **Rotas com Limitação Ativa:**
     - `POST /api/v1/auth/login`: **Máximo de 5 requisições por minuto** por IP. Bloqueia tentativas massivas de força bruta e protege o consumo de CPU/RAM do algoritmo de hash Argon2id (64 MB de memória).
     - `POST /api/v1/auth/reset-password/confirm`: **Máximo de 5 requisições por minuto** por IP para confirmação de redefinição de senha.

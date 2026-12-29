@@ -1,6 +1,7 @@
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from app.core.limiter import limiter
+from app.core.client_ip import CloudflareClientIPMiddleware
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -193,6 +194,9 @@ async def add_security_headers_middleware(request: Request, call_next):
 from app.services.media_domain_rewrite import same_domain_media_rewrite_middleware
 from app.api.v1.endpoints.media_uploads import proxy_video_by_path, proxy_media_by_path
 app.middleware("http")(same_domain_media_rewrite_middleware)
+
+# Deve ser o último middleware adicionado: roda primeiro e entrega o IP real a limites e logs
+app.add_middleware(CloudflareClientIPMiddleware)
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
 app.add_api_route("/cdn-videos/{s3_path:path}", proxy_video_by_path, methods=["GET", "HEAD"], include_in_schema=False)
