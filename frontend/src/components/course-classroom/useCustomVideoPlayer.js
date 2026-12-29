@@ -300,19 +300,84 @@ export function useCustomVideoPlayer({
     }
   };
 
+  const lockLandscapeOrientation = () => {
+    try {
+      const orientationApi = typeof screen !== 'undefined' ? screen.orientation : null;
+      if (orientationApi && typeof orientationApi.lock === 'function') {
+        const res = orientationApi.lock('landscape');
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      }
+    } catch {
+      // Nem todos os navegadores/desktops suportam orientation.lock
+    }
+  };
+
+  const unlockScreenOrientation = () => {
+    try {
+      const orientationApi = typeof screen !== 'undefined' ? screen.orientation : null;
+      if (orientationApi && typeof orientationApi.unlock === 'function') {
+        orientationApi.unlock();
+      }
+    } catch {
+      // Silencioso em navegadores sem suporte
+    }
+  };
+
   const toggleFullscreen = () => {
-    if (!containerRef.current) return;
-    if (!document.fullscreenElement) {
-      containerRef.current.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {});
+    const container = containerRef.current;
+    const videoEl = videoRef.current;
+    const fsElement = document.fullscreenElement || document.webkitFullscreenElement;
+
+    if (!fsElement) {
+      const requestFs = container?.requestFullscreen || container?.webkitRequestFullscreen;
+      if (typeof requestFs === 'function') {
+        Promise.resolve(requestFs.call(container))
+          .then(() => {
+            setIsFullscreen(true);
+            lockLandscapeOrientation();
+          })
+          .catch(() => {
+            if (typeof videoEl?.webkitEnterFullscreen === 'function') {
+              try {
+                videoEl.webkitEnterFullscreen();
+              } catch {
+                // ignora falha no fallback iOS
+              }
+            }
+          });
+      } else if (typeof videoEl?.webkitEnterFullscreen === 'function') {
+        try {
+          videoEl.webkitEnterFullscreen();
+        } catch {
+          // ignora falha no fallback iOS
+        }
+      }
     } else {
-      document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {});
+      const exitFs = document.exitFullscreen || document.webkitExitFullscreen;
+      if (typeof exitFs === 'function') {
+        Promise.resolve(exitFs.call(document))
+          .then(() => {
+            setIsFullscreen(false);
+            unlockScreenOrientation();
+          })
+          .catch(() => {});
+      }
     }
   };
 
   useEffect(() => {
-    const onFullscreenChange = () => setIsFullscreen(!!document.fullscreenElement);
+    const onFullscreenChange = () => {
+      const active = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      setIsFullscreen(active);
+      if (!active) unlockScreenOrientation();
+    };
     document.addEventListener('fullscreenchange', onFullscreenChange);
-    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
+      unlockScreenOrientation();
+    };
   }, []);
 
   const resetHideControlsTimer = useCallback(() => {

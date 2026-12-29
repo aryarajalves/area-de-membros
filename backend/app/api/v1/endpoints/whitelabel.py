@@ -150,7 +150,7 @@ def get_dynamic_manifest():
         "start_url": "/",
         "scope": "/",
         "display": "standalone",
-        "orientation": "portrait-primary",
+        "orientation": "any",
         "theme_color": bg_color,
         "background_color": bg_color,
         "icons": icons,
