@@ -1,11 +1,15 @@
 # Área de Membros - Plataforma de Cursos e Treinamentos
-> **Versão Oficial: `v1.6.6`** | **Docker Hub: `backend-1.6.6` / `frontend-1.6.6`**
+> **Versão Oficial: `v1.6.7`** | **Docker Hub: `backend-1.6.7` / `frontend-1.6.7`**
 
 Plataforma de alta performance para **Área de Membros e Gestão de Cursos Online**, construída com arquitetura moderna, responsiva e escalável utilizando **FastAPI (Backend em Python)**, **React + Vite (Frontend)**, banco de dados relacional **PostgreSQL**, armazenamento em nuvem no **Backblaze B2 (compatível com S3)** e orquestração completa via **Docker**.
 
 ---
 
 ## ✨ Principais Funcionalidades
+
+### 🚀 Novidades da Versão v1.6.7 (Rotação Horizontal Mobile/Tablet & Redirecionamento `/cadastro`)
+- **📱 Rotação Horizontal Liberada no PWA & Tela Cheia Mobile (`whitelabel.py`, `manifest.webmanifest` & `useCustomVideoPlayer.js`):** Orientação do manifest alterada de `portrait-primary` para `any` (destravando giro horizontal em celulares e tablets), rotação automática para `landscape` ao entrar em tela cheia no Android (com `unlock` ao sair) e fallback `webkitEnterFullscreen` para iOS Safari (iPhone/iPad).
+- **🧭 Redirecionamento Limpo em `/cadastro` para Usuários Conectados (`App.jsx`):** Usuários já autenticados que acessam `/cadastro` ou `/criar-conta` são redirecionados automaticamente para a tela inicial (`/`) em vez de ficarem na tela vazia.
 
 ### 🚀 Novidades da Versão v1.6.6 (Blindagem PWA, Player Mobile Clean, Upload em 2º Plano & Transcrição IA)
 - **📱 Blindagem Completa do PWA contra Tela Branca (`nginx.conf`, `sw.js`, `index.html`, `pwaRecovery.js` & `whitelabel.py`):** `/sw.js` e `/manifest.webmanifest` agora são servidos com `Cache-Control: no-store, no-cache`, o Service Worker limpa caches legados sem interceptar assets/navegações, e há auto-recuperação automática (1x com cooldown anti-loop) em erro de script/chunk antigo após deploys, além de `purpose` separado (`any` e `maskable`) no manifest.
