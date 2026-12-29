@@ -1,11 +1,17 @@
 # Área de Membros - Plataforma de Cursos e Treinamentos
-> **Versão Oficial: `v1.6.5`** | **Docker Hub: `backend-1.6.5` / `frontend-1.6.5`**
+> **Versão Oficial: `v1.6.6`** | **Docker Hub: `backend-1.6.6` / `frontend-1.6.6`**
 
 Plataforma de alta performance para **Área de Membros e Gestão de Cursos Online**, construída com arquitetura moderna, responsiva e escalável utilizando **FastAPI (Backend em Python)**, **React + Vite (Frontend)**, banco de dados relacional **PostgreSQL**, armazenamento em nuvem no **Backblaze B2 (compatível com S3)** e orquestração completa via **Docker**.
 
 ---
 
 ## ✨ Principais Funcionalidades
+
+### 🚀 Novidades da Versão v1.6.6 (Blindagem PWA, Player Mobile Clean, Upload em 2º Plano & Transcrição IA)
+- **📱 Blindagem Completa do PWA contra Tela Branca (`nginx.conf`, `sw.js`, `index.html`, `pwaRecovery.js` & `whitelabel.py`):** `/sw.js` e `/manifest.webmanifest` agora são servidos com `Cache-Control: no-store, no-cache`, o Service Worker limpa caches legados sem interceptar assets/navegações, e há auto-recuperação automática (1x com cooldown anti-loop) em erro de script/chunk antigo após deploys, além de `purpose` separado (`any` e `maskable`) no manifest.
+- **🎬 Player Mobile Clean & Partes da Aula (`video-controls.css`, `VideoControls.jsx` & `LessonPartsBar.jsx`):** Barra do player reorganizada em 1 única linha compacta no celular com o botão **Maximizar (Tela Cheia)** sempre visível, e barra *Partes da Aula* com cabeçalho alinhado e faixa horizontal única com scroll suave.
+- **☁️ Upload em 2º Plano, Otimização e Soma de Durações (`VideoPlayerOverlays.jsx`, `UploadQueueContext.jsx`, `SuperAdminVideoOptimizerBadge.jsx`, `lessonUtils.js` & `LessonVideoManager.jsx`):** Overlay azul *"Enviando vídeo para a nuvem..."* com auto-reload ao concluir, trava anti-F5 (`beforeunload`) durante uploads ativos, badge `Parte X de Y` e abertura sob demanda no modal de otimização, e soma automática da duração de todas as partes na aula, módulo e curso.
+- **🎙️ Transcrição IA Monotônica via Redis & Confirmações (`audio_chunker.py`, `LessonAiTranscriptionProcessing.jsx` & `LessonTranscriptionConfirmModal.jsx`):** Progresso sincronizado via Redis entre workers com barra estritamente crescente (sem ciclos `% 32`/`% 15`) e pop-up de confirmação para *Gerar Transcrição com IA* e *Cancelar / Reiniciar*.
 
 ### 🚀 Novidades da Versão v1.6.5 (Correções de Transcrição IA & Modal de Convite)
 - **🎙️ Transcrição IA de Vídeos Longos (`audio_chunker.py` & `ai_transcription_service.py`):** Sobras finais pequenas (`< 15s`) agora são absorvidas no bloco anterior (e blocos residuais `< 0.5s` ou vazios são descartados), evitando falha `HTTP 400 audio_too_short` do OpenAI Whisper em aulas próximas a múltiplos exatos de 20 minutos, com fallback seguro para não derrubar blocos já transcritos.
