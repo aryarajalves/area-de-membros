@@ -1,13 +1,20 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useVideoRetry } from './useVideoRetry';
+import {
+  markVideoUploadActive,
+  unmarkVideoUploadActive,
+  clearActiveVideoUploads,
+} from '../../utils/activeVideoUploads';
 
 describe('useVideoRetry', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    clearActiveVideoUploads();
   });
 
   afterEach(() => {
+    clearActiveVideoUploads();
     vi.useRealTimers();
   });
 
@@ -319,5 +326,35 @@ describe('useVideoRetry', () => {
 
     expect(result.current.isStalledTooLong).toBe(true);
     expect(loadMock).not.toHaveBeenCalled();
+  });
+
+  it('mantém isUploading=true sem exibir erro nem Rota Segura durante upload e recarrega automaticamente ao concluir', () => {
+    const uploadingUrl = 'https://media.aryaraj.shop/file/zap-voice/AreaDeMembros/videos/vid_live01.mp4';
+    markVideoUploadActive(uploadingUrl);
+
+    const { result, setHasError, setIsLoading, loadMock } = setupHook({ src: uploadingUrl });
+
+    expect(result.current.isUploading).toBe(true);
+
+    // Mesmo se o elemento <video> disparar onError durante o upload, não deve marcar erro nem ativar proxy
+    act(() => {
+      result.current.handleVideoError();
+      result.current.handleVideoError();
+      result.current.handleVideoError();
+      result.current.handleVideoError();
+    });
+
+    expect(result.current.isUsingProxyFallback).toBe(false);
+    expect(setHasError).not.toHaveBeenCalledWith(true);
+
+    // Ao concluir o upload em segundo plano, sai de isUploading e chama load() automaticamente
+    act(() => {
+      unmarkVideoUploadActive(uploadingUrl);
+      vi.advanceTimersByTime(60);
+    });
+
+    expect(result.current.isUploading).toBe(false);
+    expect(setIsLoading).toHaveBeenCalledWith(true);
+    expect(loadMock).toHaveBeenCalledTimes(1);
   });
 });

@@ -16,6 +16,7 @@ export default function LessonPlayerHeader({
   isTheaterMode,
   handleToggleTheaterMode,
   currentVideoUrl,
+  videoPartLabel = null,
   currentUser,
   isLightBg,
   borderColor,
@@ -93,6 +94,7 @@ export default function LessonPlayerHeader({
         />
         <SuperAdminVideoOptimizerBadge
           videoUrl={currentVideoUrl}
+          videoPartLabel={videoPartLabel}
           currentUser={currentUser}
           isLightBg={isLightBg}
         />

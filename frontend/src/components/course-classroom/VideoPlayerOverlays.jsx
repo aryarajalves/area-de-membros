@@ -1,9 +1,10 @@
 import React from 'react';
-import { Play, Loader2, AlertCircle, RefreshCw, ShieldCheck, WifiOff } from 'lucide-react';
+import { Play, Loader2, AlertCircle, RefreshCw, ShieldCheck, WifiOff, CloudUpload } from 'lucide-react';
 
 export default function VideoPlayerOverlays({
   isLoading,
   isBuffering,
+  isUploading = false,
   isStalledTooLong = false,
   poster,
   hasError,
@@ -34,8 +35,46 @@ export default function VideoPlayerOverlays({
         />
       )}
 
+      {/* Overlay de Vídeo em Envio para o Backblaze B2 */}
+      {isUploading && (
+        <div
+          style={{
+            position: 'absolute',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '12px',
+            backgroundColor: 'rgba(15, 23, 42, 0.92)',
+            backdropFilter: 'blur(8px)',
+            padding: '22px 26px',
+            borderRadius: '14px',
+            border: '1px solid rgba(56, 189, 248, 0.35)',
+            boxShadow: '0 10px 34px rgba(0, 0, 0, 0.7)',
+            textAlign: 'center',
+            maxWidth: '400px',
+            margin: '0 16px',
+            zIndex: 11
+          }}
+          data-testid="video-uploading-overlay"
+        >
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: '#38bdf8' }}>
+            <CloudUpload size={28} />
+            <Loader2 size={20} style={{ animation: 'spin 1s linear infinite' }} />
+          </div>
+          <div>
+            <p style={{ margin: '0 0 6px 0', fontSize: '14px', fontWeight: 600, color: '#f8fafc' }}>
+              Enviando vídeo para a nuvem...
+            </p>
+            <span style={{ fontSize: '12px', lineHeight: 1.45, color: '#cbd5e1', display: 'block' }}>
+              O upload em segundo plano (Backblaze B2) ainda está em andamento. Assim que terminar, o vídeo carregará automaticamente aqui.
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Overlay de Carregamento / Buffering com Spinner Neon (Feedback imediato e transparente) */}
-      {(isLoading || isBuffering) && !hasError && (
+      {(isLoading || isBuffering) && !hasError && !isUploading && (
         <div
           style={{
             position: 'absolute',
@@ -99,7 +138,7 @@ export default function VideoPlayerOverlays({
       )}
 
       {/* Botão Central de Play com Glassmorphism (Item 8) */}
-      {!isPlaying && !isLoading && !isBuffering && !hasError && (
+      {!isPlaying && !isLoading && !isBuffering && !hasError && !isUploading && (
         <button
           type="button"
           onClick={togglePlay}
@@ -138,7 +177,7 @@ export default function VideoPlayerOverlays({
       )}
 
       {/* Mensagem em Caso de Erro no Stream */}
-      {hasError && (
+      {hasError && !isUploading && (
         <div
           style={{
             position: 'absolute',

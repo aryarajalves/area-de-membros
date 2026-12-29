@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { captureVideoIssueInSentry } from '../../services/sentryService';
-import { isVideoUploadInProgress } from '../../utils/activeVideoUploads';
+import { isVideoUploadInProgress, subscribeActiveVideoUploads } from '../../utils/activeVideoUploads';
 
 const MAX_AUTO_RETRIES = 3;
 const BUFFERING_STALL_TIMEOUT_MS = 15000;
@@ -104,8 +104,47 @@ export function useVideoRetry({
   const [isStalledTooLong, setIsStalledTooLong] = useState(false);
   const [isUsingProxyFallback, setIsUsingProxyFallback] = useState(false);
   const [networkDiagnosis, setNetworkDiagnosis] = useState(null);
+  const [isUploading, setIsUploading] = useState(() => isVideoUploadInProgress(src));
 
   const activeSrc = isUsingProxyFallback ? buildVideoProxyUrl(src) : src;
+
+  useEffect(() => {
+    let wasUploading = isVideoUploadInProgress(src);
+    setIsUploading(wasUploading);
+    if (wasUploading) {
+      setHasError(false);
+      setIsBuffering(false);
+      setIsLoading(false);
+    }
+    return subscribeActiveVideoUploads(() => {
+      const nowUploading = isVideoUploadInProgress(src);
+      setIsUploading(nowUploading);
+      if (nowUploading) {
+        if (retryTimerRef.current) {
+          clearTimeout(retryTimerRef.current);
+          retryTimerRef.current = null;
+        }
+        clearStallTimer();
+        setIsStalledTooLong(false);
+        setHasError(false);
+        setIsBuffering(false);
+        setIsLoading(false);
+      } else if (wasUploading && !nowUploading) {
+        // Upload concluiu em segundo plano: recarrega o vídeo automaticamente
+        retryCountRef.current = 0;
+        setHasError(false);
+        setIsUsingProxyFallback(false);
+        setNetworkDiagnosis(null);
+        setIsLoading(true);
+        setTimeout(() => {
+          if (isMountedRef.current && videoRef.current) {
+            videoRef.current.load();
+          }
+        }, 50);
+      }
+      wasUploading = nowUploading;
+    });
+  }, [src, videoRef, setHasError, setIsBuffering, setIsLoading]);
 
   const clearStallTimer = () => {
     if (stallTimerRef.current) {
@@ -252,6 +291,13 @@ export function useVideoRetry({
   const handleVideoError = () => {
     clearStallTimer();
     setIsStalledTooLong(false);
+    if (isVideoUploadInProgress(src)) {
+      setIsUploading(true);
+      setIsLoading(false);
+      setIsBuffering(false);
+      setHasError(false);
+      return;
+    }
     if (activeSrc && retryCountRef.current < MAX_AUTO_RETRIES) {
       retryCountRef.current += 1;
       snapshotResumeState(isBuffering);
@@ -330,5 +376,6 @@ export function useVideoRetry({
     restorePositionIfPending,
     markPlaybackHealthy,
     isStalledTooLong,
+    isUploading,
   };
 }

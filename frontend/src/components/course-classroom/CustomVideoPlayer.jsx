@@ -37,6 +37,7 @@ export default function CustomVideoPlayer({
     handleVideoError,
     markPlaybackHealthy,
     isStalledTooLong,
+    isUploading,
     activeChapters,
     isPlaying,
     setIsPlaying,
@@ -97,8 +98,8 @@ export default function CustomVideoPlayer({
     >
       <video
         ref={videoRef}
-        key={effectiveVideoSrc}
-        src={effectiveVideoSrc}
+        key={isUploading ? 'uploading-placeholder' : effectiveVideoSrc}
+        src={isUploading ? undefined : effectiveVideoSrc}
         preload="auto"
         playsInline
         autoPlay={autoPlay}
@@ -158,6 +159,7 @@ export default function CustomVideoPlayer({
       <VideoPlayerOverlays
         isLoading={isLoading}
         isBuffering={isBuffering}
+        isUploading={isUploading}
         isStalledTooLong={isStalledTooLong}
         poster={poster}
         hasError={hasError}

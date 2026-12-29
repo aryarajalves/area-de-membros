@@ -69,6 +69,7 @@ export function useCustomVideoPlayer({
     restorePositionIfPending,
     markPlaybackHealthy,
     isStalledTooLong,
+    isUploading,
   } = useVideoRetry({
     src,
     title,
@@ -376,6 +377,7 @@ export function useCustomVideoPlayer({
     handleVideoError,
     markPlaybackHealthy,
     isStalledTooLong,
+    isUploading,
     activeChapters,
     isPlaying,
     setIsPlaying,

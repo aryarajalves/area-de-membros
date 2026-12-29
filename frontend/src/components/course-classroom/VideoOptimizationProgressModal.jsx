@@ -43,7 +43,8 @@ export default function VideoOptimizationProgressModal({
   onClose,
   info,
   initialSizeMb,
-  initialFormat
+  initialFormat,
+  partLabel = null
 }) {
   if (!isOpen) return null;
 
@@ -133,7 +134,7 @@ export default function VideoOptimizationProgressModal({
           </div>
 
           <div style={{ flex: 1 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
               <span
                 style={{
                   fontSize: '10.5px',
@@ -150,6 +151,23 @@ export default function VideoOptimizationProgressModal({
               >
                 Super Admin • FFmpeg FastStart
               </span>
+              {partLabel && (
+                <span
+                  data-testid="video-optimization-part-badge"
+                  style={{
+                    fontSize: '10.5px',
+                    fontWeight: 700,
+                    letterSpacing: '0.04em',
+                    padding: '2px 9px',
+                    borderRadius: '999px',
+                    backgroundColor: 'rgba(56, 189, 248, 0.18)',
+                    border: '1px solid rgba(56, 189, 248, 0.45)',
+                    color: '#38bdf8'
+                  }}
+                >
+                  {partLabel}
+                </span>
+              )}
             </div>
             <h3
               id="video-opt-modal-title"

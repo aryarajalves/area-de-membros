@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useRef } from 'react';
+import { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
 import { useToast } from './ToastContext';
 import { markVideoUploadActive, unmarkVideoUploadActive } from '../utils/activeVideoUploads';
 
@@ -17,9 +17,13 @@ export function UploadQueueProvider({ children }) {
       activeXhrsRef.current.delete(uploadId);
     }
     setUploads((prev) =>
-      prev.map((item) =>
-        item.id === uploadId ? { ...item, status: 'cancelled', progress: 0 } : item
-      )
+      prev.map((item) => {
+        if (item.id === uploadId) {
+          if (item.finalUrl) unmarkVideoUploadActive(item.finalUrl);
+          return { ...item, status: 'cancelled', progress: 0 };
+        }
+        return item;
+      })
     );
     addToast('Upload cancelado pelo usuário.', 'info');
   }, [addToast]);
@@ -256,6 +260,17 @@ export function UploadQueueProvider({ children }) {
   }, [addToast]);
 
   const activeUploadsCount = uploads.filter((u) => u.status === 'uploading').length;
+
+  useEffect(() => {
+    if (activeUploadsCount <= 0) return undefined;
+    const handleBeforeUnload = (event) => {
+      event.preventDefault();
+      event.returnValue = 'Há um envio de vídeo em andamento. Se sair ou atualizar a página, o upload será cancelado.';
+      return event.returnValue;
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [activeUploadsCount]);
 
   return (
     <UploadQueueContext.Provider

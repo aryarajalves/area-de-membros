@@ -155,4 +155,24 @@ describe('VideoPlayerOverlays Component', () => {
     expect(screen.getByTestId('video-proxy-active-badge')).toHaveTextContent('Rota Segura Ativa');
     expect(screen.queryByTestId('video-switch-proxy-btn')).not.toBeInTheDocument();
   });
+
+  it('exibe overlay amigável de upload em andamento e oculta tela de erro enquanto isUploading é true', () => {
+    render(
+      <VideoPlayerOverlays
+        isLoading={false}
+        isBuffering={false}
+        isUploading={true}
+        poster={null}
+        hasError={true}
+        isPlaying={false}
+        togglePlay={vi.fn()}
+        handleRetry={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId('video-uploading-overlay')).toBeInTheDocument();
+    expect(screen.getByText('Enviando vídeo para a nuvem...')).toBeInTheDocument();
+    expect(screen.queryByTestId('video-error-screen')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('video-big-play-btn')).not.toBeInTheDocument();
+  });
 });

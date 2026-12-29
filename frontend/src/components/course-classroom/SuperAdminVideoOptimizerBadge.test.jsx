@@ -258,4 +258,40 @@ describe('SuperAdminVideoOptimizerBadge Component', () => {
     expect(screen.getByTestId('batch-opt-item-501')).toHaveTextContent('Concluído');
     expect(screen.getByTestId('batch-opt-item-501')).toHaveTextContent('42.5 MB (.MP4)');
   });
+
+  it('nao abre o modal automaticamente ao entrar em aula ja otimizando e exibe badge da parte ao clicar no selo', async () => {
+    global.fetch = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        video_url: 'https://b2.com/AreaDeMembros/videos/vid_parte2.mp4',
+        size_mb: 1597.79,
+        original_size_mb: 1597.79,
+        format: 'MP4',
+        is_optimized: false,
+        is_optimizing: true,
+        stage: 'downloading',
+        progress_pct: 25
+      })
+    });
+
+    render(
+      <ToastProvider>
+        <SuperAdminVideoOptimizerBadge
+          videoUrl="https://b2.com/AreaDeMembros/videos/vid_parte2.mp4"
+          videoPartLabel="Parte 2 de 3"
+          currentUser={{ id: 1, role: 'superadmin' }}
+        />
+      </ToastProvider>
+    );
+
+    const pill = await screen.findByTestId('superadmin-video-size-pill');
+    expect(pill).toHaveTextContent('Otimizando com FFmpeg (25%)...');
+    // Não abre automaticamente ao entrar na aula
+    expect(screen.queryByTestId('video-optimization-modal')).not.toBeInTheDocument();
+
+    // Abre sob demanda ao clicar no selo e mostra a parte
+    fireEvent.click(pill);
+    expect(screen.getByTestId('video-optimization-modal')).toBeInTheDocument();
+    expect(screen.getByTestId('video-optimization-part-badge')).toHaveTextContent('Parte 2 de 3');
+  });
 });

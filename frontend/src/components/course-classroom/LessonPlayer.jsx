@@ -346,6 +346,7 @@ export default function LessonPlayer({
             isTheaterMode={isTheaterMode}
             handleToggleTheaterMode={handleToggleTheaterMode}
             currentVideoUrl={currentVideoUrl}
+            videoPartLabel={currentLangVideos.length > 1 ? `Parte ${safePartIdx + 1} de ${currentLangVideos.length}` : null}
             currentUser={currentUser}
             isLightBg={isLightBg}
             borderColor={borderColor}

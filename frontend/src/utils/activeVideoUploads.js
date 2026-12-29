@@ -5,6 +5,17 @@
  */
 
 const activeUploadKeys = new Set();
+const uploadListeners = new Set();
+
+function notifyUploadListeners() {
+  uploadListeners.forEach((listener) => {
+    try {
+      listener();
+    } catch {
+      // ignora erro de listener isolado
+    }
+  });
+}
 
 function extractVideoKey(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string') return '';
@@ -26,12 +37,17 @@ function extractVideoKey(rawUrl) {
 
 export function markVideoUploadActive(videoUrl) {
   const key = extractVideoKey(videoUrl);
-  if (key) activeUploadKeys.add(key);
+  if (key && !activeUploadKeys.has(key)) {
+    activeUploadKeys.add(key);
+    notifyUploadListeners();
+  }
 }
 
 export function unmarkVideoUploadActive(videoUrl) {
   const key = extractVideoKey(videoUrl);
-  if (key) activeUploadKeys.delete(key);
+  if (key && activeUploadKeys.delete(key)) {
+    notifyUploadListeners();
+  }
 }
 
 export function isVideoUploadInProgress(videoUrl) {
@@ -40,6 +56,17 @@ export function isVideoUploadInProgress(videoUrl) {
   return Boolean(key && activeUploadKeys.has(key));
 }
 
+export function subscribeActiveVideoUploads(listener) {
+  if (typeof listener !== 'function') return () => {};
+  uploadListeners.add(listener);
+  return () => {
+    uploadListeners.delete(listener);
+  };
+}
+
 export function clearActiveVideoUploads() {
-  activeUploadKeys.clear();
+  if (activeUploadKeys.size > 0) {
+    activeUploadKeys.clear();
+    notifyUploadListeners();
+  }
 }

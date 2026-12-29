@@ -5,6 +5,7 @@ import VideoOptimizationProgressModal from './VideoOptimizationProgressModal';
 
 export default function SuperAdminVideoOptimizerBadge({
   videoUrl,
+  videoPartLabel = null,
   currentUser
 }) {
   const isSuperAdmin = currentUser?.role === 'superadmin';
@@ -39,9 +40,6 @@ export default function SuperAdminVideoOptimizerBadge({
           sizeMb: prev.sizeMb || data.original_size_mb || data.size_mb || 0,
           format: prev.format || data.format || ''
         }));
-        if (data.is_optimizing && !dismissedByUserRef.current) {
-          setShowProgressModal(true);
-        }
         return data;
       }
     } catch {
@@ -211,7 +209,9 @@ export default function SuperAdminVideoOptimizerBadge({
           <span>
             {sizeLabel} {formatLabel && `(${formatLabel})`} •{' '}
             {isWorking
-              ? 'Otimizando com FFmpeg...'
+              ? info.progress_pct > 0
+                ? `Otimizando com FFmpeg (${info.progress_pct}%)...`
+                : 'Otimizando com FFmpeg...'
               : info.is_optimized
               ? 'Otimizado (FastStart)'
               : 'Sem Otimização'}
@@ -254,6 +254,7 @@ export default function SuperAdminVideoOptimizerBadge({
         info={info}
         initialSizeMb={initialSnapshot.sizeMb}
         initialFormat={initialSnapshot.format}
+        partLabel={videoPartLabel}
       />
     </>
   );
