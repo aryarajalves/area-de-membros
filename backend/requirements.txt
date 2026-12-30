@@ -48,4 +48,4 @@ pgvector>=0.2.0
 firebase-admin>=6.5.0
 
 # Monitoramento de erros, performance e rastreamento de exceções em produção (Sentry)
-sentry-sdk>=2.20.0
+sentry-sdk==3.1.0

@@ -9,6 +9,7 @@ import json
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from typing import List, Dict, Any, Tuple
+from app.core.log_redaction import redact_text
 from app.core.logger import logger
 
 DOCKER_SOCKET_PATH = "/var/run/docker.sock"
@@ -134,7 +135,7 @@ def clean_docker_stream(body: bytes) -> List[str]:
         for line in text.splitlines():
             cleaned = line.strip("\r\n")
             if cleaned and cleaned != "0":
-                formatted = format_to_brasilia_time(cleaned)
+                formatted = redact_text(format_to_brasilia_time(cleaned))
                 lines.append(formatted)
     return lines
 

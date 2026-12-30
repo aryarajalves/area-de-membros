@@ -1,5 +1,7 @@
 import { useEffect, useRef, useCallback } from 'react';
 
+import { openChatSocket } from '../../utils/chatSocketConnection';
+
 /**
  * Hook dedicado para manter a conexão WebSocket do TopNavbar ativa globalmente.
  * Atualiza os contadores de Favoritos, DMs e Notificações (Sino) em tempo real
@@ -42,11 +44,7 @@ export function useTopNavbarSocket({
         return;
       }
 
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const host = window.location.host;
-      const wsUrl = `${protocol}//${host}/api/v1/chat/ws?token=${encodeURIComponent(token)}`;
-
-      const socket = new WebSocket(wsUrl);
+      const socket = openChatSocket(token);
       wsRef.current = socket;
 
       socket.onopen = () => {

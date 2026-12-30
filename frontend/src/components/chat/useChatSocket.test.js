@@ -9,8 +9,9 @@ describe('useChatSocket Hook', () => {
     localStorage.setItem('auth_token', 'fake_jwt_token_123');
 
     class MockWebSocket {
-      constructor(url) {
+      constructor(url, protocols) {
         this.url = url;
+        this.protocols = protocols;
         this.readyState = 1;
         this.send = vi.fn();
         this.close = vi.fn();
@@ -41,7 +42,9 @@ describe('useChatSocket Hook', () => {
       })
     );
 
-    expect(mockSocket.url).toContain('/api/v1/chat/ws?token=fake_jwt_token_123');
+    expect(mockSocket.url).toMatch(/\/api\/v1\/chat\/ws$/);
+    expect(mockSocket.url).not.toContain('fake_jwt_token_123');
+    expect(mockSocket.protocols).toEqual(['membros.auth', 'fake_jwt_token_123']);
 
     act(() => {
       if (mockSocket.onopen) mockSocket.onopen();

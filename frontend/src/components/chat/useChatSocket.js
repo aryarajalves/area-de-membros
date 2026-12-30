@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 
+import { openChatSocket } from '../../utils/chatSocketConnection';
+
 /**
  * Hook customizado para gerenciar a conexão WebSocket do Chat em tempo real.
  * Escuta eventos de novas mensagens, curtidas, mensagens fixadas e exclusões.
@@ -53,11 +55,7 @@ export function useChatSocket({
         return;
       }
 
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const host = window.location.host;
-      const wsUrl = `${protocol}//${host}/api/v1/chat/ws?token=${encodeURIComponent(token)}`;
-
-      const socket = new WebSocket(wsUrl);
+      const socket = openChatSocket(token);
       wsRef.current = socket;
 
       socket.onopen = () => {

@@ -23,6 +23,7 @@ from app.schemas.chat import (
     ChatNotificationItem,
     ChatUser,
 )
+from app.services.auth_security_service import validate_token_version
 from app.services.chat_dm_service import get_dm_messages_history, get_user_dm_conversations
 from app.services.chat_media_service import CHAT_MEDIA_DIR, process_chat_media_upload
 from app.services.chat_query_service import (
@@ -38,6 +39,9 @@ from app.services.chat_ws_manager import chat_manager
 from app.services.presence_service import mark_user_activity
 
 router = APIRouter(tags=["Chat da Comunidade"])
+
+# Subprotocolo do WebSocket: o navegador envia [CHAT_WS_PROTOCOL, <jwt>] no cabeçalho Sec-WebSocket-Protocol
+CHAT_WS_PROTOCOL = "membros.auth"
 
 
 @router.post(
@@ -264,15 +268,16 @@ async def chat_websocket_endpoint(
     """
     Endpoint WebSocket para comunicação em tempo real no Chat da Comunidade.
     Permite receber novas mensagens, curtidas, fixações e exclusões instantaneamente.
+
+    O token vem no cabeçalho Sec-WebSocket-Protocol, para não aparecer em logs de URL.
+    O parâmetro ?token= continua aceito para navegadores com a versão antiga em cache
+    e para o app Android já instalado.
     """
     auth_token = token
-    if not auth_token:
-        query_str = websocket.scope.get("query_string", b"").decode("utf-8")
-        if "token=" in query_str:
-            for part in query_str.split("&"):
-                if part.startswith("token="):
-                    auth_token = part.split("=")[1]
-                    break
+    subprotocol = None
+    offered = websocket.scope.get("subprotocols") or []
+    if len(offered) == 2 and offered[0] == CHAT_WS_PROTOCOL:
+        subprotocol, auth_token = offered
 
     if not auth_token:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
@@ -286,7 +291,7 @@ async def chat_websocket_endpoint(
     user_id = payload.get("sub")
     try:
         user = db.query(User).filter(User.id == int(user_id)).first()
-        if not user or not user.is_active:
+        if not user or not user.is_active or not validate_token_version(user, payload.get("token_version")):
             await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
             return
         user_name = user.name
@@ -297,7 +302,7 @@ async def chat_websocket_endpoint(
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 
-    await chat_manager.connect(websocket, u_id, user_role, user_name)
+    await chat_manager.connect(websocket, u_id, user_role, user_name, subprotocol=subprotocol)
     mark_user_activity(db, u_id)
 
     try:

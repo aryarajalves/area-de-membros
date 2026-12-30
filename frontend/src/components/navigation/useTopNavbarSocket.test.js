@@ -9,8 +9,9 @@ describe('useTopNavbarSocket Hook', () => {
     localStorage.setItem('auth_token', 'fake_jwt_token_topnavbar');
 
     class MockWebSocket {
-      constructor(url) {
+      constructor(url, protocols) {
         this.url = url;
+        this.protocols = protocols;
         this.readyState = 1;
         this.send = vi.fn();
         this.close = vi.fn();
@@ -31,7 +32,7 @@ describe('useTopNavbarSocket Hook', () => {
     vi.clearAllMocks();
   });
 
-  it('connects to websocket with auth token in URL', () => {
+  it('connects to websocket with auth token outside the URL', () => {
     const onFavoritesUpdated = vi.fn();
     const onDmUpdated = vi.fn();
     const onNotificationsUpdated = vi.fn();
@@ -46,7 +47,9 @@ describe('useTopNavbarSocket Hook', () => {
     );
 
     expect(mockSocket).toBeDefined();
-    expect(mockSocket.url).toContain('/api/v1/chat/ws?token=fake_jwt_token_topnavbar');
+    expect(mockSocket.url).toMatch(/\/api\/v1\/chat\/ws$/);
+    expect(mockSocket.url).not.toContain('fake_jwt_token_topnavbar');
+    expect(mockSocket.protocols).toEqual(['membros.auth', 'fake_jwt_token_topnavbar']);
   });
 
   it('triggers onFavoritesUpdated when receiving favorites_updated event', () => {

@@ -359,6 +359,36 @@ def test_chat_websocket_unauthorized_rejected():
             pass
 
 
+def test_chat_websocket_accepts_token_in_subprotocol(seed_chat_data):
+    token = get_headers("chat_aluno1@test.com", "pass123")["Authorization"].split(" ")[1]
+
+    with client.websocket_connect("/api/v1/chat/ws", subprotocols=["membros.auth", token]) as ws:
+        # O servidor confirma só o nome do protocolo e nunca devolve o token
+        assert ws.accepted_subprotocol == "membros.auth"
+        ws.send_text('{"type": "ping"}')
+        assert '{"type": "pong"}' in ws.receive_text()
+
+    with pytest.raises(Exception):
+        with client.websocket_connect("/api/v1/chat/ws", subprotocols=["membros.auth", "invalido"]):
+            pass
+
+
+def test_chat_websocket_rejects_token_from_invalidated_session(seed_chat_data):
+    from app.core.security import create_access_token, decode_access_token
+
+    token = get_headers("chat_aluno1@test.com", "pass123")["Authorization"].split(" ")[1]
+    payload = decode_access_token(token)
+    old_token = create_access_token({
+        "sub": payload["sub"], "role": payload["role"], "token_version": payload["token_version"] + 1,
+    })
+
+    for kwargs in ({"url": f"/api/v1/chat/ws?token={old_token}"},
+                   {"url": "/api/v1/chat/ws", "subprotocols": ["membros.auth", old_token]}):
+        with pytest.raises(Exception):
+            with client.websocket_connect(**kwargs):
+                pass
+
+
 def test_chat_websocket_broadcast_on_new_message(seed_chat_data):
     aluno1_headers = get_headers("chat_aluno1@test.com", "pass123")
     aluno2_headers = get_headers("chat_aluno2@test.com", "pass123")

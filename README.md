@@ -7,8 +7,9 @@ Plataforma de alta performance para **Área de Membros e Gestão de Cursos Onlin
 
 ## ✨ Principais Funcionalidades
 
-### 🚀 Novidades da Versão v1.6.8 (IP Real do Aluno atrás do Cloudflare no Rate Limiting)
+### 🚀 Novidades da Versão v1.6.8 (IP Real atrás do Cloudflare & Blindagem de Logs, WebSocket e API Docs)
 - **🛡️ Limite de Pedidos pelo IP Real do Aluno atrás do Cloudflare (`client_ip.py`, `main.py` & `Dockerfile`):** O rate limiting passa a usar o IP real enviado em `CF-Connecting-IP`, evitando que vários alunos sejam contados como uma única pessoa. O cabeçalho só é aceito de faixas oficiais do Cloudflare e é ignorado em acesso direto à VPS.
+- **🔒 Redação de Tokens em Logs & WebSocket Seguro (`log_redaction.py`, `docker_logs_service.py`, `nginx-main.conf`, `nginx.conf`, `chat_extras.py` & `chatSocketConnection.js`):** Tokens (`token=`, JWTs e cabeçalhos sensíveis) passam a ser redigidos como `[REDIGIDO]` nos logs do Uvicorn, Docker Logs, Nginx e Sentry (`sentry-sdk==3.1.0` com `data_collection`); o WebSocket do chat envia o token via `Sec-WebSocket-Protocol` (`membros.auth`) com validação de `token_version` (mantendo compatibilidade com `?token=` legado) e a documentação `/docs`/`/redoc`/`openapi.json` fica fechada por padrão em produção (`ENABLE_API_DOCS=false`).
 
 ### 🚀 Novidades da Versão v1.6.7 (Rotação Horizontal Mobile/Tablet & Redirecionamento `/cadastro`)
 - **📱 Rotação Horizontal Liberada no PWA & Tela Cheia Mobile (`whitelabel.py`, `manifest.webmanifest` & `useCustomVideoPlayer.js`):** Orientação do manifest alterada de `portrait-primary` para `any` (destravando giro horizontal em celulares e tablets), rotação automática para `landscape` ao entrar em tela cheia no Android (com `unlock` ao sair) e fallback `webkitEnterFullscreen` para iOS Safari (iPhone/iPad).

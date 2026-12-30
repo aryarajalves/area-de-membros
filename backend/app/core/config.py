@@ -70,6 +70,9 @@ class Settings(BaseSettings):
     # Origens permitidas para CORS (separadas por vírgula ou '*' para desenvolvimento)
     CORS_ORIGINS: str = os.getenv("CORS_ORIGINS", "*")
 
+    # Expõe /docs, /redoc e openapi.json (manter desligado em produção)
+    ENABLE_API_DOCS: bool = os.getenv("ENABLE_API_DOCS", "false").lower() in ("true", "1", "yes")
+
     # Configurações do Pool de Conexões do Banco de Dados (PostgreSQL) otimizadas para escala
     DB_POOL_SIZE: int = int(os.getenv("DB_POOL_SIZE", "30"))
     DB_MAX_OVERFLOW: int = int(os.getenv("DB_MAX_OVERFLOW", "50"))

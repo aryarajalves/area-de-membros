@@ -22,14 +22,24 @@ class ChatConnectionManager:
             self._lock = asyncio.Lock()
         return self._lock
 
-    async def connect(self, websocket: WebSocket, user_id: int, role: str, name: str):
+    async def connect(
+        self,
+        websocket: WebSocket,
+        user_id: int,
+        role: str,
+        name: str,
+        subprotocol: Optional[str] = None,
+    ):
         """Aceita a conexão e registra os metadados do usuário local e no Redis."""
         try:
             self.main_loop = asyncio.get_running_loop()
         except RuntimeError:
             pass
 
-        await websocket.accept()
+        if subprotocol:
+            await websocket.accept(subprotocol=subprotocol)
+        else:
+            await websocket.accept()
         conn_id = f"{self.instance_id}_{uuid.uuid4().hex[:8]}"
 
         lock = self._get_lock()

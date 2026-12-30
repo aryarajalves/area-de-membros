@@ -7,12 +7,28 @@ from typing import Optional, Tuple, Dict, Any
 from urllib.parse import urlparse
 
 from app.core.config import settings
+from app.core.log_redaction import redact_value
 from app.core.logger import logger
 
 _sentry_initialized = False
 
-SENSITIVE_HEADERS = {"authorization", "cookie", "set-cookie", "x-api-key", "x-csrf-token"}
+SENSITIVE_HEADERS = {"authorization", "cookie", "set-cookie", "x-api-key", "x-csrf-token", "sec-websocket-protocol"}
 SENSITIVE_FIELDS = {"password", "hashed_password", "token", "access_token", "refresh_token", "secret", "secret_key"}
+
+# O que o SDK pode coletar sozinho (sentry-sdk 3 trocou send_default_pii por data_collection).
+# Os "terms" se somam à lista interna do Sentry, que já filtra auth, token, password, key e session.
+SENTRY_DATA_COLLECTION = {
+    "user_info": False,
+    # Variáveis locais dos erros podem conter senha, cabeçalho Authorization e IP
+    "stack_frame_variables": False,
+    "cookies": {"mode": "off"},
+    "http_headers": {
+        "request": {
+            "mode": "denylist",
+            "terms": ["cookie", "sec-websocket-protocol", "forwarded", "real-ip", "connecting-ip"],
+        }
+    },
+}
 
 
 def parse_sentry_dsn(dsn: str) -> Optional[Tuple[str, str]]:
@@ -64,7 +80,7 @@ def _scrub_sensitive_data(event: Dict[str, Any], hint: Dict[str, Any]) -> Dict[s
             }
         if isinstance(req.get("data"), dict):
             req["data"] = _mask_dict_fields(req["data"])
-    return event
+    return redact_value(event)
 
 
 def init_sentry(service_name: str = "backend") -> bool:
@@ -90,7 +106,7 @@ def init_sentry(service_name: str = "backend") -> bool:
             dsn=dsn,
             environment=settings.SENTRY_ENVIRONMENT or "production",
             traces_sample_rate=settings.SENTRY_TRACES_SAMPLE_RATE,
-            send_default_pii=False,
+            data_collection=SENTRY_DATA_COLLECTION,
             before_send=_scrub_sensitive_data,
             integrations=[
                 FastApiIntegration(),
@@ -114,7 +130,7 @@ def capture_sentry_exception(exc: Exception, extra: Optional[dict] = None) -> No
     try:
         import sentry_sdk
         if extra:
-            with sentry_sdk.push_scope() as scope:
+            with sentry_sdk.new_scope() as scope:
                 for k, v in extra.items():
                     scope.set_extra(k, v)
                 sentry_sdk.capture_exception(exc)

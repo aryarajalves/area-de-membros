@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.logger import logger
+from app.core.log_redaction import install_log_redaction
 from app.core.database import engine, Base, SessionLocal
 from app.core.security import get_password_hash, perform_startup_security_check, PasswordHashOverloadError
 from app.models.user import User
@@ -18,6 +19,9 @@ from app.models.webhook import Webhook, WebhookLog
 from app.api.v1.api import api_router
 from app.services.scheduler import setup_scheduler, scheduler
 from app.core.sentry_setup import init_sentry, capture_sentry_exception; init_sentry("backend")
+
+# Impede que tokens presentes em URLs sejam gravados nos logs do servidor
+install_log_redaction()
 
 def init_superadmin():
     db: Session = SessionLocal()
@@ -171,7 +175,8 @@ app = FastAPI(
     """,
     version="2.0.0",
     openapi_tags=tags_metadata,
-    openapi_url=f"{settings.API_V1_STR}/openapi.json",
+    # Documentação da API fechada por padrão: só abre com ENABLE_API_DOCS=true
+    openapi_url=f"{settings.API_V1_STR}/openapi.json" if settings.ENABLE_API_DOCS else None,
     lifespan=lifespan
 )
 

@@ -63,6 +63,7 @@ Controlam a assinatura dos tokens de sessão dos usuários e a camada de proteç
 | `SECRET_KEY` | Chave secreta de alta entropia utilizada para assinar criptograficamente os tokens JWT (`HS256`). **Nunca deve ser exposta**. | `core/security.py` na geração e validação de tokens JWT. | Sequência de 64 caracteres hexadecimais (32 bytes). |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Tempo de validade do token de acesso do usuário em minutos. Após esse período, o token expira e exige novo login. | `core/config.py` (Padrão: `1440` minutos = 24 horas). | `1440` |
 | `SECURITY_PASSWORD_PEPPER` | "Pimenta" criptográfica do servidor. Uma string secreta anexada a cada senha de usuário antes do hashing com Argon2/Bcrypt. Caso o banco de dados seja vazado, as senhas permanecem indecifráveis sem essa chave do servidor. | `core/security.py` na verificação de senhas. | Sequência de 64 caracteres hexadecimais (32 bytes). |
+| `ENABLE_API_DOCS` | Abre `/docs`, `/redoc` e `/api/v1/openapi.json`. Manter `false` em produção para não expor o mapa da API. | `core/config.py` e `main.py` (Padrão: `false`). | `false` |
 
 ---
 
